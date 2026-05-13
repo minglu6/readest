@@ -7,9 +7,10 @@
 ## Current Status
 
 <!-- @@@auto:current-status -->
+
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 0
-- **Last Active**: -
+- **Total Sessions**: 1
+- **Last Active**: 2026-05-13
 <!-- @@@/auto:current-status -->
 
 ---
@@ -17,9 +18,11 @@
 ## Active Documents
 
 <!-- @@@auto:active-documents -->
-| File | Lines | Status |
-|------|-------|--------|
-| `journal-1.md` | ~0 | Active |
+
+| File           | Lines | Status |
+| -------------- | ----- | ------ |
+| `journal-1.md` | ~44   | Active |
+
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -27,8 +30,11 @@
 ## Session History
 
 <!-- @@@auto:session-history -->
-| # | Date | Title | Commits | Branch |
-|---|------|-------|---------|--------|
+
+| #   | Date       | Title                                                                         | Commits                                                    | Branch |
+| --- | ---------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------- | ------ |
+| 1   | 2026-05-13 | iSungrow SSO 接入完整迁移：AuthProvider 抽象 + Mock/Sungrow 双 Provider + BFF | `ed465c96`, `558887e9`, `0e7327a3`, `59975116`, `004e0be5` | `dev`  |
+
 <!-- @@@/auto:session-history -->
 
 ---
