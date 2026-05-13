@@ -43,6 +43,18 @@ const clearStorage = (): void => {
 export class MockAuthProvider implements AuthProvider {
   readonly id = 'mock' as const;
 
+  /**
+   * Per-tab in-flight refresh lock. OAuth2 refresh_token grants are
+   * single-use (a refresh swaps the token), so two concurrent refresh()
+   * calls would race and consume each other's grant. This Promise dedups
+   * them so the second caller awaits the first one's result.
+   *
+   * NOTE: this is per-tab only. Cross-tab dedup would need BroadcastChannel
+   * or leader election; the storage-event listener in AuthContext propagates
+   * the resulting session but does not coordinate the refresh itself.
+   */
+  private refreshInFlight: Promise<AuthSession | null> | null = null;
+
   async restoreSession(): Promise<AuthSession | null> {
     if (!isBrowser()) return null;
     const identity = readIdentity();
@@ -71,16 +83,24 @@ export class MockAuthProvider implements AuthProvider {
   }
 
   async refresh(): Promise<AuthSession | null> {
-    const identity = readIdentity();
-    if (!identity || !isBrowser()) return null;
-    const tokens: TokenBundle = {
-      accessToken: `mock-${Date.now()}`,
-      refreshToken: window.localStorage.getItem(STORAGE_KEY_REFRESH) ?? 'mock-refresh',
-      expiresAt: Date.now() + MOCK_TOKEN_TTL_MS,
-    };
-    const next: AuthSession = { identity, tokens };
-    writeStorage(next);
-    return next;
+    if (this.refreshInFlight) return this.refreshInFlight;
+    this.refreshInFlight = (async () => {
+      const identity = readIdentity();
+      if (!identity || !isBrowser()) return null;
+      const tokens: TokenBundle = {
+        accessToken: `mock-${Date.now()}`,
+        refreshToken: window.localStorage.getItem(STORAGE_KEY_REFRESH) ?? 'mock-refresh',
+        expiresAt: Date.now() + MOCK_TOKEN_TTL_MS,
+      };
+      const next: AuthSession = { identity, tokens };
+      writeStorage(next);
+      return next;
+    })();
+    try {
+      return await this.refreshInFlight;
+    } finally {
+      this.refreshInFlight = null;
+    }
   }
 
   async logout(_opts: { active: boolean }): Promise<void> {

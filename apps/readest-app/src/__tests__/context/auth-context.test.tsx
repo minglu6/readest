@@ -1,18 +1,6 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, cleanup, act, waitFor } from '@testing-library/react';
 
-vi.mock('@/utils/supabase', () => ({
-  supabase: {
-    auth: {
-      onAuthStateChange: vi.fn(() => ({
-        data: { subscription: { unsubscribe: vi.fn() } },
-      })),
-      refreshSession: vi.fn().mockResolvedValue({ data: { session: null }, error: null }),
-      signOut: vi.fn().mockResolvedValue(undefined),
-    },
-  },
-}));
-
 vi.mock('posthog-js', () => ({
   default: { identify: vi.fn() },
 }));
@@ -209,5 +197,84 @@ describe('AuthContext with Mock provider', () => {
     expect(latest.user?.userCode).toBe('lisi');
     expect(latest.token).toBe(session.tokens.accessToken);
     expect(window.localStorage.getItem('token')).toBe(session.tokens.accessToken);
+  });
+
+  test('cross-tab logout: storage event with newValue=null clears context', async () => {
+    const session = buildMockSession({ userCode: 'u', userNo: '1' });
+    window.localStorage.setItem('token', session.tokens.accessToken);
+    window.localStorage.setItem('refresh_token', session.tokens.refreshToken);
+    window.localStorage.setItem('user', JSON.stringify(session.identity));
+
+    const captured: ReturnType<typeof useAuth>[] = [];
+    function Probe() {
+      captured.push(useAuth());
+      return null;
+    }
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    );
+
+    await waitFor(() => {
+      expect(captured[captured.length - 1]!.user?.userCode).toBe('u');
+    });
+
+    // Simulate another tab clearing `user` from localStorage — the listener
+    // should reset the in-memory context state so this tab also drops to
+    // logged-out.
+    await act(async () => {
+      window.localStorage.removeItem('user');
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: 'user',
+          oldValue: JSON.stringify(session.identity),
+          newValue: null,
+          storageArea: window.localStorage,
+        }),
+      );
+    });
+
+    const after = captured[captured.length - 1]!;
+    expect(after.user).toBeNull();
+    expect(after.token).toBeNull();
+  });
+
+  test('cross-tab login: storage event with newValue populated restores session', async () => {
+    const captured: ReturnType<typeof useAuth>[] = [];
+    function Probe() {
+      captured.push(useAuth());
+      return null;
+    }
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    );
+
+    // Initially logged out
+    await waitFor(() => {
+      expect(captured[captured.length - 1]!.user).toBeNull();
+    });
+
+    // Another tab logs in: it writes localStorage then fires a storage event.
+    const session = buildMockSession({ userCode: 'cross-tab-user', userNo: '7' });
+    await act(async () => {
+      window.localStorage.setItem('token', session.tokens.accessToken);
+      window.localStorage.setItem('refresh_token', session.tokens.refreshToken);
+      window.localStorage.setItem('user', JSON.stringify(session.identity));
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: 'user',
+          oldValue: null,
+          newValue: JSON.stringify(session.identity),
+          storageArea: window.localStorage,
+        }),
+      );
+    });
+
+    await waitFor(() => {
+      expect(captured[captured.length - 1]!.user?.userCode).toBe('cross-tab-user');
+    });
   });
 });

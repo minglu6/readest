@@ -90,4 +90,34 @@ describe('MockAuthProvider', () => {
     // Active logout from a clean state should be a no-op (no throw).
     await expect(provider.logout({ active: true })).resolves.not.toThrow();
   });
+
+  test('concurrent refresh() calls share the same in-flight result (dedup)', async () => {
+    const session: AuthSession = {
+      identity: { userCode: 'u', userNo: '1', locale: 'zh_CN', id: 'u' },
+      tokens: { accessToken: 'a', refreshToken: 'r', expiresAt: Date.now() + 1000 },
+    };
+    await provider.persistSession(session);
+
+    const [first, second] = await Promise.all([provider.refresh(), provider.refresh()]);
+    // Both callers observe the same AuthSession object — proves a single
+    // refresh ran rather than two independent ones with different timestamps.
+    expect(first).not.toBeNull();
+    expect(second).not.toBeNull();
+    expect(first).toBe(second);
+  });
+
+  test('a refresh after the previous one settles starts a fresh run', async () => {
+    const session: AuthSession = {
+      identity: { userCode: 'u', userNo: '1', locale: 'zh_CN', id: 'u' },
+      tokens: { accessToken: 'a', refreshToken: 'r', expiresAt: Date.now() + 1000 },
+    };
+    await provider.persistSession(session);
+
+    const first = await provider.refresh();
+    const second = await provider.refresh();
+    expect(first).not.toBe(second);
+    // Both produced fresh sessions
+    expect(first?.tokens.accessToken).toMatch(/^mock-/);
+    expect(second?.tokens.accessToken).toMatch(/^mock-/);
+  });
 });

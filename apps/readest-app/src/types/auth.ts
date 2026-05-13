@@ -4,10 +4,10 @@
  * `Identity` is the canonical user object exposed by `useAuth().user`.
  *  - Core fields (`userCode`, `userNo`, `locale`) align with the iSungrow
  *    SSO `parseJwt` response (see docs/阳光电源统一身份与访问管理平台接入规范.docx §2.4).
- *  - Optional shim fields (`id`, `email`, `user_metadata`) keep the existing
- *    readest business code (~111 useAuth call sites) compiling during the
- *    Supabase → SSO migration. They will be removed in a later cleanup PR
- *    once those call sites have migrated to Identity-native fields.
+ *  - `id` is preserved as a stable userKey for telemetry (`posthog.identify`)
+ *    and any UI bits keyed by user; it always equals `userCode`.
+ *  - `departments` / `clearance` are reserved for future master-data
+ *    integration; PR4 leaves them undefined (see PRD Out of Scope).
  */
 export interface Identity {
   userCode: string;
@@ -16,13 +16,6 @@ export interface Identity {
   departments?: string[];
   clearance?: number;
   id: string;
-  email?: string;
-  user_metadata?: {
-    full_name?: string;
-    picture?: string;
-    avatar_url?: string;
-    [key: string]: unknown;
-  };
 }
 
 export interface TokenBundle {
@@ -36,7 +29,7 @@ export interface AuthSession {
   tokens: TokenBundle;
 }
 
-export type AuthProviderId = 'mock' | 'supabase' | 'sungrow';
+export type AuthProviderId = 'mock' | 'sungrow';
 
 export interface AuthProvider {
   readonly id: AuthProviderId;

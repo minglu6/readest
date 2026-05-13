@@ -28,7 +28,6 @@ import { requestStoragePermission } from '@/utils/permission';
 import { saveSysSettings } from '@/helpers/settings';
 import { selectDirectory } from '@/utils/bridge';
 import dayjs from 'dayjs';
-import UserAvatar from '@/components/UserAvatar';
 import MenuItem from '@/components/MenuItem';
 import Quota from '@/components/Quota';
 import Menu from '@/components/Menu';
@@ -269,9 +268,10 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onPullLibrary, setIsDropdow
     setIsDropdownOpen?.(false);
   };
 
-  const avatarUrl = user?.user_metadata?.['picture'] || user?.user_metadata?.['avatar_url'];
-  const userFullName = user?.user_metadata?.['full_name'];
-  const userDisplayName = userFullName ? userFullName.split(' ')[0] : null;
+  // Post-Supabase: Identity from iSungrow SSO carries `userCode` (login name)
+  // but no avatar URL or full name. Display the userCode in the "Logged in as"
+  // chip and fall back to the default icon for the avatar slot.
+  const userDisplayName = user?.userCode ?? null;
   const themeModeLabel =
     themeMode === 'dark'
       ? _('Dark Mode')
@@ -300,13 +300,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onPullLibrary, setIsDropdow
           }
           labelClass='!max-w-40'
           aria-label={_('View account details and quota')}
-          Icon={
-            avatarUrl ? (
-              <UserAvatar url={avatarUrl} size={iconSize} DefaultIcon={PiUserCircleCheck} />
-            ) : (
-              PiUserCircleCheck
-            )
-          }
+          Icon={PiUserCircleCheck}
         >
           <ul className='ms-0 flex flex-col ps-0 before:hidden'>
             <MenuItem

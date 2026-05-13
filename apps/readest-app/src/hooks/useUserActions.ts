@@ -4,7 +4,7 @@ import { useAuth } from '@/context/AuthContext';
 import { deleteUser } from '@/libs/user';
 import { eventDispatcher } from '@/utils/event';
 import { saveSysSettings } from '@/helpers/settings';
-import { navigateToLibrary, navigateToResetPassword, navigateToUpdatePassword } from '@/utils/nav';
+import { navigateToLibrary } from '@/utils/nav';
 
 export const useUserActions = () => {
   const router = useRouter();
@@ -15,14 +15,6 @@ export const useUserActions = () => {
     logout();
     saveSysSettings(envConfig, 'keepLogin', false);
     navigateToLibrary(router);
-  };
-
-  const handleResetPassword = () => {
-    navigateToResetPassword(router);
-  };
-
-  const handleUpdateEmail = () => {
-    navigateToUpdatePassword(router);
   };
 
   const handleConfirmDelete = async (errorMessage: string) => {
@@ -40,8 +32,6 @@ export const useUserActions = () => {
 
   return {
     handleLogout,
-    handleUpdateEmail,
-    handleResetPassword,
     handleConfirmDelete,
   };
 };

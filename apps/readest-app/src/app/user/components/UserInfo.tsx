@@ -1,36 +1,29 @@
 import { PiUserCircle } from 'react-icons/pi';
 import { useTranslation } from '@/hooks/useTranslation';
 import { PlanDetails } from '../utils/plan';
-import UserAvatar from '@/components/UserAvatar';
 
 interface UserInfoProps {
-  avatarUrl?: string;
+  /**
+   * Primary display name. After the migration to iSungrow SSO Identity
+   * this is the user's login name (`userCode`); there is no avatar URL or
+   * "full name" field in the SSO payload.
+   */
   userFullName: string;
+  /**
+   * Secondary line. After the migration this carries the employee number
+   * (`userNo`), which is required for the watermark / audit features and
+   * is the most useful identifier to surface on the profile page.
+   */
   userEmail: string;
   planDetails: PlanDetails;
 }
 
-const UserInfo: React.FC<UserInfoProps> = ({ avatarUrl, userFullName, userEmail, planDetails }) => {
+const UserInfo: React.FC<UserInfoProps> = ({ userFullName, userEmail, planDetails }) => {
   const _ = useTranslation();
   return (
     <div className='flex flex-col items-center gap-x-6 gap-y-2 md:flex-row md:items-center'>
-      {/* Lock the avatar box to a square via classes so it can't go oval
-          across breakpoints. fillContainer drops UserAvatar's inline
-          width/height so the child stretches to this wrapper instead of
-          fighting it. */}
       <div className='aspect-square h-16 w-16 flex-shrink-0 md:h-24 md:w-24'>
-        {avatarUrl ? (
-          <UserAvatar
-            url={avatarUrl}
-            size={128}
-            DefaultIcon={PiUserCircle}
-            className='h-full w-full'
-            borderClassName='border-base-100 border-4'
-            fillContainer
-          />
-        ) : (
-          <PiUserCircle className='h-full w-full' />
-        )}
+        <PiUserCircle className='h-full w-full' />
       </div>
 
       <div className='flex-grow text-center md:text-left'>

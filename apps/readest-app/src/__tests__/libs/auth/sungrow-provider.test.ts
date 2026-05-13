@@ -223,6 +223,46 @@ describe('SungrowSSOProvider.refresh', () => {
     // Network failure should NOT wipe storage (transient errors retry next tick)
     expect(window.localStorage.getItem('token')).toBe('old-access');
   });
+
+  test('concurrent refresh() calls share a single BFF request (dedup)', async () => {
+    seedSession();
+    // Single BFF response — if dedup is broken the second call will fire and
+    // throw because there's no second mocked response.
+    fetchSpy.mockResolvedValueOnce(
+      new Response(JSON.stringify(validBffSession), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }) as Response,
+    );
+
+    const provider = new SungrowSSOProvider();
+    const [first, second] = await Promise.all([provider.refresh(), provider.refresh()]);
+    expect(first).not.toBeNull();
+    expect(second).not.toBeNull();
+    expect(first).toBe(second);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  test('a refresh after the previous one settles fires a new BFF request', async () => {
+    seedSession();
+    fetchSpy.mockResolvedValueOnce(
+      new Response(JSON.stringify(validBffSession), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }) as Response,
+    );
+    fetchSpy.mockResolvedValueOnce(
+      new Response(JSON.stringify(validBffSession), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }) as Response,
+    );
+
+    const provider = new SungrowSSOProvider();
+    await provider.refresh();
+    await provider.refresh();
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('SungrowSSOProvider.logout', () => {

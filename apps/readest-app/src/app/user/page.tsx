@@ -91,8 +91,7 @@ const ProfilePage = () => {
   useTheme({ systemUIVisible: false });
 
   const { quotas, userProfilePlan = 'free' } = useQuotaStats();
-  const { handleLogout, handleResetPassword, handleUpdateEmail, handleConfirmDelete } =
-    useUserActions();
+  const { handleLogout, handleConfirmDelete } = useUserActions();
 
   const { availablePlans, iapAvailable } = useAvailablePlans({
     hasIAP: appService?.hasIAP || false,
@@ -265,9 +264,12 @@ const ProfilePage = () => {
     );
   }
 
-  const avatarUrl = user?.user_metadata?.['picture'] || user?.user_metadata?.['avatar_url'];
-  const userFullName = user?.user_metadata?.['full_name'] || '-';
-  const userEmail = user?.email || '';
+  // Post-Supabase: iSungrow SSO Identity has `userCode` (login name) +
+  // `userNo` (employee number) but no avatar URL, full name, or email.
+  // We surface the userCode as the headline and userNo as the secondary line
+  // so the profile page still has identifying info to display.
+  const userDisplayName = user?.userCode ?? '-';
+  const userSecondaryLine = user?.userNo ?? '';
   const userPlanDetails =
     getPlanDetails(userProfilePlan, availablePlans) || getPlanDetails('free', availablePlans);
 
@@ -305,9 +307,8 @@ const ProfilePage = () => {
               <div className='flex flex-col gap-y-8'>
                 <div className='flex flex-col gap-y-8 px-6'>
                   <UserInfo
-                    avatarUrl={avatarUrl}
-                    userFullName={userFullName}
-                    userEmail={userEmail}
+                    userFullName={userDisplayName}
+                    userEmail={userSecondaryLine}
                     planDetails={userPlanDetails}
                   />
 
@@ -347,8 +348,6 @@ const ProfilePage = () => {
                         userPlan={userProfilePlan}
                         iapAvailable={iapAvailable}
                         onLogout={handleLogout}
-                        onResetPassword={handleResetPassword}
-                        onUpdateEmail={handleUpdateEmail}
                         onConfirmDelete={handleDeleteWithMessage}
                         onRestorePurchase={handleIAPRestorePurchase}
                         onManageSubscription={handleManageSubscription}

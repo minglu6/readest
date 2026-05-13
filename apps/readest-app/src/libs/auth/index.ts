@@ -1,36 +1,32 @@
 import type { AuthProvider, AuthProviderId } from '@/types/auth';
 import { MockAuthProvider } from './MockAuthProvider';
-import { SupabaseAuthProvider } from './SupabaseAuthProvider';
 import { SungrowSSOProvider } from './SungrowSSOProvider';
 
 const resolveProviderId = (): AuthProviderId => {
   const raw = process.env['NEXT_PUBLIC_AUTH_PROVIDER'];
-  if (raw === 'mock') return 'mock';
   if (raw === 'sungrow') return 'sungrow';
-  return 'supabase';
+  // Default to `mock` so a forgotten env var lands developers on the safe local
+  // dev login rather than silently routing to a real SSO portal.
+  return 'mock';
 };
 
 let instance: AuthProvider | null = null;
 
 /**
  * Returns the singleton AuthProvider chosen by `NEXT_PUBLIC_AUTH_PROVIDER`.
- *  - `mock`     → MockAuthProvider (local dev without SSO)
- *  - `supabase` → SupabaseAuthProvider (default, preserves legacy behavior)
+ *  - `mock`     → MockAuthProvider (local dev without SSO, default)
  *  - `sungrow`  → SungrowSSOProvider (iSungrow OAuth2 authorization-code flow)
  */
 export const getAuthProvider = (): AuthProvider => {
   if (instance) return instance;
   const id = resolveProviderId();
   switch (id) {
-    case 'mock':
-      instance = new MockAuthProvider();
-      return instance;
     case 'sungrow':
       instance = new SungrowSSOProvider();
       return instance;
-    case 'supabase':
+    case 'mock':
     default:
-      instance = new SupabaseAuthProvider();
+      instance = new MockAuthProvider();
       return instance;
   }
 };

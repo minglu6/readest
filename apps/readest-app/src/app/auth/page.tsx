@@ -8,18 +8,16 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useTheme } from '@/hooks/useTheme';
 import { getAuthProvider } from '@/libs/auth';
 import { buildMockSession } from '@/libs/auth/MockAuthProvider';
-import { eventDispatcher } from '@/utils/event';
 
 /**
  * Resolve the active provider id from the public env var. Mirrors the logic
  * inside `getAuthProvider()` but is safe to call at render time without
  * forcing the provider singleton to instantiate.
  */
-const resolveProviderId = (): 'mock' | 'sungrow' | 'supabase' => {
+const resolveProviderId = (): 'mock' | 'sungrow' => {
   const raw = process.env['NEXT_PUBLIC_AUTH_PROVIDER'];
-  if (raw === 'mock') return 'mock';
   if (raw === 'sungrow') return 'sungrow';
-  return 'supabase';
+  return 'mock';
 };
 
 const LOCALE_OPTIONS = [
@@ -72,19 +70,14 @@ export default function AuthPage() {
   const handleSungrowLogin = useCallback(async () => {
     const provider = getAuthProvider();
     try {
+      // SungrowSSOProvider.beginLogin redirects via window.location.assign
+      // and never resolves on success; the await here only matters for the
+      // error path where the env vars are missing.
       await provider.beginLogin(nextPath);
     } catch (err) {
       console.error('beginLogin failed', err);
     }
-    // PR3 will implement SungrowSSOProvider.beginLogin(); until then both
-    // `mock` and `supabase` providers no-op. Surface a toast so devs know the
-    // click was received and the redirect is not yet wired up.
-    eventDispatcher.dispatch('toast', {
-      type: 'info',
-      message: _('Sungrow Provider will be implemented in PR3'),
-      timeout: 2000,
-    });
-  }, [_, nextPath]);
+  }, [nextPath]);
 
   if (!isMounted) {
     return null;
@@ -168,9 +161,7 @@ export default function AuthPage() {
               {_('Sign in with iSungrow')}
             </button>
             <p className='text-base-content/60 text-center text-xs'>
-              {providerId === 'sungrow'
-                ? _('You will be redirected to the iSungrow SSO portal.')
-                : _('SSO is not configured. Set NEXT_PUBLIC_AUTH_PROVIDER=mock for local dev.')}
+              {_('You will be redirected to the iSungrow SSO portal.')}
             </p>
           </div>
         )}

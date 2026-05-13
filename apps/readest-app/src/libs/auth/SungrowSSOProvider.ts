@@ -163,6 +163,22 @@ const clearOAuthState = (): void => {
 export class SungrowSSOProvider implements AuthProvider {
   readonly id = 'sungrow' as const;
 
+  /**
+   * Per-tab in-flight refresh lock. The iSungrow refresh_token grant is
+   * single-use (SSO doc §2.5 — the response carries a NEW refresh_token,
+   * and the old one is consumed). If two callsites (e.g. two concurrent
+   * 401-retry handlers) race the refresh, the second hit will be rejected
+   * by the IdP and force the user to log in again. This Promise dedups
+   * concurrent calls inside one tab so a single network exchange serves all.
+   *
+   * NOTE: this is per-tab only. Cross-tab dedup would need BroadcastChannel
+   * or a leader-election scheme; the storage-event listener in AuthContext
+   * propagates the resulting session but does not coordinate the refresh
+   * itself. Documented limitation — revisit when multi-tab refresh storms
+   * appear in production telemetry.
+   */
+  private refreshInFlight: Promise<AuthSession | null> | null = null;
+
   async restoreSession(): Promise<AuthSession | null> {
     return readPersisted();
   }
@@ -190,27 +206,35 @@ export class SungrowSSOProvider implements AuthProvider {
   }
 
   async refresh(): Promise<AuthSession | null> {
-    if (!isBrowser()) return null;
-    const refreshToken = window.localStorage.getItem(STORAGE_KEY_REFRESH);
-    if (!refreshToken) return null;
-    try {
-      const response = await fetch('/api/auth/sungrow/refresh', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken }),
-      });
-      if (response.status === 401) {
-        clearStorage();
+    if (this.refreshInFlight) return this.refreshInFlight;
+    this.refreshInFlight = (async () => {
+      if (!isBrowser()) return null;
+      const refreshToken = window.localStorage.getItem(STORAGE_KEY_REFRESH);
+      if (!refreshToken) return null;
+      try {
+        const response = await fetch('/api/auth/sungrow/refresh', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refreshToken }),
+        });
+        if (response.status === 401) {
+          clearStorage();
+          return null;
+        }
+        if (!response.ok) return null;
+        const raw = (await response.json()) as unknown;
+        const session = parseBffSession(raw);
+        if (!session) return null;
+        writeStorage(session);
+        return session;
+      } catch {
         return null;
       }
-      if (!response.ok) return null;
-      const raw = (await response.json()) as unknown;
-      const session = parseBffSession(raw);
-      if (!session) return null;
-      writeStorage(session);
-      return session;
-    } catch {
-      return null;
+    })();
+    try {
+      return await this.refreshInFlight;
+    } finally {
+      this.refreshInFlight = null;
     }
   }
 
