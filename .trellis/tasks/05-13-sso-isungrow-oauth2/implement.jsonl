@@ -1,0 +1,10 @@
+{"file": ".trellis/spec/readest-app/frontend/index.md", "reason": "readest-app 前端总览：AuthContext / AuthProvider 抽象 + Mock Provider 改造涉及前端核心模块"}
+{"file": ".trellis/spec/readest-app/frontend/directory-structure.md", "reason": "决定新文件放哪：src/context/AuthContext.tsx 改造、新增 src/services/auth/* 或 src/libs/auth/* 的目录约定"}
+{"file": ".trellis/spec/readest-app/frontend/state-management.md", "reason": "AuthContext 是 Context 状态，需要遵循项目的 Context vs Zustand 选型约定"}
+{"file": ".trellis/spec/readest-app/frontend/type-safety.md", "reason": "Identity / AuthProvider 接口要求严格 TS 类型；avoid `any`；与现有类型系统对齐"}
+{"file": ".trellis/spec/readest-app/frontend/hook-guidelines.md", "reason": "useAuth 是 hook，需要遵循 hook 命名 / 依赖数组 / memo 约定"}
+{"file": ".trellis/spec/readest-app/frontend/component-guidelines.md", "reason": "登录页 UI 重写（auth/page.tsx）涉及组件改造，需遵循项目 UI 约定（DESIGN.md / primitives）"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "AuthContext 改造时优先复用现有模式（localStorage 读写 / onAuthStateChange 多 tab 同步），避免重新造轮子"}
+{"file": "apps/readest-app/.claude/rules/test-first.md", "reason": "项目规则：实现前先写失败的单测。AuthProvider 接口契约测试要 TDD 写"}
+{"file": "apps/readest-app/.claude/rules/typescript.md", "reason": "项目规则：禁用 any 类型，使用 unknown / generics / 具体类型"}
+{"file": "docs/阳光电源统一身份与访问管理平台接入规范.docx", "reason": "SSO 接入规范源文档：OAuth2 端点、参数、退出/refresh 行为约束（实现 Sungrow Provider 时核心依据；本 PR1 暂不实现但接口设计要兼容）"}

@@ -1,0 +1,8 @@
+{"file": ".trellis/spec/readest-app/frontend/quality-guidelines.md", "reason": "Check 阶段质量验证：lint / typecheck / test 标准与 review 检查清单"}
+{"file": ".trellis/spec/readest-app/frontend/type-safety.md", "reason": "类型检查标准：禁用 any、unused vars 命名等规则"}
+{"file": ".trellis/spec/readest-app/frontend/index.md", "reason": "前端总览：交叉验证改造是否破坏现有结构"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "AuthContext 改造横切前端 + 后续 BFF（PR3），需要校验跨层数据流"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "检查实现是否复用了现有 localStorage / 多 tab 同步模式，而非重新造轮"}
+{"file": "apps/readest-app/.claude/rules/verification.md", "reason": "Done-conditions：pnpm test / lint / fmt:check / clippy:check 通过标准"}
+{"file": "apps/readest-app/.claude/rules/test-first.md", "reason": "测试先行规则：AuthProvider 契约测试是否覆盖核心路径"}
+{"file": "apps/readest-app/.claude/rules/typescript.md", "reason": "TypeScript 严格规则验收"}
