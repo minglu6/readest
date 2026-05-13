@@ -1,41 +1,66 @@
 'use client';
 
-import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslation } from '@/hooks/useTranslation';
+import { useAuth } from '@/context/AuthContext';
+import { handleSungrowCallback } from '@/libs/auth/SungrowSSOProvider';
 
 /**
- * PR2 stub for the OAuth callback page.
+ * Sungrow SSO OAuth2 callback handler.
  *
- * The previous implementation pulled `access_token` / `refresh_token` from
- * the URL hash and handed them to the (now-removed) Supabase auth helper.
- * The new Sungrow flow uses an authorization-code grant — the `code`
- * exchange logic lands in PR3 together with `SungrowSSOProvider`.
+ * The user lands here after iSungrow redirects them back with either:
+ *   - `?code=...&state=...`  → exchange via BFF + persist identity
+ *   - `?error=...`            → bounce to /auth/error with the upstream reason
  *
- * Until then, this page simply informs the user and redirects back to the
- * login page after a short delay so the route does not 404 if some legacy
- * link arrives here.
+ * State validation happens inside `handleSungrowCallback` (CSRF guard).
+ * For `mock` mode, this route should not normally be reached; if it is, we
+ * just send the user back to `/`.
  */
 export default function AuthCallback() {
   const _ = useTranslation();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const { login } = useAuth();
+  const [statusMessage, setStatusMessage] = useState(_('Completing sign-in...'));
+  const hasRunRef = useRef(false);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      router.replace('/auth');
-    }, 3000);
-    return () => clearTimeout(timer);
-  }, [router]);
+    // React 18 StrictMode double-invokes effects in dev; the OAuth exchange
+    // is single-use, so guard the body to run at most once.
+    if (hasRunRef.current) return;
+    hasRunRef.current = true;
+
+    const providerId = process.env['NEXT_PUBLIC_AUTH_PROVIDER'];
+    if (providerId !== 'sungrow') {
+      router.replace('/');
+      return;
+    }
+
+    const params = searchParams ?? new URLSearchParams();
+    const upstreamError = params.get('error');
+    if (upstreamError) {
+      router.replace(`/auth/error?reason=${encodeURIComponent(upstreamError)}`);
+      return;
+    }
+
+    void (async () => {
+      try {
+        const { session, returnTo } = await handleSungrowCallback(params);
+        login(session.tokens.accessToken, session.identity);
+        router.replace(returnTo || '/');
+      } catch (err) {
+        console.error('[sungrow-callback] failed', err);
+        setStatusMessage(_('Sign-in failed. Redirecting...'));
+        router.replace('/auth/error?reason=callback_failed');
+      }
+    })();
+  }, [_, login, router, searchParams]);
 
   return (
     <div className='bg-base-100 text-base-content flex min-h-screen flex-col items-center justify-center gap-4 px-4 text-center'>
       <span className='loading loading-infinity loading-lg' aria-hidden='true' />
-      <p className='max-w-md text-sm'>
-        {_('Sungrow OAuth callback handler will be implemented in PR3.')}
-      </p>
-      <p className='text-base-content/60 max-w-md text-xs'>
-        {_('Redirecting to the login page...')}
-      </p>
+      <p className='max-w-md text-sm'>{statusMessage}</p>
     </div>
   );
 }

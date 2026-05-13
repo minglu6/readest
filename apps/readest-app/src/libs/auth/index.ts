@@ -1,6 +1,7 @@
 import type { AuthProvider, AuthProviderId } from '@/types/auth';
 import { MockAuthProvider } from './MockAuthProvider';
 import { SupabaseAuthProvider } from './SupabaseAuthProvider';
+import { SungrowSSOProvider } from './SungrowSSOProvider';
 
 const resolveProviderId = (): AuthProviderId => {
   const raw = process.env['NEXT_PUBLIC_AUTH_PROVIDER'];
@@ -15,8 +16,7 @@ let instance: AuthProvider | null = null;
  * Returns the singleton AuthProvider chosen by `NEXT_PUBLIC_AUTH_PROVIDER`.
  *  - `mock`     → MockAuthProvider (local dev without SSO)
  *  - `supabase` → SupabaseAuthProvider (default, preserves legacy behavior)
- *  - `sungrow`  → reserved; not implemented in this PR — falls back to Supabase
- *                 with a console warning until the Sungrow provider lands.
+ *  - `sungrow`  → SungrowSSOProvider (iSungrow OAuth2 authorization-code flow)
  */
 export const getAuthProvider = (): AuthProvider => {
   if (instance) return instance;
@@ -26,12 +26,7 @@ export const getAuthProvider = (): AuthProvider => {
       instance = new MockAuthProvider();
       return instance;
     case 'sungrow':
-      if (typeof window !== 'undefined') {
-        console.warn(
-          '[auth] NEXT_PUBLIC_AUTH_PROVIDER=sungrow set, but SungrowSSOProvider is not yet implemented. Falling back to Supabase.',
-        );
-      }
-      instance = new SupabaseAuthProvider();
+      instance = new SungrowSSOProvider();
       return instance;
     case 'supabase':
     default:
