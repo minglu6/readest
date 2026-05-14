@@ -1,0 +1,9 @@
+{"file": ".trellis/tasks/05-14-sso-identity-supabase-auth-sync-ai-stripe/prd.md", "reason": "Task PRD with ADR-1..5 decisions, scope table, and PR1-3 split — all implementation decisions live here"}
+{"file": ".trellis/tasks/archive/2026-05/05-13-sso-isungrow-oauth2/prd.md", "reason": "Predecessor task PRD establishes AuthProvider abstraction, Identity type, Sungrow OAuth2 flow, and Out-of-Scope note explicitly deferring sync-backend migration to this task"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Touch API route + Supabase admin client + replicas/files table user_id column; must reason about userNo flow across all layers without drift"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "withUserContext helper design — avoid duplicated .eq('user_id', identity.userNo) across 4+ refactored routes (sync, replicas, storage upload, storage download, deepl)"}
+{"file": ".trellis/spec/readest-app/frontend/state-management.md", "reason": "AuthContext + useSettingsStore touched — kicking-out semantics restoration in useSync.ts must align with existing store conventions"}
+{"file": ".trellis/spec/readest-app/frontend/hook-guidelines.md", "reason": "useSync / useReplicaPull hook patterns — re-introducing navigateToLogin behavior on token-expiry without regressing the per-tab Promise lock added in PR4"}
+{"file": ".trellis/spec/readest-app/frontend/type-safety.md", "reason": "Identity / TokenBundle / verifySsoAccessToken return types — strict mode, no any, runtime validation at HTTP boundary"}
+{"file": ".trellis/spec/readest-app/frontend/quality-guidelines.md", "reason": "Lint / format / test-first conventions; tsgo noPropertyAccessFromIndexSignature requires process.env['X'] bracket notation"}
+</content>
