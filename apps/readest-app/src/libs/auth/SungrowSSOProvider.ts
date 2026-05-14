@@ -104,13 +104,11 @@ const generateState = (): string => {
   throw new Error('No secure random source available');
 };
 
-const requireEnv = (key: string): string => {
-  const value = process.env[key];
-  if (!value || typeof value !== 'string') {
-    throw new Error(`Missing required env: ${key}`);
-  }
-  return value;
-};
+// NOTE: Next.js only inlines `process.env.NEXT_PUBLIC_*` into the browser
+// bundle when the key is a STRING LITERAL (`process.env.FOO` or
+// `process.env['FOO']`). `process.env[key]` with a variable key cannot be
+// statically analyzed and stays `undefined` at runtime in the browser. All
+// browser-side reads of NEXT_PUBLIC_* below MUST use literal keys.
 
 const resolveRedirectUri = (): string => {
   const fromEnv = process.env['NEXT_PUBLIC_SUNGROW_SSO_REDIRECT_URI'];
@@ -187,8 +185,10 @@ export class SungrowSSOProvider implements AuthProvider {
     if (!isBrowser()) return;
     const state = generateState();
     writeOAuthState(state, returnTo);
-    const baseUrl = requireEnv('NEXT_PUBLIC_SUNGROW_SSO_BASE_URL');
-    const clientId = requireEnv('NEXT_PUBLIC_SUNGROW_SSO_CLIENT_ID');
+    const baseUrl = process.env['NEXT_PUBLIC_SUNGROW_SSO_BASE_URL'];
+    const clientId = process.env['NEXT_PUBLIC_SUNGROW_SSO_CLIENT_ID'];
+    if (!baseUrl) throw new Error('Missing required env: NEXT_PUBLIC_SUNGROW_SSO_BASE_URL');
+    if (!clientId) throw new Error('Missing required env: NEXT_PUBLIC_SUNGROW_SSO_CLIENT_ID');
     const redirectUri = resolveRedirectUri();
     const params = new URLSearchParams({
       response_type: 'code',
@@ -243,7 +243,8 @@ export class SungrowSSOProvider implements AuthProvider {
     if (!opts.active) return;
     if (!isBrowser()) return;
     try {
-      const baseUrl = requireEnv('NEXT_PUBLIC_SUNGROW_SSO_BASE_URL');
+      const baseUrl = process.env['NEXT_PUBLIC_SUNGROW_SSO_BASE_URL'];
+      if (!baseUrl) throw new Error('Missing required env: NEXT_PUBLIC_SUNGROW_SSO_BASE_URL');
       const redirectUri = resolveRedirectUri();
       const origin = new URL(redirectUri).origin;
       const params = new URLSearchParams({ Referer: origin });
