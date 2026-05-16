@@ -191,15 +191,28 @@ describe('cloudService', () => {
         expect(deleteCloudFile).toHaveBeenCalledTimes(2);
       });
 
-      test('does not throw when cloud delete fails', async () => {
+      test('awaits each deleteCloudFile so rejections cannot escape try/catch', async () => {
         const { deleteFile: deleteCloudFile } = await import('@/libs/storage');
-        vi.mocked(deleteCloudFile).mockImplementation(() => {
+        // Record each call's lifecycle. `deleteBook` is only correct if it
+        // awaits — without await, the loop fires both `call:*` events and
+        // resolves before any `reject:*` event lands.
+        const events: string[] = [];
+        vi.mocked(deleteCloudFile).mockImplementation(async (key: string) => {
+          events.push(`call:${key}`);
+          await Promise.resolve();
+          events.push(`reject:${key}`);
           throw new Error('network error');
         });
         const book = createMockBook({ uploadedAt: 1000 });
 
-        // Should not throw
         await deleteBook(mockFs, book, 'cloud');
+
+        expect(events).toEqual([
+          'call:Readest/Books/abc123/abc123.epub',
+          'reject:Readest/Books/abc123/abc123.epub',
+          'call:Readest/Books/abc123/cover.png',
+          'reject:Readest/Books/abc123/cover.png',
+        ]);
         expect(book.uploadedAt).toBeNull();
       });
     });

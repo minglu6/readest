@@ -39,7 +39,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       .single();
 
     if (fileError || !fileRecord) {
-      return res.status(404).json({ error: 'File not found' });
+      // Idempotent: nothing to delete is a success, matching S3 DeleteObject
+      // semantics. Avoids false-positive "File not found" noise when a cover
+      // was never uploaded (common for PDFs without embedded covers) or when
+      // a fileKey predates the SSO migration.
+      return res.status(200).json({ message: 'File already absent' });
     }
 
     if (fileRecord.user_id !== ctx.userNo) {
