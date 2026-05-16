@@ -139,9 +139,28 @@ export const callTokenEndpoint = async (
     );
     return { ok: false, status: 502 };
   }
+  // Detect iSungrow's HTTP 200 + business-error envelope:
+  //   { code: 'error', message: '...', requestid: '...' }
+  // Without this log the caller sees only an opaque `502` and has to instrument
+  // the call site to find out what the upstream actually said.
+  if (
+    isStringRecord(raw) &&
+    isString(raw['code']) &&
+    raw['code'] !== 'success' &&
+    isString(raw['message'])
+  ) {
+    console.warn('[sungrow-bff] token endpoint upstream business error', {
+      code: raw['code'],
+      message: raw['message'],
+      requestid: raw['requestid'],
+    });
+    return { ok: false, status: 502 };
+  }
   const tokens = parseTokenResponse(raw);
   if (!tokens) {
-    console.error('[sungrow-bff] token endpoint returned malformed payload');
+    console.warn('[sungrow-bff] token endpoint returned 200 but body lacked expected fields', {
+      topLevelKeys: isStringRecord(raw) ? Object.keys(raw) : [],
+    });
     return { ok: false, status: 502 };
   }
   return { ok: true, tokens };
@@ -182,7 +201,31 @@ export const callParseJwt = async (
     );
     return null;
   }
-  return parseJwtResponse(raw);
+  // Detect iSungrow's HTTP 200 + business-error envelope:
+  //   { code: 'error', message: '此token已过期!', requestid: '...' }
+  // (it tells us *why* parsing will fail; without this log the caller sees
+  // only an opaque `null` from `parseJwtResponse` and has to instrument
+  // the call site to find out what the upstream actually said).
+  if (
+    isStringRecord(raw) &&
+    isString(raw['code']) &&
+    raw['code'] !== 'success' &&
+    isString(raw['message'])
+  ) {
+    console.warn('[sungrow-bff] parseJwt upstream business error', {
+      code: raw['code'],
+      message: raw['message'],
+      requestid: raw['requestid'],
+    });
+    return null;
+  }
+  const parsed = parseJwtResponse(raw);
+  if (!parsed) {
+    console.warn('[sungrow-bff] parseJwt returned 200 but body lacked {userCode, userNo, locale}', {
+      topLevelKeys: isStringRecord(raw) ? Object.keys(raw) : [],
+    });
+  }
+  return parsed;
 };
 
 export interface SungrowSessionPayload {
