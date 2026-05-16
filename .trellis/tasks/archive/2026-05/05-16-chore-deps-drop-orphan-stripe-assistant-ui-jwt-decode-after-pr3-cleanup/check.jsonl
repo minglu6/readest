@@ -1,0 +1,1 @@
+{"file": ".trellis/spec/readest-app/frontend/quality-guidelines.md", "reason": "verifier confirms pnpm lint + pnpm test + pnpm build-web all green after the dep drop"}
