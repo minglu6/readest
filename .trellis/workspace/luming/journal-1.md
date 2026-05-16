@@ -143,3 +143,35 @@ Root-caused the 'File not found' console error in the book-delete flow to two is
 ### Next Steps
 
 - None - task complete
+
+## Session 5: Drop 11 orphan deps after PR3 cleanup
+
+**Date**: 2026-05-16
+**Task**: Drop 11 orphan deps after PR3 cleanup
+**Branch**: `dev`
+
+### Summary
+
+Removed 11 packages that PR3 (SSO Identity / delete AI+TTS+Stripe+IAP+Share) orphaned: @ai-sdk/react, @assistant-ui/react+react-ai-sdk+react-markdown, @stripe/react-stripe-js+stripe-js, ai, ai-sdk-ollama, jwt-decode, streamdown, stripe. Confirmed zero src/ imports via grep. Touched apps/readest-app/package.json (drop 11 deps), apps/readest-app/next.config.mjs (drop 7 transpilePackages lines), root package.json (drop @ai-sdk/provider-utils version override + patch registration), deleted patches/@ai-sdk__provider-utils@4.0.8.patch, regenerated pnpm-lock.yaml. Net -2232 lines. Verified: pnpm install clean, pnpm lint green, pnpm test green (4079), pnpm build-web green. Out of scope (deferred): app-store-server-api, googleapis, posthog-js, locales dead keys.
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash       | Message       |
+| ---------- | ------------- |
+| `4431eab3` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete

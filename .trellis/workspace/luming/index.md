@@ -9,7 +9,7 @@
 <!-- @@@auto:current-status -->
 
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 4
+- **Total Sessions**: 5
 - **Last Active**: 2026-05-16
 <!-- @@@/auto:current-status -->
 
@@ -21,7 +21,7 @@
 
 | File           | Lines | Status |
 | -------------- | ----- | ------ |
-| `journal-1.md` | ~146  | Active |
+| `journal-1.md` | ~178  | Active |
 
 <!-- @@@/auto:active-documents -->
 
@@ -33,6 +33,7 @@
 
 | #   | Date       | Title                                                                         | Commits                                                                            | Branch |
 | --- | ---------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------ |
+| 5   | 2026-05-16 | Drop 11 orphan deps after PR3 cleanup                                         | `4431eab3`                                                                         | `dev`  |
 | 4   | 2026-05-16 | Idempotent cloud delete + dropped-promise await fix                           | `14ff39b9`                                                                         | `dev`  |
 | 3   | 2026-05-16 | PDF outline 目录跳转 fix + PR2/PR3 lint 残留清理                              | `c42397de`, `2e05bd15`                                                             | `dev`  |
 | 2   | 2026-05-16 | SSO Identity 替换 Supabase Auth (PR1+PR2+PR3 全完成)                          | `48ace3ee`, `c3383d4b`, `4f380b60`, `b3d5118a`, `2bab3e08`, `02a48a5f`, `6325f521` | `dev`  |
