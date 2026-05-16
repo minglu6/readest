@@ -2,12 +2,7 @@ import type { NextApiRequest, NextApiResponse } from 'next';
 import { corsAllMethods, runMiddleware } from '@/utils/cors';
 import { getDownloadSignedUrl } from '@/utils/object';
 import { validateUserAndToken } from '@/utils/access';
-import {
-  buildUserContext,
-  getSupabaseAdmin,
-  scopeToUser,
-  type UserContext,
-} from '@/utils/supabaseAdmin';
+import { buildUserContext, getSupabaseAdmin, type UserContext } from '@/utils/supabaseAdmin';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   await runMiddleware(req, res, corsAllMethods);
@@ -87,10 +82,13 @@ async function processFileKeys(
   const supabase = getSupabaseAdmin();
   const userId = ctx.userNo;
 
-  const { data: fileRecords, error: fileError } = await scopeToUser(
-    supabase.from('files').select('user_id, file_key, book_hash'),
-    ctx,
-  )
+  // scopeToUser triggers tsgo TS2589 (excessively deep type instantiation) on this
+  // chained PostgREST builder shape; inline the equivalent .eq('user_id', ctx.userNo).
+  // CI grep on ".eq('user_id'" covers this site for the user-isolation invariant.
+  const { data: fileRecords, error: fileError } = await supabase
+    .from('files')
+    .select('user_id, file_key, book_hash')
+    .eq('user_id', ctx.userNo)
     .in('file_key', fileKeys)
     .is('deleted_at', null);
 
@@ -121,10 +119,13 @@ async function processFileKeys(
     if (fallbackCandidates.length > 0) {
       const bookHashes = [...new Set(fallbackCandidates.map((c) => c.bookHash))];
 
-      const { data: fallbackRecords, error: fallbackError } = await scopeToUser(
-        supabase.from('files').select('user_id, file_key, book_hash'),
-        ctx,
-      )
+      // scopeToUser triggers tsgo TS2589 on this chained PostgREST builder shape;
+      // inline the equivalent .eq('user_id', ctx.userNo). CI grep on ".eq('user_id'"
+      // covers this site for the user-isolation invariant.
+      const { data: fallbackRecords, error: fallbackError } = await supabase
+        .from('files')
+        .select('user_id, file_key, book_hash')
+        .eq('user_id', ctx.userNo)
         .in('book_hash', bookHashes)
         .is('deleted_at', null);
 

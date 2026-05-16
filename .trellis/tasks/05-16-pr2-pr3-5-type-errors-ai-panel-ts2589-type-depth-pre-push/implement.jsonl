@@ -1,0 +1,3 @@
+{"file": ".trellis/tasks/05-16-pr2-pr3-5-type-errors-ai-panel-ts2589-type-depth-pre-push/prd.md", "reason": "Task PRD with ADR-1 (AI residue deletion) + ADR-2 (scopeToUser → inline at 2 specific sites) + concrete error-by-error mapping"}
+{"file": ".trellis/spec/readest-app/frontend/quality-guidelines.md", "reason": "tsgo strict (noPropertyAccessFromIndexSignature, no any) + biome formatting + test-first conventions"}
+{"file": ".trellis/spec/readest-app/frontend/type-safety.md", "reason": "SettingsPanelType is a string-literal union — adding/removing members must align with all icon maps + Records<SettingsPanelType, X>"}

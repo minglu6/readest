@@ -8,7 +8,7 @@ import { transformBookToDB } from '@/utils/transform';
 import { runMiddleware, corsAllMethods } from '@/utils/cors';
 import { SyncData, SyncRecord, SyncResult, SyncType } from '@/libs/sync';
 import { validateUserAndToken } from '@/utils/access';
-import { buildUserContext, getSupabaseAdmin, scopeToUser } from '@/utils/supabaseAdmin';
+import { buildUserContext, getSupabaseAdmin } from '@/utils/supabaseAdmin';
 import { DBBook, DBBookConfig } from '@/types/records';
 
 const transformsToDB = {
@@ -72,10 +72,14 @@ export async function GET(req: NextRequest) {
       let hasMore = true;
 
       while (hasMore) {
-        let query = scopeToUser(supabase.from(table).select('*'), ctx).range(
-          offset,
-          offset + PAGE_SIZE - 1,
-        );
+        // scopeToUser triggers tsgo TS2589 (excessively deep type instantiation) on this
+        // chained PostgREST builder shape; inline the equivalent .eq('user_id', ctx.userNo).
+        // CI grep on ".eq('user_id'" covers this site for the user-isolation invariant.
+        let query = supabase
+          .from(table)
+          .select('*')
+          .eq('user_id', ctx.userNo)
+          .range(offset, offset + PAGE_SIZE - 1);
 
         if (bookParam && metaHashParam) {
           query = query.or(`book_hash.eq.${bookParam},meta_hash.eq.${metaHashParam}`);

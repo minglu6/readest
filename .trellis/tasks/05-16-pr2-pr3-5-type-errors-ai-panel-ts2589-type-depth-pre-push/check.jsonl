@@ -1,0 +1,3 @@
+{"file": ".trellis/tasks/05-16-pr2-pr3-5-type-errors-ai-panel-ts2589-type-depth-pre-push/prd.md", "reason": "Verify all 5 errors mapped to file/line are fixed; verify Acceptance Criteria (lint 0 errors, push unblocked, AI residue grep clean)"}
+{"file": ".trellis/spec/readest-app/frontend/quality-guidelines.md", "reason": "Lint + test must be green; no shortcut suppressions like @ts-expect-error or // biome-ignore"}
+{"file": ".trellis/spec/readest-app/frontend/type-safety.md", "reason": "Ensure no any introduced as workaround for TS2589; the fix must be runtime-equivalent + type-safe"}
