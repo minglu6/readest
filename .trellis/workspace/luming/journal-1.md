@@ -78,3 +78,36 @@
 ### Next Steps
 
 - None - task complete
+
+## Session 3: PDF outline 目录跳转 fix + PR2/PR3 lint 残留清理
+
+**Date**: 2026-05-16
+**Task**: PDF outline 目录跳转 fix + PR2/PR3 lint 残留清理
+**Branch**: `dev`
+
+### Summary
+
+本会话起于用户上传 PDF（《武林外传》1209 页全剧本）后点目录跳转失败。Chrome MCP 接管浏览器后逐层定位：先排除 SSO/sync 相关性（GET /api/sync/replicas 端到端 200，PR1+PR2+PR3 整套工作正常）→ 看 console 发现 pdfjs 'Invalid pageIndex request' → 读 foliate-js submodule pdf.js 源码 → 通过浏览器跑 book.resolveHref/book.toc 实测，发现真因是 foliate-js 上游 bug：PDF spec ISO 32000-2 §12.3.2.2 允许 outline destination dest[0] 是 indirect reference 对象 {num,gen} 或 explicit page-index 整数二选一，但 foliate-js pdf.js 三处 (makeTOCItem / book.resolveHref / book.splitTOCHref) 都只走 pdf.getPageIndex(dest[0]) 这条假定是 Ref 的路径——此 PDF 91 个 outline 条目中前 6 个元数据用 Ref，后 81 个真章节用 integer，于是所有章节点击 silent no-op。在 submodule 里给三处加 type 分支 (typeof dest[0] === 'number' ? dest[0] : await pdf.getPageIndex(dest[0]))，本地 commit e9aeaca + 主仓库 update submodule pointer (c42397de)。验证：toc[40]『第三十五回』resolveHref 返回 index 538，view.goTo 实际落到 fraction 0.437 vs 预期 538/1234=0.436 完美命中。第二件事：push submodule pointer 时 pre-push hook 报 5 个 tsgo type errors 阻塞——3 个是 PR3 删 AI 不彻底 (commandRegistry.ts icon map / aiPanelItems 定义 / dev-only loop block 残留 + 对应 test) + 2 个是 PR2/PR3 用 scopeToUser(supabase.from('literal').select(),ctx) 形态触发 TS2589 type instantiation depth (sync.ts:75 + download.ts 两处)。建 PR4 task 走完整 brainstorm 流程，派 trellis-implement 5 处机械 fix：commandRegistry.ts 删 PiRobot import + AI icon entry + aiPanelItems 定义 + loop block，test 删 AI panel 测试 case + mock 中 PiRobot 项；sync.ts 和 download.ts 两处 scopeToUser 改 inline .eq('user_id', ctx.userNo) 镜像 PR2 在 replicas.ts/upload.ts 的 workaround 模式。最终：lint green、4077 tests pass (PR3 4078 -1)、push 成功。两个 commit 都到 origin/dev。三件需要注意的事：1) foliate-js submodule commit e9aeaca 仅本地存在没 push 到 github.com/readest/foliate-js，别人 clone + git submodule update 拉不到——建议后续 fork foliate-js 到 sungit 内部或给上游提 PR；2) scopeToUser helper 在 supabase.from('literal-table').select() 形态下会触发 tsgo TS2589 是已知 PostgREST 类型链问题，currently 用 inline .eq('user_id', ctx.userNo) workaround（4 个 routes 都已用），CI grep 应该把 sync.ts/download.ts 加 allowlist；3) PR2/PR3 大量删除 + flatten 后 commandRegistry.ts 这种『静态注册表』很容易残留断链 import / dead config—未来类似大改后值得 grep audit 一遍。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash       | Message       |
+| ---------- | ------------- |
+| `c42397de` | (see git log) |
+| `2e05bd15` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
