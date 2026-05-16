@@ -111,3 +111,35 @@
 ### Next Steps
 
 - None - task complete
+
+## Session 4: Idempotent cloud delete + dropped-promise await fix
+
+**Date**: 2026-05-16
+**Task**: Idempotent cloud delete + dropped-promise await fix
+**Branch**: `dev`
+
+### Summary
+
+Root-caused the 'File not found' console error in the book-delete flow to two issues: server returned 404 when files row was missing (common when a cover was never uploaded), and cloudService.deleteBook called deleteCloudFile without await so async rejections escaped the try/catch as unhandled. Fixed: server now returns 200 { message: 'File already absent' } matching S3 DeleteObject semantics and skips the S3 deleteObject when nothing is recorded; client awaits each delete inside the loop. Added pages/api/storage/delete.ts route test (403/405/400/200-idempotent/200-happy) mirroring storage-upload.test.ts mocking pattern. Rewrote the cloud-service 'does not throw' test as a lifecycle-event-ordering assertion that fails without await (the prior synchronous-throw test silently masked the bug). End-to-end verified via Chrome MCP: DELETE on a fabricated fileKey returns 200 with no console.error from fetchWithAuth.
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash       | Message       |
+| ---------- | ------------- |
+| `14ff39b9` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
