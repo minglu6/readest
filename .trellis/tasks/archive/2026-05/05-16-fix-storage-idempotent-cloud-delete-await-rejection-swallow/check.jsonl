@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/readest-app/frontend/quality-guidelines.md", "reason": "verifier must check pnpm lint + pnpm test green and that the test-first rule was actually followed (new test added before code change)"}
+{"file": ".trellis/spec/readest-app/frontend/type-safety.md", "reason": "verifier confirms no `any` introduced in mocks or route changes"}

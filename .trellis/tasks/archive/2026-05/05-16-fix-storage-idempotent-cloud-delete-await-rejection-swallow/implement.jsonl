@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/readest-app/frontend/quality-guidelines.md", "reason": "test-first rule + lint/typecheck conventions the implementer must honor"}
+{"file": ".trellis/spec/readest-app/frontend/type-safety.md", "reason": "tsgo strict mode + no `any` policy applies to both the new route test and the cloudService edit"}
