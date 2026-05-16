@@ -1,8 +1,13 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
-import { createSupabaseAdminClient } from '@/utils/supabase';
 import { corsAllMethods, runMiddleware } from '@/utils/cors';
 import { getDownloadSignedUrl } from '@/utils/object';
 import { validateUserAndToken } from '@/utils/access';
+import {
+  buildUserContext,
+  getSupabaseAdmin,
+  scopeToUser,
+  type UserContext,
+} from '@/utils/supabaseAdmin';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   await runMiddleware(req, res, corsAllMethods);
@@ -16,6 +21,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (!user || !token) {
       return res.status(403).json({ error: 'Not authenticated' });
     }
+    const ctx = buildUserContext({
+      userCode: user.userCode,
+      userNo: user.userNo,
+      locale: user.locale,
+      id: user.id,
+    });
 
     if (req.method === 'GET') {
       let { fileKey } = req.query;
@@ -34,7 +45,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(400).json({ error: 'Missing or invalid fileKey' });
       }
 
-      const downloadUrlsMap = await processFileKeys([fileKey], user.id);
+      const downloadUrlsMap = await processFileKeys([fileKey], ctx);
       const downloadUrl = downloadUrlsMap[fileKey];
 
       if (!downloadUrl) {
@@ -59,7 +70,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(400).json({ error: 'All fileKeys must be strings' });
       }
 
-      const downloadUrls = await processFileKeys(fileKeys, user.id);
+      const downloadUrls = await processFileKeys(fileKeys, ctx);
 
       return res.status(200).json({ downloadUrls });
     }
@@ -71,14 +82,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
 async function processFileKeys(
   fileKeys: string[],
-  userId: string,
+  ctx: UserContext,
 ): Promise<Record<string, string | undefined>> {
-  const supabase = createSupabaseAdminClient();
+  const supabase = getSupabaseAdmin();
+  const userId = ctx.userNo;
 
-  const { data: fileRecords, error: fileError } = await supabase
-    .from('files')
-    .select('user_id, file_key, book_hash')
-    .eq('user_id', userId)
+  const { data: fileRecords, error: fileError } = await scopeToUser(
+    supabase.from('files').select('user_id, file_key, book_hash'),
+    ctx,
+  )
     .in('file_key', fileKeys)
     .is('deleted_at', null);
 
@@ -109,10 +121,10 @@ async function processFileKeys(
     if (fallbackCandidates.length > 0) {
       const bookHashes = [...new Set(fallbackCandidates.map((c) => c.bookHash))];
 
-      const { data: fallbackRecords, error: fallbackError } = await supabase
-        .from('files')
-        .select('user_id, file_key, book_hash')
-        .eq('user_id', userId)
+      const { data: fallbackRecords, error: fallbackError } = await scopeToUser(
+        supabase.from('files').select('user_id, file_key, book_hash'),
+        ctx,
+      )
         .in('book_hash', bookHashes)
         .is('deleted_at', null);
 

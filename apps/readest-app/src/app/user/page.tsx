@@ -91,7 +91,7 @@ const ProfilePage = () => {
   useTheme({ systemUIVisible: false });
 
   const { quotas, userProfilePlan = 'free' } = useQuotaStats();
-  const { handleLogout, handleConfirmDelete } = useUserActions();
+  const { handleLogout } = useUserActions();
 
   const { availablePlans, iapAvailable } = useAvailablePlans({
     hasIAP: appService?.hasIAP || false,
@@ -233,10 +233,6 @@ const ProfilePage = () => {
     }
   };
 
-  const handleDeleteWithMessage = () => {
-    handleConfirmDelete(_('Failed to delete user. Please try again later.'));
-  };
-
   const handleManageStorage = () => {
     setShowStorageManager(true);
   };
@@ -348,7 +344,6 @@ const ProfilePage = () => {
                         userPlan={userProfilePlan}
                         iapAvailable={iapAvailable}
                         onLogout={handleLogout}
-                        onConfirmDelete={handleDeleteWithMessage}
                         onRestorePurchase={handleIAPRestorePurchase}
                         onManageSubscription={handleManageSubscription}
                         onManageStorage={handleManageStorage}

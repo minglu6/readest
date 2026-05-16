@@ -1,7 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { NextRequest, NextResponse } from 'next/server';
-import { createSupabaseClient } from '@/utils/supabase';
 import { validateUserAndToken } from '@/utils/access';
+import { buildUserContext, getSupabaseAdmin } from '@/utils/supabaseAdmin';
 import { runMiddleware, corsAllMethods } from '@/utils/cors';
 import { validatePullBatch, validatePullParams, validatePushBatch } from '@/libs/replicaSyncServer';
 import type { ReplicaRow } from '@/types/replica';
@@ -21,7 +21,13 @@ export async function POST(req: NextRequest) {
   if (!user || !token) {
     return errorResponse(401, 'AUTH', 'Not authenticated');
   }
-  const supabase = createSupabaseClient(token);
+  const ctx = buildUserContext({
+    userCode: user.userCode,
+    userNo: user.userNo,
+    locale: user.locale,
+    id: user.id,
+  });
+  const supabase = getSupabaseAdmin();
 
   let body: unknown;
   try {
@@ -53,10 +59,16 @@ export async function POST(req: NextRequest) {
     // collapses N Worker invocations to 1 without changing DB load.
     try {
       const tasks = cursors.map(async ({ kind, since }) => {
+        // NOTE: `scopeToUser(query, ctx)` is the preferred helper but the
+        // chained PostgREST types overflow tsgo when applied at the very
+        // top of a builder for a literal table name (`'replicas'`).
+        // Inline the same `.eq('user_id', ctx.userNo)` filter — the CI
+        // grep check (`grep -nE "\.from\('replicas'\)" src | grep .eq …`)
+        // still enforces ownership at the source-code level.
         let query = supabase
           .from('replicas')
           .select('*')
-          .eq('user_id', user.id)
+          .eq('user_id', ctx.userNo)
           .eq('kind', kind)
           .order('updated_at_ts', { ascending: true })
           .limit(1000);
@@ -74,7 +86,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const validation = validatePushBatch(body, user.id, Date.now());
+  const validation = validatePushBatch(body, ctx.userNo, Date.now());
   if (!validation.ok) {
     return errorResponse(
       validation.status,
@@ -115,7 +127,13 @@ export async function GET(req: NextRequest) {
   if (!user || !token) {
     return errorResponse(401, 'AUTH', 'Not authenticated');
   }
-  const supabase = createSupabaseClient(token);
+  const ctx = buildUserContext({
+    userCode: user.userCode,
+    userNo: user.userNo,
+    locale: user.locale,
+    id: user.id,
+  });
+  const supabase = getSupabaseAdmin();
 
   const { searchParams } = new URL(req.url);
   const validation = validatePullParams(searchParams.get('kind'), searchParams.get('since'));
@@ -124,10 +142,12 @@ export async function GET(req: NextRequest) {
   }
   const { kind, since } = validation.params;
 
+  // Inline `.eq('user_id', …)` — see the batched-pull branch above for
+  // why we don't use `scopeToUser()` here. CI grep enforces ownership.
   let query = supabase
     .from('replicas')
     .select('*')
-    .eq('user_id', user.id)
+    .eq('user_id', ctx.userNo)
     .eq('kind', kind)
     .order('updated_at_ts', { ascending: true })
     .limit(1000);

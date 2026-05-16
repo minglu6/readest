@@ -1,11 +1,11 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
-import { createSupabaseAdminClient } from '@/utils/supabase';
 import { corsAllMethods, runMiddleware } from '@/utils/cors';
 import {
   getStoragePlanData,
   validateUserAndToken,
   STORAGE_QUOTA_GRACE_BYTES,
 } from '@/utils/access';
+import { buildUserContext, getSupabaseAdmin } from '@/utils/supabaseAdmin';
 import { getDownloadSignedUrl, getUploadSignedUrl } from '@/utils/object';
 import { READEST_PUBLIC_STORAGE_BASE_URL } from '@/services/constants';
 
@@ -20,13 +20,19 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!user || !token) {
     return res.status(403).json({ error: 'Not authenticated' });
   }
+  const ctx = buildUserContext({
+    userCode: user.userCode,
+    userNo: user.userNo,
+    locale: user.locale,
+    id: user.id,
+  });
 
   const { fileName, fileSize, bookHash, replicaKind, replicaId, temp = false } = req.body;
   if (temp) {
     try {
       const datetime = new Date();
       const timeStr = datetime.toISOString().replace(/[-:]/g, '').replace('T', '').slice(0, 10);
-      const userStr = user.id.slice(0, 8);
+      const userStr = ctx.userNo.slice(0, 8);
       const fileKey = `temp/img/${timeStr}/${userStr}/${fileName}`;
       const bucketName = process.env['TEMP_STORAGE_PUBLIC_BUCKET_NAME'] || '';
       const uploadUrl = await getUploadSignedUrl(fileKey, fileSize, 1800, bucketName);
@@ -54,12 +60,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(403).json({ error: 'Insufficient storage quota', usage });
     }
 
-    const fileKey = `${user.id}/${fileName}`;
-    const supabase = createSupabaseAdminClient();
+    const fileKey = `${ctx.userNo}/${fileName}`;
+    const supabase = getSupabaseAdmin();
+    // Inline per-user filter — `scopeToUser` would overflow tsgo's deep
+    // generic instantiation on a literal `.from('files')` builder. CI
+    // grep enforces ownership at the source level.
     const { data: existingRecord, error: fetchError } = await supabase
       .from('files')
       .select('*')
-      .eq('user_id', user.id)
+      .eq('user_id', ctx.userNo)
       .eq('file_key', fileKey)
       .limit(1)
       .single();
@@ -75,7 +84,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         .from('files')
         .insert([
           {
-            user_id: user.id,
+            user_id: ctx.userNo,
             book_hash: bookHash ?? null,
             replica_kind: replicaKind ?? null,
             replica_id: replicaId ?? null,

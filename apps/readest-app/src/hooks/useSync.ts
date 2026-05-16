@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useEnv } from '@/context/EnvContext';
 import { useSyncContext } from '@/context/SyncContext';
 import { SyncData, SyncOp, SyncResult, SyncType } from '@/libs/sync';
@@ -11,6 +12,7 @@ import { transformBookFromDB } from '@/utils/transform';
 import { DBBook, DBBookConfig, DBBookNote } from '@/types/records';
 import { Book, BookConfig, BookDataRecord, BookNote } from '@/types/book';
 import { useReaderStore } from '@/store/readerStore';
+import { navigateToLogin } from '@/utils/nav';
 
 const transformsFromDB = {
   books: transformBookFromDB,
@@ -34,7 +36,27 @@ const computeMaxTimestamp = (records: BookDataRecord[]): number => {
 };
 
 const ONE_DAY_IN_MS = 24 * 60 * 60 * 1000;
+
+// After the PR2 SSO migration, sync API routes validate the Sungrow
+// access_token via `verifySsoAccessToken` (`src/utils/access.ts`). A real
+// authentication failure now surfaces as the `code: 'AUTH'` /
+// `error: 'Not authenticated'` response that `validateUserAndToken`
+// returns when token verification fails (token revoked, refresh expired,
+// or no Authorization header). Everything else — Supabase query errors,
+// upstream parseJwt 5xx, network timeouts — is NOT an auth problem and
+// must not redirect the user back to the login page.
+// Exported for unit tests in `src/__tests__/hooks/useSync-auth.test.ts`.
+export const isAuthErrorMessage = (message: string | undefined): boolean => {
+  if (!message) return false;
+  // `SyncClient` wraps as `Failed to (pull|push) changes: Not authenticated`.
+  // `ReplicaSyncClient` throws `SyncError('AUTH', 'Not authenticated')` —
+  // the `code: AUTH` is embedded in the SyncError but only the message
+  // reaches this catch. The message-based heuristic matches both shapes.
+  return message.includes('Not authenticated');
+};
+
 export function useSync(bookKey?: string) {
+  const router = useRouter();
   const { envConfig } = useEnv();
   const { settings, setSettings, saveSettings } = useSettingsStore();
   const { getConfig, setConfig } = useBookDataStore();
@@ -141,15 +163,18 @@ export function useSync(bookKey?: string) {
       return records?.filter((rec) => !rec.deleted_at).length || 0;
     } catch (err: unknown) {
       console.error(err);
-      // NOTE: the previous behaviour navigated the user back to /auth on
-      // "Not authenticated" because the sync route validated the bearer
-      // token via Supabase Auth. After the SSO migration, neither the mock
-      // nor the Sungrow access_token is a valid Supabase JWT, so sync API
-      // calls always 401 — auto-redirecting would put us in a redirect loop
-      // right after a successful SSO login. Keep the error visible to the
-      // user but do not navigate. Revisit when the sync backend migration
-      // (see archived task 05-13-sso-isungrow-oauth2 ADR-1 Out of Scope)
-      // lands and re-introduces server-side token verification.
+      const message = err instanceof Error ? err.message : undefined;
+      if (isAuthErrorMessage(message)) {
+        // Real auth failure (token revoked / expired). PR2 of the
+        // 05-14-sso-identity task restored server-side Sungrow JWT
+        // verification, so we can again safely route the user back to
+        // the login page without risking a redirect loop on healthy
+        // SSO sessions.
+        settings.keepLogin = false;
+        setSettings(settings);
+        navigateToLogin(router);
+        return 0;
+      }
       if (err instanceof Error) {
         setSyncError(err.message || `Error pulling ${type}`);
       } else {
@@ -172,6 +197,13 @@ export function useSync(bookKey?: string) {
       return true;
     } catch (err: unknown) {
       console.error(err);
+      const message = err instanceof Error ? err.message : undefined;
+      if (isAuthErrorMessage(message)) {
+        settings.keepLogin = false;
+        setSettings(settings);
+        navigateToLogin(router);
+        return false;
+      }
       if (err instanceof Error) {
         setSyncError(err.message || 'Error pushing changes');
       } else {

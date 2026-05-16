@@ -9,6 +9,20 @@ services:
       - ./volumes/db/roles.sql:/docker-entrypoint-initdb.d/init-scripts/99-roles.sql:Z
       - ./volumes/db/jwt.sql:/docker-entrypoint-initdb.d/init-scripts/99-jwt.sql:Z
       - ./volumes/db/init/schema.sql:/docker-entrypoint-initdb.d/init-scripts/100-schema.sql:Z
+      # Postgres init scripts run alphabetically. Mount each migration after
+      # the base schema so 001..012 apply in order on a fresh `docker compose up`.
+      - ./volumes/db/migrations/001_add_rsvp_position.sql:/docker-entrypoint-initdb.d/init-scripts/101-001_add_rsvp_position.sql:Z
+      - ./volumes/db/migrations/002_add_book_shares.sql:/docker-entrypoint-initdb.d/init-scripts/102-002_add_book_shares.sql:Z
+      - ./volumes/db/migrations/003_add_replicas.sql:/docker-entrypoint-initdb.d/init-scripts/103-003_add_replicas.sql:Z
+      - ./volumes/db/migrations/004_crdt_merge_replica_fn.sql:/docker-entrypoint-initdb.d/init-scripts/104-004_crdt_merge_replica_fn.sql:Z
+      - ./volumes/db/migrations/005_replica_manifest_cursor_updated_at.sql:/docker-entrypoint-initdb.d/init-scripts/105-005_replica_manifest_cursor_updated_at.sql:Z
+      - ./volumes/db/migrations/006_replica_more_kinds.sql:/docker-entrypoint-initdb.d/init-scripts/106-006_replica_more_kinds.sql:Z
+      - ./volumes/db/migrations/007_files_replica_grouping.sql:/docker-entrypoint-initdb.d/init-scripts/107-007_files_replica_grouping.sql:Z
+      - ./volumes/db/migrations/008_replica_keys_rpcs.sql:/docker-entrypoint-initdb.d/init-scripts/108-008_replica_keys_rpcs.sql:Z
+      - ./volumes/db/migrations/009_replica_opds_catalog.sql:/docker-entrypoint-initdb.d/init-scripts/109-009_replica_opds_catalog.sql:Z
+      - ./volumes/db/migrations/010_replica_keys_forget.sql:/docker-entrypoint-initdb.d/init-scripts/110-010_replica_keys_forget.sql:Z
+      - ./volumes/db/migrations/011_replica_settings.sql:/docker-entrypoint-initdb.d/init-scripts/111-011_replica_settings.sql:Z
+      - ./volumes/db/migrations/012_sso_identity_migration.sql:/docker-entrypoint-initdb.d/init-scripts/112-012_sso_identity_migration.sql:Z
       - db-data:/var/lib/postgresql/data:Z
       - db-config:/etc/postgresql-custom
     environment:
@@ -145,6 +159,13 @@ services:
       SUPABASE_URL: http://kong:8000
       SUPABASE_ANON_KEY: ${ANON_KEY}
       SUPABASE_ADMIN_KEY: ${SERVICE_ROLE_KEY}
+      # supabaseAdmin.ts (PR2 of `05-14-sso-identity` task) reads the
+      # service-role key from `SUPABASE_SERVICE_ROLE_KEY`; storage/stats,
+      # storage/purge, and utils/usage.ts still read the legacy
+      # `SUPABASE_ADMIN_KEY`. Both names point at the same JWT so the
+      # routes work whichever factory they invoke. Remove `SUPABASE_ADMIN_KEY`
+      # in PR3 once the remaining call sites migrate.
+      SUPABASE_SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
       S3_ENDPOINT: http://${HOST_IP}:9000
       S3_REGION: us-east-1
       S3_BUCKET_NAME: ${S3_BUCKET_NAME}

@@ -1,7 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { NextRequest, NextResponse } from 'next/server';
-import { createSupabaseClient } from '@/utils/supabase';
 import { validateUserAndToken } from '@/utils/access';
+import { buildUserContext, getSupabaseAdmin } from '@/utils/supabaseAdmin';
 import { runMiddleware, corsAllMethods } from '@/utils/cors';
 
 const SUPPORTED_ALGS = new Set<string>(['pbkdf2-600k-sha256']);
@@ -35,11 +35,17 @@ export async function GET(req: NextRequest) {
   if (!user || !token) {
     return errorResponse(401, 'AUTH', 'Not authenticated');
   }
-  const supabase = createSupabaseClient(token);
+  const ctx = buildUserContext({
+    userCode: user.userCode,
+    userNo: user.userNo,
+    locale: user.locale,
+    id: user.id,
+  });
+  const supabase = getSupabaseAdmin();
 
-  const { data, error } = await supabase.rpc('replica_keys_list');
+  const { data, error } = await supabase.rpc('replica_keys_list', { p_user_id: ctx.userNo });
   if (error) {
-    console.error('replica_keys_list failed', { userId: user.id, error });
+    console.error('replica_keys_list failed', { userId: ctx.userNo, error });
     return errorResponse(500, 'SERVER', error.message);
   }
   const rows = (data ?? []) as ReplicaKeyRpcRow[];
@@ -51,6 +57,12 @@ export async function POST(req: NextRequest) {
   if (!user || !token) {
     return errorResponse(401, 'AUTH', 'Not authenticated');
   }
+  const ctx = buildUserContext({
+    userCode: user.userCode,
+    userNo: user.userNo,
+    locale: user.locale,
+    id: user.id,
+  });
 
   let body: unknown;
   try {
@@ -66,12 +78,12 @@ export async function POST(req: NextRequest) {
     return errorResponse(422, 'UNSUPPORTED_ALG', `Unsupported alg: ${String(alg)}`);
   }
 
-  const supabase = createSupabaseClient(token);
+  const supabase = getSupabaseAdmin();
   const { data, error } = await supabase
-    .rpc('replica_keys_create', { p_alg: alg })
+    .rpc('replica_keys_create', { p_user_id: ctx.userNo, p_alg: alg })
     .single<ReplicaKeyRpcRow>();
   if (error || !data) {
-    console.error('replica_keys_create failed', { userId: user.id, error });
+    console.error('replica_keys_create failed', { userId: ctx.userNo, error });
     return errorResponse(500, 'SERVER', error?.message ?? 'replica_keys_create returned no row');
   }
   return NextResponse.json({ row: toResponseRow(data) }, { status: 201 });
@@ -82,10 +94,16 @@ export async function DELETE(req: NextRequest) {
   if (!user || !token) {
     return errorResponse(401, 'AUTH', 'Not authenticated');
   }
-  const supabase = createSupabaseClient(token);
-  const { error } = await supabase.rpc('replica_keys_forget');
+  const ctx = buildUserContext({
+    userCode: user.userCode,
+    userNo: user.userNo,
+    locale: user.locale,
+    id: user.id,
+  });
+  const supabase = getSupabaseAdmin();
+  const { error } = await supabase.rpc('replica_keys_forget', { p_user_id: ctx.userNo });
   if (error) {
-    console.error('replica_keys_forget failed', { userId: user.id, error });
+    console.error('replica_keys_forget failed', { userId: ctx.userNo, error });
     return errorResponse(500, 'SERVER', error.message);
   }
   return NextResponse.json({ ok: true }, { status: 200 });

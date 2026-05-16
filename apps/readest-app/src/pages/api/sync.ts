@@ -1,7 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { NextRequest, NextResponse } from 'next/server';
 import { PostgrestError } from '@supabase/supabase-js';
-import { createSupabaseClient } from '@/utils/supabase';
 import { BookDataRecord } from '@/types/book';
 import { transformBookConfigToDB } from '@/utils/transform';
 import { transformBookNoteToDB } from '@/utils/transform';
@@ -9,6 +8,7 @@ import { transformBookToDB } from '@/utils/transform';
 import { runMiddleware, corsAllMethods } from '@/utils/cors';
 import { SyncData, SyncRecord, SyncResult, SyncType } from '@/libs/sync';
 import { validateUserAndToken } from '@/utils/access';
+import { buildUserContext, getSupabaseAdmin, scopeToUser } from '@/utils/supabaseAdmin';
 import { DBBook, DBBookConfig } from '@/types/records';
 
 const transformsToDB = {
@@ -32,7 +32,13 @@ export async function GET(req: NextRequest) {
   if (!user || !token) {
     return NextResponse.json({ error: 'Not authenticated' }, { status: 403 });
   }
-  const supabase = createSupabaseClient(token);
+  const ctx = buildUserContext({
+    userCode: user.userCode,
+    userNo: user.userNo,
+    locale: user.locale,
+    id: user.id,
+  });
+  const supabase = getSupabaseAdmin();
 
   const { searchParams } = new URL(req.url);
   const sinceParam = searchParams.get('since');
@@ -66,11 +72,10 @@ export async function GET(req: NextRequest) {
       let hasMore = true;
 
       while (hasMore) {
-        let query = supabase
-          .from(table)
-          .select('*')
-          .eq('user_id', user.id)
-          .range(offset, offset + PAGE_SIZE - 1);
+        let query = scopeToUser(supabase.from(table).select('*'), ctx).range(
+          offset,
+          offset + PAGE_SIZE - 1,
+        );
 
         if (bookParam && metaHashParam) {
           query = query.or(`book_hash.eq.${bookParam},meta_hash.eq.${metaHashParam}`);
@@ -123,7 +128,7 @@ export async function GET(req: NextRequest) {
         const dummyHash = '00000000000000000000000000000000';
         const now = Date.now();
         results.books.push({
-          user_id: user.id,
+          user_id: ctx.userNo,
           id: dummyHash,
           book_hash: dummyHash,
           deleted_at: now,
@@ -172,7 +177,13 @@ export async function POST(req: NextRequest) {
   if (!user || !token) {
     return NextResponse.json({ error: 'Not authenticated' }, { status: 403 });
   }
-  const supabase = createSupabaseClient(token);
+  const ctx = buildUserContext({
+    userCode: user.userCode,
+    userNo: user.userNo,
+    locale: user.locale,
+    id: user.id,
+  });
+  const supabase = getSupabaseAdmin();
   const body = await req.json();
   const { books = [], configs = [], notes = [] } = body as SyncData;
 
@@ -192,15 +203,15 @@ export async function POST(req: NextRequest) {
 
       // Transform all records to DB format
       const dbRecords = batch.map((rec) => {
-        const dbRec = transformsToDB[table](rec, user.id);
-        rec.user_id = user.id;
+        const dbRec = transformsToDB[table](rec, ctx.userNo);
+        rec.user_id = ctx.userNo;
         rec.book_hash = dbRec.book_hash;
         return { original: rec, db: dbRec };
       });
 
       // Build match conditions for batch
       const matchConditions = dbRecords.map(({ original }) => {
-        const conditions: Record<string, string | number> = { user_id: user.id };
+        const conditions: Record<string, string | number> = { user_id: ctx.userNo };
         for (const pk of primaryKeys) {
           conditions[pk] = original[pk]!;
         }
