@@ -1,5 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
-import { createSupabaseAdminClient } from '@/utils/supabase';
+import { buildUserContext, getSupabaseAdmin } from '@/utils/supabaseAdmin';
 import { corsAllMethods, runMiddleware } from '@/utils/cors';
 import { validateUserAndToken } from '@/utils/access';
 
@@ -33,6 +33,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (!user || !token) {
       return res.status(403).json({ error: 'Not authenticated' });
     }
+    const ctx = buildUserContext({
+      userCode: user.userCode,
+      userNo: user.userNo,
+      locale: user.locale,
+      id: user.id,
+    });
 
     const reqQuery = req.query as {
       page?: string;
@@ -49,14 +55,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const bookHash = reqQuery.bookHash as string | undefined;
     const search = reqQuery.search as string | undefined;
 
-    const supabase = createSupabaseAdminClient();
+    const supabase = getSupabaseAdmin();
 
     let query = supabase
       .from('files')
       .select('file_key, file_size, book_hash, replica_kind, replica_id, created_at, updated_at', {
         count: 'exact',
       })
-      .eq('user_id', user.id)
+      .eq('user_id', ctx.userNo)
       .is('deleted_at', null);
 
     if (bookHash) {
@@ -103,7 +109,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           .select(
             'file_key, file_size, book_hash, replica_kind, replica_id, created_at, updated_at',
           )
-          .eq('user_id', user.id)
+          .eq('user_id', ctx.userNo)
           .is('deleted_at', null);
 
       const fileMap = new Map(allRelatedFiles.map((f) => [f.file_key, f]));

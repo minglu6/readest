@@ -1,6 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { corsAllMethods, runMiddleware } from '@/utils/cors';
-import { createSupabaseAdminClient } from '@/utils/supabase';
+import { buildUserContext, getSupabaseAdmin } from '@/utils/supabaseAdmin';
 import { validateUserAndToken } from '@/utils/access';
 import { deleteObject } from '@/utils/object';
 
@@ -23,6 +23,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (!user || !token) {
       return res.status(403).json({ error: 'Not authenticated' });
     }
+    const ctx = buildUserContext({
+      userCode: user.userCode,
+      userNo: user.userNo,
+      locale: user.locale,
+      id: user.id,
+    });
 
     const { fileKeys } = req.body;
 
@@ -42,13 +48,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(400).json({ error: 'All fileKeys must be strings' });
     }
 
-    const supabase = createSupabaseAdminClient();
+    const supabase = getSupabaseAdmin();
 
     // Fetch all files that match the provided keys and belong to the user
     const { data: fileRecords, error: fileError } = await supabase
       .from('files')
       .select('id, user_id, file_key')
-      .eq('user_id', user.id)
+      .eq('user_id', ctx.userNo)
       .in('file_key', fileKeys)
       .is('deleted_at', null);
 
@@ -62,7 +68,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     // Verify all files belong to the user
-    const unauthorizedFiles = fileRecords.filter((record) => record.user_id !== user.id);
+    const unauthorizedFiles = fileRecords.filter((record) => record.user_id !== ctx.userNo);
     if (unauthorizedFiles.length > 0) {
       return res.status(403).json({ error: 'Unauthorized access to one or more files' });
     }

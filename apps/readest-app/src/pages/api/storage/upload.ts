@@ -1,10 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { corsAllMethods, runMiddleware } from '@/utils/cors';
-import {
-  getStoragePlanData,
-  validateUserAndToken,
-  STORAGE_QUOTA_GRACE_BYTES,
-} from '@/utils/access';
+import { validateUserAndToken } from '@/utils/access';
 import { buildUserContext, getSupabaseAdmin } from '@/utils/supabaseAdmin';
 import { getDownloadSignedUrl, getUploadSignedUrl } from '@/utils/object';
 import { READEST_PUBLIC_STORAGE_BASE_URL } from '@/services/constants';
@@ -55,11 +51,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(400).json({ error: 'Missing file info' });
     }
 
-    const { usage, quota } = getStoragePlanData(token);
-    if (usage + fileSize > quota + STORAGE_QUOTA_GRACE_BYTES) {
-      return res.status(403).json({ error: 'Insufficient storage quota', usage });
-    }
-
     const fileKey = `${ctx.userNo}/${fileName}`;
     const supabase = getSupabaseAdmin();
     // Inline per-user filter — `scopeToUser` would overflow tsgo's deep
@@ -101,11 +92,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     try {
       const uploadUrl = await getUploadSignedUrl(fileKey, objSize, 1800);
 
+      // Post-SSO: per-plan storage quota is gone. `usage`/`quota` kept as
+      // zero placeholders so existing client code that destructures them
+      // doesn't crash.
       res.status(200).json({
         uploadUrl,
         fileKey,
-        usage: usage + fileSize,
-        quota,
+        usage: 0,
+        quota: 0,
       });
     } catch (error) {
       console.error('Error creating presigned post:', error);

@@ -158,13 +158,10 @@ services:
     environment:
       SUPABASE_URL: http://kong:8000
       SUPABASE_ANON_KEY: ${ANON_KEY}
-      SUPABASE_ADMIN_KEY: ${SERVICE_ROLE_KEY}
-      # supabaseAdmin.ts (PR2 of `05-14-sso-identity` task) reads the
-      # service-role key from `SUPABASE_SERVICE_ROLE_KEY`; storage/stats,
-      # storage/purge, and utils/usage.ts still read the legacy
-      # `SUPABASE_ADMIN_KEY`. Both names point at the same JWT so the
-      # routes work whichever factory they invoke. Remove `SUPABASE_ADMIN_KEY`
-      # in PR3 once the remaining call sites migrate.
+      # PR3 (`05-14-sso-identity` task): the legacy `SUPABASE_ADMIN_KEY` env
+      # was retired now that every server route uses `getSupabaseAdmin()`
+      # from `src/utils/supabaseAdmin.ts`, which reads
+      # `SUPABASE_SERVICE_ROLE_KEY` only.
       SUPABASE_SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
       S3_ENDPOINT: http://${HOST_IP}:9000
       S3_REGION: us-east-1

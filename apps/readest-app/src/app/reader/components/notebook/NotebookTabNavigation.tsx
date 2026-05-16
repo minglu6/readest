@@ -1,10 +1,9 @@
 import clsx from 'clsx';
 import React from 'react';
-import { PiNotePencil, PiRobot } from 'react-icons/pi';
+import { PiNotePencil } from 'react-icons/pi';
 
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
-import { useSettingsStore } from '@/store/settingsStore';
 import { NotebookTab } from '@/store/notebookStore';
 
 interface NotebookTabNavigationProps {
@@ -12,38 +11,20 @@ interface NotebookTabNavigationProps {
   onTabChange: (tab: NotebookTab) => void;
 }
 
+/**
+ * Post-AI cleanup (PR3): the notebook used to expose Notes + AI tabs.
+ * AI features were removed for the internal/SSO build, so the bar now
+ * shows just the Notes tab as a visual anchor. Kept as a component so the
+ * notebook header layout (which expects this strip) stays intact.
+ */
 const NotebookTabNavigation: React.FC<NotebookTabNavigationProps> = ({
   activeTab,
   onTabChange,
 }) => {
   const _ = useTranslation();
   const { appService } = useEnv();
-  const { settings } = useSettingsStore();
-  const aiEnabled = settings?.aiSettings?.enabled ?? false;
 
-  const tabs: NotebookTab[] = aiEnabled ? ['notes', 'ai'] : [];
-
-  const getTabLabel = (tab: NotebookTab) => {
-    switch (tab) {
-      case 'notes':
-        return _('Notes');
-      case 'ai':
-        return _('AI');
-      default:
-        return '';
-    }
-  };
-
-  const getTabIcon = (tab: NotebookTab) => {
-    switch (tab) {
-      case 'notes':
-        return <PiNotePencil className='mx-auto' size={20} />;
-      case 'ai':
-        return <PiRobot className='mx-auto' size={20} />;
-      default:
-        return null;
-    }
-  };
+  const tabs: NotebookTab[] = ['notes'];
 
   return (
     <div
@@ -69,10 +50,12 @@ const NotebookTabNavigation: React.FC<NotebookTabNavigationProps> = ({
               onTabChange(tab);
             }
           }}
-          title={getTabLabel(tab)}
-          aria-label={getTabLabel(tab)}
+          title={_('Notes')}
+          aria-label={_('Notes')}
         >
-          <div className='m-0 flex h-6 items-center p-0'>{getTabIcon(tab)}</div>
+          <div className='m-0 flex h-6 items-center p-0'>
+            <PiNotePencil className='mx-auto' size={20} />
+          </div>
         </div>
       ))}
     </div>

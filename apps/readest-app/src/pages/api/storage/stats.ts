@@ -1,7 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
-import { createSupabaseAdminClient } from '@/utils/supabase';
+import { buildUserContext, getSupabaseAdmin } from '@/utils/supabaseAdmin';
 import { corsAllMethods, runMiddleware } from '@/utils/cors';
-import { validateUserAndToken, getStoragePlanData } from '@/utils/access';
+import { validateUserAndToken } from '@/utils/access';
 
 interface StorageStats {
   totalFiles: number;
@@ -28,8 +28,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (!user || !token) {
       return res.status(403).json({ error: 'Not authenticated' });
     }
+    const ctx = buildUserContext({
+      userCode: user.userCode,
+      userNo: user.userNo,
+      locale: user.locale,
+      id: user.id,
+    });
 
-    const supabase = createSupabaseAdminClient();
+    const supabase = getSupabaseAdmin();
 
     // Get total file count and size (paginated to avoid Supabase 1000 row limit)
     const PAGE_SIZE = 1000;
@@ -41,7 +47,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const { data, error } = await supabase
         .from('files')
         .select('file_size')
-        .eq('user_id', user.id)
+        .eq('user_id', ctx.userNo)
         .is('deleted_at', null)
         .range(offset, offset + PAGE_SIZE - 1);
 
@@ -62,14 +68,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const totalFiles = allFileStats.length;
     const totalSize = allFileStats.reduce((sum, file) => sum + (file.file_size || 0), 0);
 
-    // Get storage plan data
-    const { usage, quota } = getStoragePlanData(token);
-    const usagePercentage = quota > 0 ? Math.round((usage / quota) * 100) : 0;
-
     // Get stats grouped by book_hash
     const { data: bookHashStats, error: bookHashError } = await supabase.rpc(
       'get_storage_by_book_hash',
-      { p_user_id: user.id },
+      { p_user_id: ctx.userNo },
     );
 
     // Fallback if RPC function doesn't exist - manual aggregation
@@ -86,7 +88,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         const { data, error: filesError } = await supabase
           .from('files')
           .select('book_hash, file_size')
-          .eq('user_id', user.id)
+          .eq('user_id', ctx.userNo)
           .is('deleted_at', null)
           .range(fallbackOffset, fallbackOffset + PAGE_SIZE - 1);
 
@@ -125,12 +127,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       byBookHash = bookHashStats;
     }
 
+    // Quota fields kept as zero placeholders so StorageManager.tsx's existing
+    // shape is preserved; the SSO migration removed the Stripe/IAP plan-based
+    // quota lookups. PR3 future-step is to drop the usage/quota UI altogether.
     const response: StorageStats = {
       totalFiles,
       totalSize,
-      usage,
-      quota,
-      usagePercentage,
+      usage: totalSize,
+      quota: 0,
+      usagePercentage: 0,
       byBookHash,
     };
 

@@ -7,7 +7,36 @@ vi.mock('posthog-js', () => ({
 
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { __resetAuthProviderForTests } from '@/libs/auth';
-import { buildMockSession } from '@/libs/auth/MockAuthProvider';
+import type { AuthSession, Identity } from '@/types/auth';
+
+/**
+ * Local synthetic session builder. MockAuthProvider was removed in PR3 cleanup
+ * (the project now has only `SungrowSSOProvider`), but the AuthContext tests
+ * still want a way to seed an Identity into localStorage to exercise the
+ * boot / cross-tab / logout flows without touching the network. This helper
+ * fills that gap.
+ */
+const TEST_TOKEN_TTL_MS = 60 * 60 * 1000;
+const buildTestSession = (input: {
+  userCode: string;
+  userNo: string;
+  locale?: string;
+}): AuthSession => {
+  const identity: Identity = {
+    userCode: input.userCode,
+    userNo: input.userNo,
+    locale: input.locale ?? 'zh_CN',
+    id: input.userCode,
+  };
+  return {
+    identity,
+    tokens: {
+      accessToken: `test-${Date.now()}`,
+      refreshToken: `test-refresh-${Date.now()}`,
+      expiresAt: Date.now() + TEST_TOKEN_TTL_MS,
+    },
+  };
+};
 
 describe('AuthContext memoization', () => {
   beforeEach(() => {
@@ -91,11 +120,8 @@ describe('AuthContext memoization', () => {
   });
 });
 
-describe('AuthContext with Mock provider', () => {
-  const originalEnv = process.env['NEXT_PUBLIC_AUTH_PROVIDER'];
-
+describe('AuthContext with synthetic session', () => {
   beforeEach(() => {
-    process.env['NEXT_PUBLIC_AUTH_PROVIDER'] = 'mock';
     __resetAuthProviderForTests();
     if (typeof window !== 'undefined') {
       window.localStorage.clear();
@@ -104,16 +130,11 @@ describe('AuthContext with Mock provider', () => {
 
   afterEach(() => {
     cleanup();
-    if (originalEnv === undefined) {
-      delete process.env['NEXT_PUBLIC_AUTH_PROVIDER'];
-    } else {
-      process.env['NEXT_PUBLIC_AUTH_PROVIDER'] = originalEnv;
-    }
     __resetAuthProviderForTests();
   });
 
   test('useAuth().user exposes Identity fields (userCode / userNo / locale)', async () => {
-    const session = buildMockSession({
+    const session = buildTestSession({
       userCode: 'zhangsan',
       userNo: '99999999',
       locale: 'zh_CN',
@@ -145,7 +166,7 @@ describe('AuthContext with Mock provider', () => {
   });
 
   test('logout clears identity, token, and localStorage', async () => {
-    const session = buildMockSession({ userCode: 'u', userNo: '1' });
+    const session = buildTestSession({ userCode: 'u', userNo: '1' });
     window.localStorage.setItem('token', session.tokens.accessToken);
     window.localStorage.setItem('refresh_token', session.tokens.refreshToken);
     window.localStorage.setItem('user', JSON.stringify(session.identity));
@@ -188,7 +209,7 @@ describe('AuthContext with Mock provider', () => {
       </AuthProvider>,
     );
 
-    const session = buildMockSession({ userCode: 'lisi', userNo: '12345678' });
+    const session = buildTestSession({ userCode: 'lisi', userNo: '12345678' });
     act(() => {
       captured[captured.length - 1]!.login(session.tokens.accessToken, session.identity);
     });
@@ -200,7 +221,7 @@ describe('AuthContext with Mock provider', () => {
   });
 
   test('cross-tab logout: storage event with newValue=null clears context', async () => {
-    const session = buildMockSession({ userCode: 'u', userNo: '1' });
+    const session = buildTestSession({ userCode: 'u', userNo: '1' });
     window.localStorage.setItem('token', session.tokens.accessToken);
     window.localStorage.setItem('refresh_token', session.tokens.refreshToken);
     window.localStorage.setItem('user', JSON.stringify(session.identity));
@@ -258,7 +279,7 @@ describe('AuthContext with Mock provider', () => {
     });
 
     // Another tab logs in: it writes localStorage then fires a storage event.
-    const session = buildMockSession({ userCode: 'cross-tab-user', userNo: '7' });
+    const session = buildTestSession({ userCode: 'cross-tab-user', userNo: '7' });
     await act(async () => {
       window.localStorage.setItem('token', session.tokens.accessToken);
       window.localStorage.setItem('refresh_token', session.tokens.refreshToken);

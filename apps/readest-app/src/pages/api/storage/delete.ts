@@ -1,6 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { corsAllMethods, runMiddleware } from '@/utils/cors';
-import { createSupabaseAdminClient } from '@/utils/supabase';
+import { buildUserContext, getSupabaseAdmin } from '@/utils/supabaseAdmin';
 import { validateUserAndToken } from '@/utils/access';
 import { deleteObject } from '@/utils/object';
 
@@ -16,6 +16,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (!user || !token) {
       return res.status(403).json({ error: 'Not authenticated' });
     }
+    const ctx = buildUserContext({
+      userCode: user.userCode,
+      userNo: user.userNo,
+      locale: user.locale,
+      id: user.id,
+    });
 
     const { fileKey } = req.query;
 
@@ -23,11 +29,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(400).json({ error: 'Missing or invalid fileKey' });
     }
 
-    const supabase = createSupabaseAdminClient();
+    const supabase = getSupabaseAdmin();
     const { data: fileRecord, error: fileError } = await supabase
       .from('files')
       .select('user_id, id')
-      .eq('user_id', user.id)
+      .eq('user_id', ctx.userNo)
       .eq('file_key', fileKey)
       .limit(1)
       .single();
@@ -36,7 +42,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(404).json({ error: 'File not found' });
     }
 
-    if (fileRecord.user_id !== user.id) {
+    if (fileRecord.user_id !== ctx.userNo) {
       return res.status(403).json({ error: 'Unauthorized access to the file' });
     }
 

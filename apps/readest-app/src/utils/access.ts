@@ -1,87 +1,7 @@
-import { jwtDecode } from 'jwt-decode';
 import { supabase } from '@/utils/supabase';
-import { UserPlan } from '@/types/quota';
-import { DEFAULT_DAILY_TRANSLATION_QUOTA, DEFAULT_STORAGE_QUOTA } from '@/services/constants';
 import { isWebAppPlatform } from '@/services/environment';
-import { getDailyUsage } from '@/services/translators/utils';
 import { callParseJwt, validateSungrowEnv } from '@/libs/auth/sungrow-bff';
 import type { Identity } from '@/types/auth';
-
-interface Token {
-  plan: UserPlan;
-  storage_usage_bytes: number;
-  storage_purchased_bytes: number;
-  [key: string]: string | number;
-}
-
-// TODO(05-14-sso-task PR3): the JWT-claim plan/storage helpers below will
-// become dead code once Stripe/IAP are deleted. They still exist because PR1
-// keeps the access.ts surface area stable for the existing storage routes.
-export const getSubscriptionPlan = (token: string): UserPlan => {
-  const data = jwtDecode<Token>(token) || {};
-  return data['plan'] || 'free';
-};
-
-export const getUserProfilePlan = (token: string): UserPlan => {
-  const data = jwtDecode<Token>(token) || {};
-  let plan = data['plan'] || 'free';
-  if (plan === 'free') {
-    const purchasedQuota = data['storage_purchased_bytes'] || 0;
-    if (purchasedQuota > 0) {
-      plan = 'purchase';
-    }
-  }
-  return plan;
-};
-
-export const STORAGE_QUOTA_GRACE_BYTES = 10 * 1024 * 1024; // 10 MB grace
-
-export const getStoragePlanData = (token: string) => {
-  const data = jwtDecode<Token>(token) || {};
-  const plan = data['plan'] || 'free';
-  const usage = data['storage_usage_bytes'] || 0;
-  const purchasedQuota = data['storage_purchased_bytes'] || 0;
-  const fixedQuota = parseInt(process.env['NEXT_PUBLIC_STORAGE_FIXED_QUOTA'] || '0');
-  const planQuota = fixedQuota || DEFAULT_STORAGE_QUOTA[plan] || DEFAULT_STORAGE_QUOTA['free'];
-  const quota = planQuota + purchasedQuota;
-
-  return {
-    plan,
-    usage,
-    quota,
-  };
-};
-
-export const getTranslationQuota = (plan: UserPlan): number => {
-  const fixedQuota = parseInt(process.env['NEXT_PUBLIC_TRANSLATION_FIXED_QUOTA'] || '0');
-  return (
-    fixedQuota || DEFAULT_DAILY_TRANSLATION_QUOTA[plan] || DEFAULT_DAILY_TRANSLATION_QUOTA['free']
-  );
-};
-
-export const getTranslationPlanData = (token: string) => {
-  const data = jwtDecode<Token>(token) || {};
-  const plan: UserPlan = data['plan'] || 'free';
-  const usage = getDailyUsage() || 0;
-  const quota = getTranslationQuota(plan);
-
-  return {
-    plan,
-    usage,
-    quota,
-  };
-};
-
-export const getDailyTranslationPlanData = (token: string) => {
-  const data = jwtDecode<Token>(token) || {};
-  const plan = data['plan'] || 'free';
-  const quota = getTranslationQuota(plan);
-
-  return {
-    plan,
-    quota,
-  };
-};
 
 export const getAccessToken = async (): Promise<string | null> => {
   // In browser context there might be two instances of supabase one in the app route
@@ -209,23 +129,16 @@ export const __resetVerifyCacheForTests = (): void => {
 };
 
 /**
- * The legacy `{user, token}` shape the existing API routes destructure.
- *  - `id` is shimmed to `identity.userNo` so PR1 doesn't require touching the
- *    business-route call sites — PR2 will migrate them to consume
- *    `UserContext` directly.
- *  - `email` is kept as `undefined` for compile-time compatibility with the
- *    Stripe checkout route (`stripe/checkout/route.ts:36` reads `user.email`).
- *    That route is scheduled for deletion in PR3; rather than touch a soon-
- *    to-be-removed file in PR1, we surface the field as optional so the
- *    Stripe call passes `undefined` (which Stripe customers.create tolerates).
- *    TODO(05-14-sso-task PR3): remove `email` along with the Stripe routes.
+ * The legacy `{user, token}` shape API routes destructure. After PR3 every
+ * route should be migrated to `buildUserContext` immediately, but we keep this
+ * shim instead of a wider refactor because it isolates the "where do we read
+ * the identity from?" change to one file.
  */
 interface LegacyUserShim {
   id: string;
   userCode: string;
   userNo: string;
   locale: string;
-  email?: string;
 }
 
 export const validateUserAndToken = async (

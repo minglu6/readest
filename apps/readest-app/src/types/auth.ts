@@ -29,7 +29,7 @@ export interface AuthSession {
   tokens: TokenBundle;
 }
 
-export type AuthProviderId = 'mock' | 'sungrow';
+export type AuthProviderId = 'sungrow';
 
 export interface AuthProvider {
   readonly id: AuthProviderId;
