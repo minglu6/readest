@@ -9,8 +9,8 @@
 <!-- @@@auto:current-status -->
 
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 5
-- **Last Active**: 2026-05-16
+- **Total Sessions**: 6
+- **Last Active**: 2026-05-17
 <!-- @@@/auto:current-status -->
 
 ---
@@ -21,7 +21,7 @@
 
 | File           | Lines | Status |
 | -------------- | ----- | ------ |
-| `journal-1.md` | ~178  | Active |
+| `journal-1.md` | ~210  | Active |
 
 <!-- @@@/auto:active-documents -->
 
@@ -33,6 +33,7 @@
 
 | #   | Date       | Title                                                                         | Commits                                                                            | Branch |
 | --- | ---------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------ |
+| 6   | 2026-05-17 | Add SUNGROW Orange Theme as Default                                           | `7bda7ac4`                                                                         | `dev`  |
 | 5   | 2026-05-16 | Drop 11 orphan deps after PR3 cleanup                                         | `4431eab3`                                                                         | `dev`  |
 | 4   | 2026-05-16 | Idempotent cloud delete + dropped-promise await fix                           | `14ff39b9`                                                                         | `dev`  |
 | 3   | 2026-05-16 | PDF outline 目录跳转 fix + PR2/PR3 lint 残留清理                              | `c42397de`, `2e05bd15`                                                             | `dev`  |

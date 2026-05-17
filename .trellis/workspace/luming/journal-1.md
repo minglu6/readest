@@ -175,3 +175,35 @@ Removed 11 packages that PR3 (SSO Identity / delete AI+TTS+Stripe+IAP+Share) orp
 ### Next Steps
 
 - None - task complete
+
+## Session 6: Add SUNGROW Orange Theme as Default
+
+**Date**: 2026-05-17
+**Task**: Add SUNGROW Orange Theme as Default
+**Branch**: `dev`
+
+### Summary
+
+参考 SUNGROW BPM 系统视觉，新增 sungrow 主题（light #ff7f00 / dark #ff9933）并设为非 e-ink 默认主题。trellis-check 抓出跨层默认值漂移 bug：getInitialThemeColor 和 getThemeCode 两处独立 fallback 未同步，导致首启 app 外壳橙色但书本 iframe 蓝色——已对齐两边 fallback（含 e-ink 分支），加 4+2 回归测试，并把 lesson 沉淀到 cross-layer-thinking-guide 和 frontend/state-management 两个 spec。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash       | Message       |
+| ---------- | ------------- |
+| `7bda7ac4` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
