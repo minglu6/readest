@@ -627,12 +627,16 @@ export interface ThemeCode {
 }
 
 export const getThemeCode = () => {
+  // Default theme color must match themeStore.getInitialThemeColor() so book-iframe
+  // content (highlights, page bg/fg) matches the app chrome on first launch.
   let themeMode = 'auto';
-  let themeColor = 'default';
+  let themeColor = 'sungrow';
   let systemIsDarkMode = false;
   let customThemes: CustomTheme[] = [];
   if (typeof window !== 'undefined') {
-    themeColor = localStorage.getItem('themeColor') || 'default';
+    const isEink = window.__READEST_IS_EINK === true;
+    const defaultColor = isEink ? 'contrast' : 'sungrow';
+    themeColor = localStorage.getItem('themeColor') || defaultColor;
     themeMode = localStorage.getItem('themeMode') || 'auto';
     systemIsDarkMode = localStorage.getItem('systemIsDarkMode') === 'true';
     customThemes = JSON.parse(localStorage.getItem('customThemes') || '[]');

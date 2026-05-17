@@ -50,12 +50,12 @@ const getInitialThemeMode = (): ThemeMode => {
   return 'auto';
 };
 
-const getInitialThemeColor = (): string => {
+export const getInitialThemeColor = (): string => {
   if (typeof window !== 'undefined' && localStorage) {
-    const defaultColor = window.__READEST_IS_EINK ? 'contrast' : 'default';
+    const defaultColor = window.__READEST_IS_EINK ? 'contrast' : 'sungrow';
     return localStorage.getItem('themeColor') || defaultColor;
   }
-  return 'default';
+  return 'sungrow';
 };
 
 export const useThemeStore = create<ThemeState>((set, get) => {

@@ -302,6 +302,26 @@ describe('getThemeCode', () => {
     expect(code.isDarkMode).toBe(false);
     expect(code.bg).toBeTruthy();
   });
+
+  it('falls back to sungrow palette on non-eink when themeColor is unset', () => {
+    // localStorage already cleared by beforeEach; ensure no eink flag.
+    delete (window as Window & { __READEST_IS_EINK?: boolean }).__READEST_IS_EINK;
+    const code = getThemeCode();
+    // sungrow light primary is #ff7f00 — keep it loose against future tweaks.
+    expect(code.primary.toLowerCase()).toBe('#ff7f00');
+  });
+
+  it('falls back to contrast palette on eink devices when themeColor is unset', () => {
+    (window as Window & { __READEST_IS_EINK?: boolean }).__READEST_IS_EINK = true;
+    try {
+      const code = getThemeCode();
+      // contrast theme light bg is pure white and fg is pure black.
+      expect(code.bg.toLowerCase()).toBe('#ffffff');
+      expect(code.fg.toLowerCase()).toBe('#000000');
+    } finally {
+      delete (window as Window & { __READEST_IS_EINK?: boolean }).__READEST_IS_EINK;
+    }
+  });
 });
 
 // ---------------------------------------------------------------------------

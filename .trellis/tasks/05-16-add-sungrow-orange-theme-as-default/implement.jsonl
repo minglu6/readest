@@ -1,0 +1,6 @@
+{"file": "apps/readest-app/DESIGN.md", "reason": "Readest 设计系统：主题/调色板使用约束、e-ink 适配规则、settings primitives 约定 —— 新主题必须通过 e-ink overlay 验证"}
+{"file": "apps/readest-app/.claude/rules/test-first.md", "reason": "强制 test-first：themeStore 默认值改动必须先有失败的单测"}
+{"file": "apps/readest-app/.claude/rules/typescript.md", "reason": "TS 严格模式约束：禁止 any，主题对象用 Theme 类型"}
+{"file": ".trellis/spec/readest-app/frontend/quality-guidelines.md", "reason": "前端代码质量约束"}
+{"file": ".trellis/spec/readest-app/frontend/state-management.md", "reason": "themeStore 是 zustand store，遵循项目状态管理约定"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "复用 generateLightPalette/generateDarkPalette，不手写完整 9 色，避免重复"}

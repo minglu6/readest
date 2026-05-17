@@ -205,6 +205,14 @@ export const themes = [
       dark: generateDarkPalette({ fg: '#f6e1d7', bg: '#3c2b25', primary: '#ff9c94' }),
     },
   },
+  {
+    name: 'sungrow',
+    label: _('SUNGROW'),
+    colors: {
+      light: generateLightPalette({ fg: '#262626', bg: '#ffffff', primary: '#ff7f00' }),
+      dark: generateDarkPalette({ fg: '#e5e5e5', bg: '#1f1f1f', primary: '#ff9933' }),
+    },
+  },
 ] as Theme[];
 
 const generateCustomThemeVariables = (palette: Palette, fallbackIncluded = false): string => {

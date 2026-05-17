@@ -25,7 +25,7 @@ vi.mock('@/services/environment', () => ({
   isWebAppPlatform: vi.fn(() => false),
 }));
 
-import { useThemeStore, loadDataTheme } from '@/store/themeStore';
+import { useThemeStore, loadDataTheme, getInitialThemeColor } from '@/store/themeStore';
 
 describe('themeStore', () => {
   beforeEach(() => {
@@ -264,6 +264,35 @@ describe('themeStore', () => {
 
       useThemeStore.setState({ isDarkMode: false });
       expect(useThemeStore.getState().getIsDarkMode()).toBe(false);
+    });
+  });
+
+  describe('getInitialThemeColor', () => {
+    beforeEach(() => {
+      localStorage.clear();
+      delete window.__READEST_IS_EINK;
+    });
+
+    test('returns "sungrow" by default on non-eink devices when localStorage is empty', () => {
+      window.__READEST_IS_EINK = false;
+      expect(getInitialThemeColor()).toBe('sungrow');
+    });
+
+    test('returns "contrast" on eink devices when localStorage is empty', () => {
+      window.__READEST_IS_EINK = true;
+      expect(getInitialThemeColor()).toBe('contrast');
+    });
+
+    test('respects user preference stored in localStorage over the default', () => {
+      window.__READEST_IS_EINK = false;
+      localStorage.setItem('themeColor', 'sepia');
+      expect(getInitialThemeColor()).toBe('sepia');
+    });
+
+    test('user preference wins on eink devices too', () => {
+      window.__READEST_IS_EINK = true;
+      localStorage.setItem('themeColor', 'nord');
+      expect(getInitialThemeColor()).toBe('nord');
     });
   });
 });

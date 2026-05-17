@@ -1,0 +1,6 @@
+{"file": "apps/readest-app/DESIGN.md", "reason": "核验新主题的 e-ink 适配、primitives 复用、不违反设计系统"}
+{"file": "apps/readest-app/.claude/rules/verification.md", "reason": "完成前必须跑通的门禁：pnpm test / pnpm lint / pnpm fmt:check（按改动范围）"}
+{"file": "apps/readest-app/.claude/rules/test-first.md", "reason": "核验是否有 themeStore 默认值测试"}
+{"file": ".trellis/spec/readest-app/frontend/quality-guidelines.md", "reason": "前端质量门禁核验"}
+{"file": ".trellis/spec/readest-app/frontend/type-safety.md", "reason": "新主题 Theme 类型一致性核验"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "themeStore + themes.ts + 设置 UI 三层一致性"}
