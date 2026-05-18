@@ -239,3 +239,35 @@ Removed 11 packages that PR3 (SSO Identity / delete AI+TTS+Stripe+IAP+Share) orp
 ### Next Steps
 
 - None - task complete
+
+## Session 8: Rebrand to SunReader + Gate Native Downloads
+
+**Date**: 2026-05-18
+**Task**: Rebrand to SunReader + Gate Native Downloads
+**Branch**: `dev`
+
+### Summary
+
+把用户可见品牌 Readest → SunReader（UI 文字 + HTML metadata + PWA manifest + Tauri window title），不动内部技术标识（package/crate/build id/DATA_SUBDIR/CI 产物名）。新增 ENABLE_NATIVE_DOWNLOADS feature flag（src/services/featureFlags.ts，默认 false）作为单一可信源屏蔽 7 处下载入口：BookMenu/SettingsMenu 下载项、AboutWindow 检查更新、UpdaterWindow 自动检查 side effect、/o 注解页 footer、library/reader page 挂载时 useEffect、SettingsMenu 检查更新开关。trellis-check 抓出 3 处真实漏 gate（page-level useEffect 漏 gate 会导致 flag=false 仍弹更新窗）和 2 处 doc/comment drift，全部自修+加 5 个回归测试。i18n locale 翻译文件不动，靠 key-as-content fallback 顶上。最终 4097 测试通过，lint 全绿，33 处 Readest 残留全部为技术标识符合 Out of Scope。Follow-up 三项已记：favicon/logo 替换、locale .po sed 清理、内部 package/crate 重命名。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash       | Message       |
+| ---------- | ------------- |
+| `cec2cd11` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
