@@ -1,39 +1,32 @@
-# Frontend Development Guidelines
+# tauri-plugin-turso (frontend)
 
-> Best practices for frontend development in this project.
-
----
-
-## Overview
-
-This directory contains guidelines for frontend development. Fill in each file with your project's specific conventions.
+> **This is a git submodule** at `apps/readest-app/src-tauri/plugins/tauri-plugin-turso`, sourced from <https://github.com/readest/tauri-plugin-turso>.
 
 ---
 
-## Guidelines Index
+## What it is
 
-| Guide | Description | Status |
-|-------|-------------|--------|
-| [Directory Structure](./directory-structure.md) | Module organization and file layout | To fill |
-| [Component Guidelines](./component-guidelines.md) | Component patterns, props, composition | To fill |
-| [Hook Guidelines](./hook-guidelines.md) | Custom hooks, data fetching patterns | To fill |
-| [State Management](./state-management.md) | Local state, global state, server state | To fill |
-| [Quality Guidelines](./quality-guidelines.md) | Code standards, forbidden patterns | To fill |
-| [Type Safety](./type-safety.md) | Type patterns, validation | To fill |
+A custom Tauri v2 plugin embedding the Turso (SQLite-compatible) database into Readest's desktop and mobile builds. Provides:
+
+- A Rust client surface for the host crate (`apps/readest-app/src-tauri/`).
+- A TypeScript bridge so `apps/readest-app/src/` can read/write the local DB via `invoke(...)`.
 
 ---
 
-## How to Fill These Guidelines
+## When you'd modify it
 
-For each guideline file:
+- Adding new schema migrations.
+- Exposing new query helpers to the host.
+- Updating the embedded Turso version.
 
-1. Document your project's **actual conventions** (not ideals)
-2. Include **code examples** from your codebase
-3. List **forbidden patterns** and why
-4. Add **common mistakes** your team has made
-
-The goal is to help AI assistants and new team members understand how YOUR project works.
+Most application-level data access should go through `apps/readest-app/src-tauri/`-side wrappers, not by changing this plugin.
 
 ---
 
-**Language**: All documentation should be written in **English**.
+## Conventions
+
+- Follow Tauri v2 plugin conventions (see `packages/tauri-plugins` for templates).
+- Migrations are forward-only and numbered.
+- Don't expose raw SQL strings to TS — wrap queries with typed helpers so the boundary stays type-safe.
+
+For Rust-side database conventions, see [Readest backend / database-guidelines](../../../../../../Readest/backend/database-guidelines.md).

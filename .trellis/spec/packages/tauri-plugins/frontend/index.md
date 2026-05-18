@@ -1,39 +1,31 @@
-# Frontend Development Guidelines
+# packages/tauri-plugins (frontend)
 
-> Best practices for frontend development in this project.
-
----
-
-## Overview
-
-This directory contains guidelines for frontend development. Fill in each file with your project's specific conventions.
+> **This is a git submodule** at `packages/tauri-plugins`, sourced from <https://github.com/readest/tauri-plugins-workspace> (a Readest fork of upstream `tauri-apps/plugins-workspace`).
 
 ---
 
-## Guidelines Index
+## What it is
 
-| Guide | Description | Status |
-|-------|-------------|--------|
-| [Directory Structure](./directory-structure.md) | Module organization and file layout | To fill |
-| [Component Guidelines](./component-guidelines.md) | Component patterns, props, composition | To fill |
-| [Hook Guidelines](./hook-guidelines.md) | Custom hooks, data fetching patterns | To fill |
-| [State Management](./state-management.md) | Local state, global state, server state | To fill |
-| [Quality Guidelines](./quality-guidelines.md) | Code standards, forbidden patterns | To fill |
-| [Type Safety](./type-safety.md) | Type patterns, validation | To fill |
+The official Tauri plugins workspace, forked for the same reasons as `packages/tauri` — to carry critical patches and Readest-specific tweaks ahead of upstream releases.
+
+Plugins inside: `fs`, `shell`, `dialog`, `notification`, `opener`, `os`, `oauth`, etc. — the standard set that `apps/readest-app/src-tauri/Cargo.toml` depends on.
 
 ---
 
-## How to Fill These Guidelines
+## When you'd modify it
 
-For each guideline file:
+Same flow as `packages/tauri`:
 
-1. Document your project's **actual conventions** (not ideals)
-2. Include **code examples** from your codebase
-3. List **forbidden patterns** and why
-4. Add **common mistakes** your team has made
+1. Patch the fork.
+2. PR upstream where reasonable.
+3. Bump the submodule pointer.
 
-The goal is to help AI assistants and new team members understand how YOUR project works.
+Readest-only plugins (custom UI bridges, TTS, Turso) do NOT live here — they live in `apps/readest-app/src-tauri/plugins/`.
 
 ---
 
-**Language**: All documentation should be written in **English**.
+## Conventions
+
+- Match upstream's per-plugin style.
+- Document every divergence in commit messages.
+- Keep the fork small. If a feature needs more than a small patch, build a Readest custom plugin under `apps/readest-app/src-tauri/plugins/` instead.

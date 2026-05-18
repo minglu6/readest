@@ -1,51 +1,119 @@
 # Hook Guidelines
 
-> How hooks are used in this project.
+Custom hooks live in `src/hooks/`. The directory has ~35 hooks today — read it before writing a new one; chances are something close already exists.
 
 ---
 
-## Overview
+## Naming
 
-<!--
-Document your project's hook conventions here.
+`use<Subject>.ts` — file matches the export name. Exports the hook as a named `export const useX = ...`.
 
-Questions to answer:
-- What custom hooks do you have?
-- How do you handle data fetching?
-- What are the naming conventions?
-- How do you share stateful logic?
--->
+```ts
+// src/hooks/useTheme.ts
+export const useTheme = ({ systemUIVisible = true, appThemeColor = 'base-100' }: UseThemeProps = {}) => { ... }
+```
 
-(To be filled by the team)
+Props type is named `Use<Subject>Props` and declared above the hook.
 
 ---
 
-## Custom Hook Patterns
+## When to write a hook vs a util
 
-<!-- How to create and structure custom hooks -->
+| Need                                                        | Where it goes                               |
+| ----------------------------------------------------------- | ------------------------------------------- |
+| Pure transformation, no React APIs, no I/O                  | `src/utils/`                                |
+| Side effects (subscribe, listen, schedule)                  | `src/hooks/`                                |
+| Browser API wrapper (Wake Lock, gamepad, drag, file picker) | `src/hooks/`                                |
+| Glue between a store and a component view                   | `src/hooks/`                                |
+| Platform-specific shim (uses `getNativeAppService()`)       | `src/hooks/` (the hook hides the branching) |
 
-(To be filled by the team)
-
----
-
-## Data Fetching
-
-<!-- How data fetching is handled (React Query, SWR, etc.) -->
-
-(To be filled by the team)
+If the function takes no React hooks (`useEffect`/`useState`/etc.) and returns the same output for the same input, it belongs in `utils/`, not `hooks/`.
 
 ---
 
-## Naming Conventions
+## Standard hook anatomy
 
-<!-- Hook naming rules (use*, etc.) -->
+Most Readest hooks follow this shape:
 
-(To be filled by the team)
+1. **Read stores** at the top (Zustand selectors).
+2. **Pull context** if needed (`useEnv`, `useAuth`, `useSync`).
+3. **Compute derived values** in `useMemo` only when computation is non-trivial.
+4. **Side effects** in `useEffect` / `useCallback`, dependencies fully enumerated.
+5. **Return** an object of `{ value, action }` or a tuple. Single-value hooks return the value directly.
+
+Reference: `src/hooks/useTheme.ts` — reads `useEnv` + 3 stores + sub-hook `useSafeAreaInsets`, computes `isBwEink`, schedules side effects, returns a helper API.
 
 ---
 
-## Common Mistakes
+## Three concrete patterns
 
-<!-- Hook-related mistakes your team has made -->
+### Subscribed to a store
 
-(To be filled by the team)
+```ts
+// src/hooks/useTheme.ts (simplified)
+const { settings } = useSettingsStore();
+const isEink = settings?.globalViewSettings?.isEink;
+```
+
+Hook owns the subscription; component just calls `useTheme()`. Don't drill the store into every consumer.
+
+### Wrapping a browser/native API
+
+```ts
+// src/hooks/useScreenWakeLock.ts — wraps navigator.wakeLock
+// src/hooks/useGamepad.ts — wraps the Gamepad API
+// src/hooks/useFileSelector.ts — wraps file picker behind the platform branch
+```
+
+The hook is the only place the raw API is touched. Components stay platform-agnostic.
+
+### Cross-store orchestration
+
+When two stores need to coordinate, write a hook that pulls both and exposes a higher-level operation. Example: `useSync` reads sync store + library store, exposes `pull`/`push` operations.
+
+Don't orchestrate across stores inside a component — components should observe state, not coordinate it.
+
+---
+
+## Effect dependency rules
+
+- **Enumerate every external value** the effect reads. Don't suppress the lint warning.
+- **Stable callbacks** via `useCallback` when passed to children that depend on identity (`React.memo`'d).
+- **Cleanup is mandatory** for subscriptions, intervals, timeouts, event listeners.
+- **Avoid `useEffect` with empty deps for "run once on mount"** when it does I/O — prefer a server-component, a route loader, or a clear hook entrypoint. The empty-deps pattern hides startup work that should be explicit.
+
+---
+
+## Hydration-safe hooks
+
+For Next.js App Router, hooks that depend on `window`/`document`/locale/clipboard/etc. must guard against SSR or only run after mount:
+
+```tsx
+const [isMounted, setIsMounted] = useState(false);
+useEffect(() => {
+  setIsMounted(true);
+}, []);
+if (!isMounted) return null; // or a placeholder matching server output
+```
+
+This is the pattern in `src/app/auth/page.tsx`. Without it, hydration mismatches scramble the tree.
+
+---
+
+## Forbidden hook patterns
+
+| Anti-pattern                                         | Why                                            | Use instead                                                    |
+| ---------------------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------- |
+| Calling a hook inside a condition or loop            | Breaks Rules of Hooks.                         | Move the condition inside the hook body.                       |
+| Returning a giant object with 20 fields              | Coupling — components re-render on any change. | Return separate hooks or selectors keyed to specific concerns. |
+| `useEffect` that triggers `setState` of derived data | Causes extra render.                           | `useMemo` or compute in render.                                |
+| Polling with `setInterval` for state changes         | Wasteful.                                      | Subscribe to the store or event.                               |
+| Direct DOM manipulation (`document.body.style.X`)    | Side effect outside React.                     | Encapsulate in a hook, return cleanup.                         |
+
+---
+
+## Testing hooks
+
+Hooks are tested via `@testing-library/react`'s `renderHook` against jsdom. Mock the stores/contexts they depend on. See `src/__tests__/` for examples.
+
+Test the **return shape and side effects**, not the internals. If your test asserts "`useEffect` ran twice", you're testing React, not your hook.

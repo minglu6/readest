@@ -1,39 +1,28 @@
-# Frontend Development Guidelines
+# packages/qcms (frontend)
 
-> Best practices for frontend development in this project.
-
----
-
-## Overview
-
-This directory contains guidelines for frontend development. Fill in each file with your project's specific conventions.
+> **This is a git submodule** at `packages/qcms`, sourced from <https://github.com/mozilla/pdf.js.qcms> (Mozilla's QCMS — Quick Color Management System — extracted from pdf.js).
 
 ---
 
-## Guidelines Index
+## What it is
 
-| Guide | Description | Status |
-|-------|-------------|--------|
-| [Directory Structure](./directory-structure.md) | Module organization and file layout | To fill |
-| [Component Guidelines](./component-guidelines.md) | Component patterns, props, composition | To fill |
-| [Hook Guidelines](./hook-guidelines.md) | Custom hooks, data fetching patterns | To fill |
-| [State Management](./state-management.md) | Local state, global state, server state | To fill |
-| [Quality Guidelines](./quality-guidelines.md) | Code standards, forbidden patterns | To fill |
-| [Type Safety](./type-safety.md) | Type patterns, validation | To fill |
+A color management library Readest uses for accurate color rendering when displaying PDFs and color-managed images. Sourced from upstream Mozilla without Readest-specific patches.
 
 ---
 
-## How to Fill These Guidelines
+## When you'd modify it
 
-For each guideline file:
-
-1. Document your project's **actual conventions** (not ideals)
-2. Include **code examples** from your codebase
-3. List **forbidden patterns** and why
-4. Add **common mistakes** your team has made
-
-The goal is to help AI assistants and new team members understand how YOUR project works.
+Effectively never. This is a vendored Mozilla dependency. Updates happen by bumping the submodule to a newer Mozilla commit.
 
 ---
 
-**Language**: All documentation should be written in **English**.
+## Conventions
+
+- **Don't patch qcms locally.** If a fix is needed, file it upstream.
+- **Treat this as a black-box dependency** — call its public API from `apps/readest-app/src/services/` or the foliate-js renderer; don't inspect or modify internals.
+
+---
+
+## When in doubt
+
+Check upstream `mozilla/pdf.js`'s color management docs and the qcms submodule's own README.

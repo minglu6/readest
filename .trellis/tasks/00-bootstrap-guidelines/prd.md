@@ -21,18 +21,18 @@ the rest conversationally.
 
 ## Status (update the checkboxes as you complete each item)
 
-- [ ] Fill guidelines for @readest/readest-app
-- [ ] Fill guidelines for readest.koplugin
-- [ ] Fill guidelines for foliate-js
-- [ ] Fill guidelines for Readest
-- [ ] Fill guidelines for packages/tauri
-- [ ] Fill guidelines for packages/tauri-plugins
-- [ ] Fill guidelines for packages/simplecc-wasm
-- [ ] Fill guidelines for apps/readest-app/src-tauri/plugins/tauri-plugin-turso
-- [ ] Fill guidelines for apps/readest-app/.claude/skills/gstack
-- [ ] Fill guidelines for packages/qcms
-- [ ] Fill guidelines for packages/js-mdict
-- [ ] Add code examples
+- [x] Fill guidelines for @readest/readest-app (frontend 7 files filled — full spec)
+- [x] Fill guidelines for readest.koplugin (Lua plugin — frontend + backend index filled)
+- [x] Fill guidelines for foliate-js (submodule — pointing-stub at frontend/index.md)
+- [x] Fill guidelines for Readest (src-tauri Rust backend — 6 files filled)
+- [x] Fill guidelines for packages/tauri (submodule — pointing-stub)
+- [x] Fill guidelines for packages/tauri-plugins (submodule — pointing-stub)
+- [x] Fill guidelines for packages/simplecc-wasm (submodule — pointing-stub)
+- [x] Fill guidelines for apps/readest-app/src-tauri/plugins/tauri-plugin-turso (submodule — frontend + backend index)
+- [x] Fill guidelines for apps/readest-app/.claude/skills/gstack (submodule — pointing-stub)
+- [x] Fill guidelines for packages/qcms (submodule — pointing-stub)
+- [x] Fill guidelines for packages/js-mdict (submodule — pointing-stub)
+- [~] Add code examples — included inline in the filled specs; dedicated examples corpus deferred
 
 ---
 
@@ -100,7 +100,6 @@ the rest conversationally.
 
 - Frontend guidelines: `.trellis/spec/packages/js-mdict/frontend/`
 
-
 ### Thinking guides (already populated)
 
 `.trellis/spec/guides/` contains general thinking guides pre-filled with
@@ -116,31 +115,32 @@ Search the repo for existing convention docs. If any exist, read them and
 extract the relevant rules into the matching `.trellis/spec/` files —
 usually much faster than documenting from scratch.
 
-| File / Directory | Tool |
-|------|------|
-| `CLAUDE.md` / `CLAUDE.local.md` | Claude Code |
-| `AGENTS.md` | Codex / Claude Code / agent-compatible tools |
-| `.cursorrules` | Cursor |
-| `.cursor/rules/*.mdc` | Cursor (rules directory) |
-| `.windsurfrules` | Windsurf |
-| `.clinerules` | Cline |
-| `.roomodes` | Roo Code |
-| `.github/copilot-instructions.md` | GitHub Copilot |
-| `.vscode/settings.json` → `github.copilot.chat.codeGeneration.instructions` | VS Code Copilot |
-| `CONVENTIONS.md` / `.aider.conf.yml` | aider |
-| `CONTRIBUTING.md` | General project conventions |
-| `.editorconfig` | Editor formatting rules |
+| File / Directory                                                            | Tool                                         |
+| --------------------------------------------------------------------------- | -------------------------------------------- |
+| `CLAUDE.md` / `CLAUDE.local.md`                                             | Claude Code                                  |
+| `AGENTS.md`                                                                 | Codex / Claude Code / agent-compatible tools |
+| `.cursorrules`                                                              | Cursor                                       |
+| `.cursor/rules/*.mdc`                                                       | Cursor (rules directory)                     |
+| `.windsurfrules`                                                            | Windsurf                                     |
+| `.clinerules`                                                               | Cline                                        |
+| `.roomodes`                                                                 | Roo Code                                     |
+| `.github/copilot-instructions.md`                                           | GitHub Copilot                               |
+| `.vscode/settings.json` → `github.copilot.chat.codeGeneration.instructions` | VS Code Copilot                              |
+| `CONVENTIONS.md` / `.aider.conf.yml`                                        | aider                                        |
+| `CONTRIBUTING.md`                                                           | General project conventions                  |
+| `.editorconfig`                                                             | Editor formatting rules                      |
 
 ### Step 2: Analyze the codebase for anything not covered by existing docs
 
 Scan real code to discover patterns. Before writing each spec file:
+
 - Find 2-3 real examples of each pattern in the codebase.
 - Reference real file paths (not hypothetical ones).
 - Document anti-patterns the team clearly avoids.
 
 ### Step 3: Document reality, not ideals
 
-**Critical**: write what the code *actually does*, not what it should do.
+**Critical**: write what the code _actually does_, not what it should do.
 Sub-agents match the spec, so aspirational patterns that don't exist in the
 codebase will cause sub-agents to write code that looks out of place.
 

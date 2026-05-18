@@ -1,39 +1,31 @@
-# Frontend Development Guidelines
+# packages/js-mdict (frontend)
 
-> Best practices for frontend development in this project.
-
----
-
-## Overview
-
-This directory contains guidelines for frontend development. Fill in each file with your project's specific conventions.
+> **This is a git submodule** at `packages/js-mdict`, sourced from <https://github.com/readest/js-mdict> (Readest fork).
 
 ---
 
-## Guidelines Index
+## What it is
 
-| Guide | Description | Status |
-|-------|-------------|--------|
-| [Directory Structure](./directory-structure.md) | Module organization and file layout | To fill |
-| [Component Guidelines](./component-guidelines.md) | Component patterns, props, composition | To fill |
-| [Hook Guidelines](./hook-guidelines.md) | Custom hooks, data fetching patterns | To fill |
-| [State Management](./state-management.md) | Local state, global state, server state | To fill |
-| [Quality Guidelines](./quality-guidelines.md) | Code standards, forbidden patterns | To fill |
-| [Type Safety](./type-safety.md) | Type patterns, validation | To fill |
+JavaScript/TypeScript parser for `.mdx` / `.mdd` dictionary files (the Mdict format). Used by Readest's built-in dictionary feature when readers attach external Mdict files.
 
 ---
 
-## How to Fill These Guidelines
+## When you'd modify it
 
-For each guideline file:
-
-1. Document your project's **actual conventions** (not ideals)
-2. Include **code examples** from your codebase
-3. List **forbidden patterns** and why
-4. Add **common mistakes** your team has made
-
-The goal is to help AI assistants and new team members understand how YOUR project works.
+- Adding support for new Mdict variants / versions.
+- Performance optimizations on large dictionaries.
+- Memory-footprint improvements (mobile / e-ink readers are RAM-constrained).
 
 ---
 
-**Language**: All documentation should be written in **English**.
+## Conventions
+
+- TypeScript source, consumed by `apps/readest-app/` via tsconfig paths (`packages/js-mdict/src/`).
+- `import 'fflate'` inside js-mdict sources requires the host webpack/turbopack alias (already configured in `apps/readest-app/next.config.mjs`) — when bumping js-mdict, verify the alias still resolves.
+- Match the upstream code style; no Readest-specific business logic.
+
+---
+
+## When in doubt
+
+Check the submodule's README and `git log` for recent contracts. The host app's dictionary feature is the only consumer — verify changes against `apps/readest-app/src/components/` dictionary code.

@@ -1,38 +1,34 @@
-# Backend Development Guidelines
+# tauri-plugin-turso (backend)
 
-> Best practices for backend development in this project.
-
----
-
-## Overview
-
-This directory contains guidelines for backend development. Fill in each file with your project's specific conventions.
+> Submodule sourced from <https://github.com/readest/tauri-plugin-turso>. Bound into `apps/readest-app/src-tauri/` as a custom plugin.
 
 ---
 
-## Guidelines Index
+## What it is (backend side)
 
-| Guide | Description | Status |
-|-------|-------------|--------|
-| [Directory Structure](./directory-structure.md) | Module organization and file layout | To fill |
-| [Database Guidelines](./database-guidelines.md) | ORM patterns, queries, migrations | To fill |
-| [Error Handling](./error-handling.md) | Error types, handling strategies | To fill |
-| [Quality Guidelines](./quality-guidelines.md) | Code standards, forbidden patterns | To fill |
-| [Logging Guidelines](./logging-guidelines.md) | Structured logging, log levels | To fill |
+The Rust crate that wraps `turso` (SQLite-compatible) and exposes:
 
----
+- An async client API to the host crate.
+- Command handlers registered into Tauri's plugin lifecycle.
 
-## How to Fill These Guidelines
-
-For each guideline file:
-
-1. Document your project's **actual conventions** (not ideals)
-2. Include **code examples** from your codebase
-3. List **forbidden patterns** and why
-4. Add **common mistakes** your team has made
-
-The goal is to help AI assistants and new team members understand how YOUR project works.
+The frontend bridge is documented in [frontend/index.md](../frontend/index.md).
 
 ---
 
-**Language**: All documentation should be written in **English**.
+## Rust conventions
+
+This plugin follows the same conventions as the main Readest crate — see [Readest backend index](../../../../../../Readest/backend/index.md) for:
+
+- `thiserror`-based error types.
+- `log` crate for diagnostics.
+- `cargo fmt --check` + `cargo clippy -- -D warnings` gates.
+
+---
+
+## When you'd modify it
+
+- New schema migration files.
+- Query helpers that abstract common access patterns.
+- Bumping the embedded Turso dependency.
+
+Treat each plugin change as a potentially breaking API change for the host. Bump the plugin's version and re-run the host's tests before merging.

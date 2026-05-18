@@ -1,39 +1,42 @@
-# Frontend Development Guidelines
+# packages/tauri (frontend)
 
-> Best practices for frontend development in this project.
-
----
-
-## Overview
-
-This directory contains guidelines for frontend development. Fill in each file with your project's specific conventions.
+> **This is a git submodule** at `packages/tauri`, sourced from <https://github.com/readest/tauri> (a Readest fork of upstream Tauri).
 
 ---
 
-## Guidelines Index
+## What it is
 
-| Guide | Description | Status |
-|-------|-------------|--------|
-| [Directory Structure](./directory-structure.md) | Module organization and file layout | To fill |
-| [Component Guidelines](./component-guidelines.md) | Component patterns, props, composition | To fill |
-| [Hook Guidelines](./hook-guidelines.md) | Custom hooks, data fetching patterns | To fill |
-| [State Management](./state-management.md) | Local state, global state, server state | To fill |
-| [Quality Guidelines](./quality-guidelines.md) | Code standards, forbidden patterns | To fill |
-| [Type Safety](./type-safety.md) | Type patterns, validation | To fill |
+A fork of the Tauri v2 monorepo, tracking upstream `tauri-apps/tauri` with Readest-specific patches. Provides the Rust framework + JS API used by `apps/readest-app/src-tauri/`.
+
+The fork exists for two reasons:
+- Land critical fixes that upstream hasn't released yet.
+- Carry Readest-specific behavior (custom protocol handlers, embedded-target tweaks) that upstream wouldn't accept.
 
 ---
 
-## How to Fill These Guidelines
+## When you'd modify it
 
-For each guideline file:
+Rarely, and only for fixes that **must** ship in Readest before the next upstream release.
 
-1. Document your project's **actual conventions** (not ideals)
-2. Include **code examples** from your codebase
-3. List **forbidden patterns** and why
-4. Add **common mistakes** your team has made
+The workflow:
 
-The goal is to help AI assistants and new team members understand how YOUR project works.
+1. Make the change in `packages/tauri` directly.
+2. Open a PR on the fork (`readest/tauri`).
+3. Try to upstream it to `tauri-apps/tauri` so the fork can rebase off eventually.
+4. Bump the submodule pointer in this repo.
 
 ---
 
-**Language**: All documentation should be written in **English**.
+## Conventions
+
+- **Match upstream Tauri's code style** — `cargo fmt` + `cargo clippy` as upstream configures.
+- **Don't add Readest-specific business logic** here. That belongs in `apps/readest-app/src-tauri/` or in a Readest custom plugin under `src-tauri/plugins/`.
+- **Document every divergence from upstream** in the fork's commit messages with a clear reason — "carry until upstream PR #1234 lands" or "Readest-only behavior, intentional".
+
+---
+
+## When in doubt
+
+1. Search upstream `tauri-apps/tauri` issues/PRs for the same problem first.
+2. If a fix is host-app-specific, prefer a Readest plugin over patching the framework.
+3. Rebase off upstream periodically to minimize divergence.

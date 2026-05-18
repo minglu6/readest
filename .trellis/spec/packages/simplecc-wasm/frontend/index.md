@@ -1,39 +1,35 @@
-# Frontend Development Guidelines
+# packages/simplecc-wasm (frontend)
 
-> Best practices for frontend development in this project.
-
----
-
-## Overview
-
-This directory contains guidelines for frontend development. Fill in each file with your project's specific conventions.
+> **This is a git submodule** at `packages/simplecc-wasm`, sourced from <https://github.com/readest/simplecc-wasm>.
 
 ---
 
-## Guidelines Index
+## What it is
 
-| Guide | Description | Status |
-|-------|-------------|--------|
-| [Directory Structure](./directory-structure.md) | Module organization and file layout | To fill |
-| [Component Guidelines](./component-guidelines.md) | Component patterns, props, composition | To fill |
-| [Hook Guidelines](./hook-guidelines.md) | Custom hooks, data fetching patterns | To fill |
-| [State Management](./state-management.md) | Local state, global state, server state | To fill |
-| [Quality Guidelines](./quality-guidelines.md) | Code standards, forbidden patterns | To fill |
-| [Type Safety](./type-safety.md) | Type patterns, validation | To fill |
+WebAssembly build of OpenCC (Open Chinese Convert) for Simplified ↔ Traditional Chinese conversion. Used by Readest for cross-script search, library normalization, and content rendering when readers prefer one script.
 
 ---
 
-## How to Fill These Guidelines
+## When you'd modify it
 
-For each guideline file:
+Rarely. Use cases:
 
-1. Document your project's **actual conventions** (not ideals)
-2. Include **code examples** from your codebase
-3. List **forbidden patterns** and why
-4. Add **common mistakes** your team has made
+- Update the OpenCC dictionary version.
+- Adjust the WASM build flags for size/speed trade-offs.
+- Add a new conversion profile beyond the standard `s2t` / `t2s`.
 
-The goal is to help AI assistants and new team members understand how YOUR project works.
+For host-app usage (calling the WASM from TS), no submodule changes are needed — the binding lives in `apps/readest-app/src/services/` or similar.
 
 ---
 
-**Language**: All documentation should be written in **English**.
+## Conventions
+
+- WASM size is a budget. Don't add dictionaries unless required; profile before merging.
+- Keep the JS binding API stable — host code in `apps/readest-app/` depends on it.
+- Bump the submodule pointer **after** the host app verifies the new build doesn't break Chinese-script flows.
+
+---
+
+## When in doubt
+
+Check the submodule's own README and the OpenCC project upstream.

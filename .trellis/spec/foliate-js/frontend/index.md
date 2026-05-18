@@ -1,39 +1,40 @@
-# Frontend Development Guidelines
+# foliate-js (frontend)
 
-> Best practices for frontend development in this project.
-
----
-
-## Overview
-
-This directory contains guidelines for frontend development. Fill in each file with your project's specific conventions.
+> **This is a git submodule** at `packages/foliate-js`, sourced from <https://github.com/readest/foliate-js> (a fork of upstream foliate-js).
 
 ---
 
-## Guidelines Index
+## What it is
 
-| Guide | Description | Status |
-|-------|-------------|--------|
-| [Directory Structure](./directory-structure.md) | Module organization and file layout | To fill |
-| [Component Guidelines](./component-guidelines.md) | Component patterns, props, composition | To fill |
-| [Hook Guidelines](./hook-guidelines.md) | Custom hooks, data fetching patterns | To fill |
-| [State Management](./state-management.md) | Local state, global state, server state | To fill |
-| [Quality Guidelines](./quality-guidelines.md) | Code standards, forbidden patterns | To fill |
-| [Type Safety](./type-safety.md) | Type patterns, validation | To fill |
+Vanilla JavaScript ebook rendering engine — the core paginator powering Readest's reader. Renders EPUB, MOBI, AZW3, FB2, CBZ via `<iframe>`-isolated content frames. No build step; ES modules consumed directly.
 
 ---
 
-## How to Fill These Guidelines
+## When you'd modify it
 
-For each guideline file:
+Almost never from the host repo. Changes should land in the submodule's own repo first, then bump the submodule pointer here.
 
-1. Document your project's **actual conventions** (not ideals)
-2. Include **code examples** from your codebase
-3. List **forbidden patterns** and why
-4. Add **common mistakes** your team has made
-
-The goal is to help AI assistants and new team members understand how YOUR project works.
+Local changes to `packages/foliate-js/*` directly are **only acceptable** as a tracer-bullet for testing a fix before upstreaming — and they must be reverted before merging the host PR.
 
 ---
 
-**Language**: All documentation should be written in **English**.
+## Conventions
+
+- **No TypeScript** — keep parity with upstream (vanilla JS only).
+- **No bundler** — `<script type="module">` imports the files directly.
+- **No Tailwind** — internal CSS for the paginated frame.
+- Style: match upstream's existing patterns (look at neighboring files).
+
+---
+
+## Integration points (from readest-app)
+
+- `apps/readest-app/src/services/foliate.ts` and surrounding components configure foliate-js.
+- The OPDS parser at `packages/foliate-js/opds.js` is used by `apps/readest-app/src/services/opds/` — it supports both OPDS 1.x and OPDS 2.0.
+
+---
+
+## When in doubt
+
+1. Check upstream `packages/foliate-js/README.md` and `git log` inside the submodule.
+2. If a change is host-app-only (Readest-specific behavior), wrap it at the call site in `src/services/`, not inside the submodule.

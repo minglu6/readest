@@ -1,39 +1,38 @@
-# Frontend Development Guidelines
+# gstack (frontend)
 
-> Best practices for frontend development in this project.
-
----
-
-## Overview
-
-This directory contains guidelines for frontend development. Fill in each file with your project's specific conventions.
+> **This is a git submodule** at `apps/readest-app/.claude/skills/gstack`, sourced from <https://github.com/garrytan/gstack>.
 
 ---
 
-## Guidelines Index
+## What it is
 
-| Guide | Description | Status |
-|-------|-------------|--------|
-| [Directory Structure](./directory-structure.md) | Module organization and file layout | To fill |
-| [Component Guidelines](./component-guidelines.md) | Component patterns, props, composition | To fill |
-| [Hook Guidelines](./hook-guidelines.md) | Custom hooks, data fetching patterns | To fill |
-| [State Management](./state-management.md) | Local state, global state, server state | To fill |
-| [Quality Guidelines](./quality-guidelines.md) | Code standards, forbidden patterns | To fill |
-| [Type Safety](./type-safety.md) | Type patterns, validation | To fill |
+A Claude Code skill collection ("gstack") integrated into readest-app's `.claude/skills/`. Provides AI-assisted commands:
 
----
-
-## How to Fill These Guidelines
-
-For each guideline file:
-
-1. Document your project's **actual conventions** (not ideals)
-2. Include **code examples** from your codebase
-3. List **forbidden patterns** and why
-4. Add **common mistakes** your team has made
-
-The goal is to help AI assistants and new team members understand how YOUR project works.
+- `/plan-ceo-review`, `/plan-eng-review`, `/plan-design-review` — multi-perspective plan reviews
+- `/design-consultation` — design system consultation
+- `/review`, `/ship` — pre-landing review and ship workflow
+- `/browse`, `/qa`, `/qa-only`, `/qa-design-review` — headless browser QA
+- `/setup-browser-cookies`, `/retro`, `/document-release` — auxiliary workflows
 
 ---
 
-**Language**: All documentation should be written in **English**.
+## When you'd modify it
+
+Almost never from readest-app. Skill behavior lives in the upstream repo. To use gstack:
+
+1. Pull the submodule.
+2. Run `cd .claude/skills/gstack && ./setup` once (per upstream README) to build the binary and register skills.
+3. Invoke via slash commands in a Claude Code session.
+
+---
+
+## Conventions
+
+- **Don't fork skill prompts in-place** — submit issues / PRs to the upstream repo.
+- **Don't add Readest-specific skills here** — write a custom skill in `apps/readest-app/.claude/skills/<your-skill>/` outside the submodule.
+
+---
+
+## When in doubt
+
+Check `gstack/AGENTS.md`, `gstack/ARCHITECTURE.md`, and the per-skill READMEs inside the submodule.
