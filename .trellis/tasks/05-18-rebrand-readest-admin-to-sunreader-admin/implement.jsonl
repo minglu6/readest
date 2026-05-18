@@ -1,0 +1,3 @@
+{"file": "apps/readest-app/.claude/rules/test-first.md", "reason": "强制 test-first：任何断言 'Readest Admin' 的测试要先改 SunReader 让其失败再改 source"}
+{"file": "apps/readest-app/.claude/rules/typescript.md", "reason": "TS 严格模式"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "跨 app 品牌一致性：admin 标题改了，确保跟 readest-app 一致；libs/opds.ts 注释提到 client types 来自 readest-app（SunReader），保持跨 app 命名同步"}

@@ -92,9 +92,9 @@ curl -L http://localhost:3001/opds/v1/books/<book-id>/file \
   -o downloaded.pdf
 ```
 
-## Subscribing from a Readest client
+## Subscribing from a SunReader client
 
-Use Readest's "Add OPDS catalog" with a custom header:
+Use SunReader's "Add OPDS catalog" with a custom header:
 
 ```
 URL: http://localhost:3001/opds/v1/feed

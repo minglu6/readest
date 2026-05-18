@@ -3,7 +3,7 @@
  *
  * Reference: https://drafts.opds.io/opds-2.0
  *
- * Type names + field shapes intentionally mirror the Readest client types in
+ * Type names + field shapes intentionally mirror the SunReader client types in
  * `apps/readest-app/src/types/opds.ts` to keep the cross-layer boundary stable.
  * If you add fields here, mirror them on the client too.
  */
