@@ -303,3 +303,35 @@ Removed 11 packages that PR3 (SSO Identity / delete AI+TTS+Stripe+IAP+Share) orp
 ### Next Steps
 
 - None - task complete
+
+## Session 10: Admin Books List Page + 6 SGTP Atoms + Business Glossary
+
+**Date**: 2026-05-18
+**Task**: Admin Books List Page + 6 SGTP Atoms + Business Glossary
+**Branch**: `dev`
+
+### Summary
+
+实现 admin 第一个真业务页 /books（SGTP §8 4 区结构：筛选 + 操作 + 表格 + 分页）。新建 6 个可复用原子组件：Input（§9.1 7 态色 + box-shadow ring）、泛型 Table<T> + ColumnDef<T>（操作列 sticky right + 3 行 clamp）、Pagination（§8.7 跳页 Enter）、StatusTag（§8.8 5 variant 备用）、SecrecyBadge（功能色映射密级 4 级）、IconButton（§6.4 hover 32x32 #FFF1E5 + as='a'）+ 2 utility（icons.tsx + format.ts）。业务术语沉淀：libs/business.ts SECRECY_LEVELS 单一可信源（公开/一般/重要/核心 → 0/1/2/3）+ .trellis/spec/readest-admin/business-glossary.md 镜像 spec，预留 DEPARTMENTS / USER_ROLES / BOOK_CATEGORIES 槽。列表页 Server/Client 分层（next/headers 读 X-Mock-User + Date 序列化），前端 title 模糊搜索 + 前端分页 pageSize=10。详情占位页最小骨架等 P1-x 接管。trellis-check 抓出 4 个真实问题全部 self-fix：SGTP §7.5 按钮 gap 4→8px、§8.5 操作列顺序 detail 应在 download 前、Input error 发明非规范 hex #FFF0E5 移除、SecrecyLevel 类型在 auth.ts/business.ts 双重定义（cross-layer drift bug，恢复 business.ts 单一可信源）。最终 94/100 测试通过（+60 新）、lint clean、build success、grep contract 满足（0 hardcoded 密级标签 + 0 hardcoded brand hex）。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash       | Message       |
+| ---------- | ------------- |
+| `c0a84421` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
