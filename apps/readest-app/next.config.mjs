@@ -8,6 +8,18 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isDev = process.env['NODE_ENV'] === 'development';
 const appPlatform = process.env['NEXT_PUBLIC_APP_PLATFORM'];
 
+// Next.js 16 blocks dev resources from non-localhost origins. IAM redirects
+// the OAuth callback to NEXT_PUBLIC_SUNGROW_SSO_REDIRECT_URI's host, so that
+// host must be on the dev allowlist or the callback page white-screens.
+const ssoRedirectHost = (() => {
+  try {
+    const uri = process.env['NEXT_PUBLIC_SUNGROW_SSO_REDIRECT_URI'];
+    return uri ? new URL(uri).hostname : null;
+  } catch {
+    return null;
+  }
+})();
+
 if (isDev) {
   const { initOpenNextCloudflareForDev } = await import('@opennextjs/cloudflare');
   initOpenNextCloudflareForDev();
@@ -31,7 +43,7 @@ const nextConfig = {
   assetPrefix: '',
   reactStrictMode: true,
   serverExternalPackages: ['isows'],
-  allowedDevOrigins: ['192.168.2.120'],
+  allowedDevOrigins: ['192.168.2.120', ...(ssoRedirectHost ? [ssoRedirectHost] : [])],
   webpack: (config) => {
     config.resolve.alias = {
       ...config.resolve.alias,
