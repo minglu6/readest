@@ -271,3 +271,35 @@ Removed 11 packages that PR3 (SSO Identity / delete AI+TTS+Stripe+IAP+Share) orp
 ### Next Steps
 
 - None - task complete
+
+## Session 9: Adopt SGTP UI Design Spec + Align Sungrow Primary
+
+**Date**: 2026-05-18
+**Task**: Adopt SGTP UI Design Spec + Align Sungrow Primary
+**Branch**: `dev`
+
+### Summary
+
+把 SUNGROW SGTP B 端 UI 设计规范（docs/sungrow_sgtp_ui_design_specification_v3.3_zh_final.md，1037 行）沉淀为 .trellis/spec/readest-admin/frontend/ 下 8 个 md 文件（index/tokens/buttons-icons/forms/tables/page-patterns/workflow-rules/ai-generation），内容忠实于源文档不自行扩展。校准主 app sungrow 主题主色：light #FF7F00→#FF9233（SGTP brand primary），dark #FF9933→#FFA859（SGTP hover 色复用为暗色 primary，tokens.md 文档化跨 app 契约）。readest-admin 装 Tailwind 3.4 基础设施：tailwind.config.ts 含全套 SGTP token（17 colors + 3 state aliases + 7 typography + 6 spacing + 3 radius，跟 tokens.md 单一可信源对齐）+ globals.css + Button 原子组件（filled-primary + outlined-secondary，4 态，禁 box-shadow per SGTP §7.5，8 单测）+ landing 用 SGTP token 重写演示。trellis-check 自修 3 处：tokens.md 漏记 state aliases、cross-app dark mode hex 复用契约、Prettier 3 文件 reformat。最终 readest-app 4097 + readest-admin 34 全绿，lint clean，admin build success，dev server CSS 包含所有 4 个 filled-primary RGB 值。三方 token 同步（tokens.md ↔ tailwind.config.ts ↔ themes.ts sungrow）显式文档化。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash       | Message       |
+| ---------- | ------------- |
+| `cdd06369` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete

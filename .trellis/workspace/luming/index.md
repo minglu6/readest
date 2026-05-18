@@ -9,7 +9,7 @@
 <!-- @@@auto:current-status -->
 
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 8
+- **Total Sessions**: 9
 - **Last Active**: 2026-05-18
 <!-- @@@/auto:current-status -->
 
@@ -21,7 +21,7 @@
 
 | File           | Lines | Status |
 | -------------- | ----- | ------ |
-| `journal-1.md` | ~274  | Active |
+| `journal-1.md` | ~306  | Active |
 
 <!-- @@@/auto:active-documents -->
 
@@ -33,6 +33,7 @@
 
 | #   | Date       | Title                                                                         | Commits                                                                            | Branch |
 | --- | ---------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------ |
+| 9   | 2026-05-18 | Adopt SGTP UI Design Spec + Align Sungrow Primary                             | `cdd06369`                                                                         | `dev`  |
 | 8   | 2026-05-18 | Rebrand to SunReader + Gate Native Downloads                                  | `cec2cd11`                                                                         | `dev`  |
 | 7   | 2026-05-18 | Backend Skeleton for Company Library (P0-2)                                   | `b7fa8665`                                                                         | `dev`  |
 | 6   | 2026-05-17 | Add SUNGROW Orange Theme as Default                                           | `7bda7ac4`                                                                         | `dev`  |
