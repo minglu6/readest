@@ -9,7 +9,7 @@
 <!-- @@@auto:current-status -->
 
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 10
+- **Total Sessions**: 11
 - **Last Active**: 2026-05-18
 <!-- @@@/auto:current-status -->
 
@@ -21,7 +21,7 @@
 
 | File           | Lines | Status |
 | -------------- | ----- | ------ |
-| `journal-1.md` | ~338  | Active |
+| `journal-1.md` | ~370  | Active |
 
 <!-- @@@/auto:active-documents -->
 
@@ -33,6 +33,7 @@
 
 | #   | Date       | Title                                                                         | Commits                                                                            | Branch |
 | --- | ---------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------ |
+| 11  | 2026-05-18 | Rebrand readest-admin to SunReader Admin (spillover)                          | `f4651b46`                                                                         | `dev`  |
 | 10  | 2026-05-18 | Admin Books List Page + 6 SGTP Atoms + Business Glossary                      | `c0a84421`                                                                         | `dev`  |
 | 9   | 2026-05-18 | Adopt SGTP UI Design Spec + Align Sungrow Primary                             | `cdd06369`                                                                         | `dev`  |
 | 8   | 2026-05-18 | Rebrand to SunReader + Gate Native Downloads                                  | `cec2cd11`                                                                         | `dev`  |
