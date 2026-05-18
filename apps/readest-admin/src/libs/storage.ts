@@ -8,6 +8,7 @@
 
 import { Buffer } from 'node:buffer';
 import {
+  DeleteObjectCommand,
   GetObjectCommand,
   PutObjectCommand,
   HeadObjectCommand,
@@ -93,6 +94,32 @@ export async function putObject(
       ContentType: contentType,
     }),
   );
+}
+
+/**
+ * Best-effort delete — used by the admin DELETE /api/admin/books/:id handler
+ * to remove the underlying object after the DB row is gone. Swallows
+ * "NotFound" so a partially-failed previous upload still lets the admin
+ * clean up the catalog row. Other errors propagate.
+ */
+export async function deleteObject(key: string): Promise<void> {
+  const { client, config } = getClients();
+  try {
+    await client.send(new DeleteObjectCommand({ Bucket: config.bucket, Key: key }));
+  } catch (err) {
+    if (
+      typeof err === 'object' &&
+      err != null &&
+      (('name' in err && err.name === 'NotFound') ||
+        ('$metadata' in err &&
+          typeof (err as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode ===
+            'number' &&
+          (err as { $metadata: { httpStatusCode: number } }).$metadata.httpStatusCode === 404))
+    ) {
+      return;
+    }
+    throw err;
+  }
 }
 
 export async function objectExists(key: string): Promise<boolean> {

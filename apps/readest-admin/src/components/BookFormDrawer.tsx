@@ -1,0 +1,401 @@
+'use client';
+/**
+ * `<BookFormDrawer />` — dual-mode (create / edit) book form.
+ *
+ * Hosted inside a right-side `<Drawer />` per SGTP §10.1 + §11.12:
+ *
+ * - `create` mode: file picker (required) + full metadata fields.
+ * - `edit` mode: no file picker, prefilled metadata, hash/format/fileSize
+ *   shown as read-only.
+ *
+ * Same component for both modes — eliminates the copy-paste risk called out
+ * in `code-reuse-thinking-guide.md`. The single-column layout matches
+ * page-patterns.md §11.12 ("drawer forms use single-column layout").
+ *
+ * Submit:
+ *
+ * - Create → `POST /api/admin/books` (multipart).
+ * - Edit → `PUT /api/admin/books/:id` (JSON).
+ *
+ * Both call the parent's `onSuccess` on a 2xx so the parent can refresh.
+ *
+ * SGTP compliance:
+ *
+ * - Reuses `<Input />` for text fields (§9.1).
+ * - Falls back to `<Input />` visuals for select / file inputs because
+ *   SGTP doesn't ship a `<Select />` atom in this iteration; the fallback
+ *   rule (§4) says: closest-semantic, conservative visuals. We use a native
+ *   `<select>` styled with the same border / radius / focus ring as Input.
+ * - All Chinese labels (department / category / secrecy) come from
+ *   `libs/business.ts`. Grep for those constants in the repo and you'll
+ *   only find them inside that file.
+ */
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import Button from './Button';
+import Drawer from './Drawer';
+import Input from './Input';
+import { BOOK_CATEGORIES, DEPARTMENTS, SECRECY_LEVELS, type SecrecyLevel } from '../libs/business';
+
+export interface BookFormValues {
+  title: string;
+  author: string;
+  category: string; // '' = unset
+  departments: string[];
+  secrecyLevel: SecrecyLevel;
+  description: string;
+}
+
+export type BookFormMode =
+  | { kind: 'create' }
+  | {
+      kind: 'edit';
+      bookId: string;
+      readonly: {
+        hash: string;
+        format: string;
+        fileSize: number;
+      };
+      initial: BookFormValues;
+    };
+
+export interface BookFormDrawerProps {
+  open: boolean;
+  mode: BookFormMode;
+  onClose: () => void;
+  /** Called after a 2xx submit so the parent can re-fetch data. */
+  onSuccess: () => void;
+}
+
+const EMPTY: BookFormValues = {
+  title: '',
+  author: '',
+  category: '',
+  departments: [],
+  secrecyLevel: 0,
+  description: '',
+};
+
+/** Build the multipart body for create mode. */
+function buildCreateBody(values: BookFormValues, file: File): FormData {
+  const fd = new FormData();
+  fd.set('file', file);
+  if (values.title.trim().length > 0) fd.set('title', values.title.trim());
+  if (values.author.trim().length > 0) fd.set('author', values.author.trim());
+  if (values.category.trim().length > 0) fd.set('category', values.category.trim());
+  if (values.departments.length > 0) fd.set('departments', values.departments.join(','));
+  fd.set('secrecy_level', String(values.secrecyLevel));
+  if (values.description.trim().length > 0) fd.set('description', values.description.trim());
+  return fd;
+}
+
+/** Build the JSON body for edit mode. */
+function buildEditBody(values: BookFormValues): Record<string, unknown> {
+  return {
+    title: values.title.trim(),
+    author: values.author.trim().length > 0 ? values.author.trim() : null,
+    category: values.category.trim().length > 0 ? values.category.trim() : null,
+    departments: values.departments.length > 0 ? values.departments : null,
+    secrecyLevel: values.secrecyLevel,
+    description: values.description.trim().length > 0 ? values.description.trim() : null,
+  };
+}
+
+export default function BookFormDrawer({ open, mode, onClose, onSuccess }: BookFormDrawerProps) {
+  const initial = mode.kind === 'edit' ? mode.initial : EMPTY;
+  const [values, setValues] = useState<BookFormValues>(initial);
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [titleError, setTitleError] = useState<string | null>(null);
+
+  // Reset form values whenever the drawer re-opens with a different book.
+  // Keying on `mode.kind + (mode.bookId|'create')` covers both "switch from
+  // create to edit" and "edit a different book". `initial` is derived from
+  // `mode` so we don't depend on it directly — read the latest snapshot
+  // through a ref instead.
+  const modeKey = mode.kind === 'edit' ? `edit:${mode.bookId}` : 'create';
+  const initialRef = useRef<BookFormValues>(initial);
+  initialRef.current = initial;
+  useEffect(() => {
+    if (!open) return;
+    // Touch `modeKey` so biome's dependency analyzer sees it's the trigger;
+    // the variable itself is only meaningful as a re-run signal.
+    void modeKey;
+    setValues(initialRef.current);
+    setFile(null);
+    setError(null);
+    setFileError(null);
+    setTitleError(null);
+  }, [open, modeKey]);
+
+  const title = mode.kind === 'create' ? '上传书目' : '编辑书目';
+
+  const handleSubmit = async () => {
+    // Lightweight client-side validation matching SGTP §13.2 "required +
+    // format + length + range" expectations. Title is always required in
+    // edit (the server defaults from filename only in create mode).
+    if (mode.kind === 'edit' && values.title.trim().length === 0) {
+      setTitleError('请填写标题');
+      return;
+    }
+    if (mode.kind === 'create' && !file) {
+      setFileError('请选择要上传的文件');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      let res: Response;
+      if (mode.kind === 'create' && file) {
+        res = await fetch('/api/admin/books', {
+          method: 'POST',
+          body: buildCreateBody(values, file),
+        });
+      } else if (mode.kind === 'edit') {
+        res = await fetch(`/api/admin/books/${mode.bookId}`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(buildEditBody(values)),
+        });
+      } else {
+        throw new Error('Invalid form state');
+      }
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { message?: string };
+        throw new Error(body.message ?? `提交失败：HTTP ${res.status}`);
+      }
+      setBusy(false);
+      onSuccess();
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '提交失败');
+      setBusy(false);
+    }
+  };
+
+  // Footer slot — cancel + submit.
+  const footer = (
+    <>
+      <Button variant='secondary' onClick={onClose} disabled={busy}>
+        取消
+      </Button>
+      <Button variant='primary' onClick={handleSubmit} disabled={busy}>
+        {busy ? '提交中…' : mode.kind === 'create' ? '上传' : '保存'}
+      </Button>
+    </>
+  );
+
+  return (
+    <Drawer open={open} title={title} onClose={onClose} footer={footer}>
+      <form className='space-y-section' onSubmit={(e) => e.preventDefault()}>
+        {/* File picker — create only. SGTP doesn't ship an Upload atom; the
+            native file input is the most conservative fallback. */}
+        {mode.kind === 'create' ? (
+          <FormField label='文件' required error={fileError}>
+            <input
+              type='file'
+              onChange={(e) => {
+                const next = e.target.files?.[0] ?? null;
+                setFile(next);
+                if (next) setFileError(null);
+              }}
+              className='text-body-sm text-text-primary file:text-text-primary block w-full file:mr-2 file:rounded-md file:border-0 file:bg-[#F2F3F7] file:px-3 file:py-1'
+            />
+          </FormField>
+        ) : null}
+
+        {/* Read-only display for edit mode — keeps the drawer informative
+            without inviting edits to immutable fields. */}
+        {mode.kind === 'edit' ? (
+          <ReadOnlyFields
+            hash={mode.readonly.hash}
+            format={mode.readonly.format}
+            fileSize={mode.readonly.fileSize}
+          />
+        ) : null}
+
+        <FormField label='标题' required={mode.kind === 'edit'} error={titleError}>
+          <Input
+            value={values.title}
+            onChange={(e) => {
+              setValues((v) => ({ ...v, title: e.target.value }));
+              if (titleError && e.target.value.trim().length > 0) setTitleError(null);
+            }}
+            placeholder={mode.kind === 'create' ? '留空则使用文件名' : '请填写标题'}
+          />
+        </FormField>
+
+        <FormField label='作者'>
+          <Input
+            value={values.author}
+            onChange={(e) => setValues((v) => ({ ...v, author: e.target.value }))}
+            placeholder='可选'
+          />
+        </FormField>
+
+        <FormField label='分类'>
+          <NativeSelect
+            value={values.category}
+            onChange={(next) => setValues((v) => ({ ...v, category: next }))}
+            options={[{ value: '', label: '（未指定）' }, ...BOOK_CATEGORIES]}
+          />
+        </FormField>
+
+        <FormField label='密级' required>
+          <NativeSelect
+            value={String(values.secrecyLevel)}
+            onChange={(next) =>
+              setValues((v) => ({ ...v, secrecyLevel: Number(next) as SecrecyLevel }))
+            }
+            options={SECRECY_LEVELS.map((s) => ({ value: String(s.value), label: s.label }))}
+          />
+        </FormField>
+
+        <FormField label='可见部门'>
+          <DepartmentMultiSelect
+            value={values.departments}
+            onChange={(next) => setValues((v) => ({ ...v, departments: next }))}
+          />
+        </FormField>
+
+        <FormField label='简介'>
+          {/* Textarea fallback — SGTP §9.8 chrome (72px tall, same border /
+              focus tokens as Input). */}
+          <textarea
+            value={values.description}
+            onChange={(e) => setValues((v) => ({ ...v, description: e.target.value }))}
+            placeholder='可选，最长 500 字'
+            maxLength={500}
+            className='border-border bg-surface text-body-sm text-text-primary placeholder:text-text-tip focus:border-primary block min-h-[72px] w-full rounded-md border px-2 py-2 outline-none transition-colors hover:border-[#FFC28C] focus:shadow-[0_0_0_3px_#FFF1E5]'
+          />
+        </FormField>
+
+        {error ? (
+          <p role='alert' className='text-caption text-error'>
+            {error}
+          </p>
+        ) : null}
+      </form>
+    </Drawer>
+  );
+}
+
+function FormField({
+  label,
+  required,
+  error,
+  children,
+}: {
+  label: string;
+  required?: boolean;
+  error?: string | null;
+  children: ReactNode;
+}) {
+  return (
+    <div>
+      {/* SGTP §11.5 says label above, control below — pure visual label. We
+          render a span (not a `<label>` element) because the children may be
+          a custom multi-select / file input that doesn't bind to a single
+          form control. Accessibility-wise, the screen-reader text comes from
+          the controls themselves (placeholders, aria-labels). */}
+      <span className='mb-label-gap text-body-sm text-text-primary block'>
+        {label}
+        {required ? <span className='text-error'> *</span> : null}
+      </span>
+      {children}
+      {error ? <p className='text-caption text-error mt-1'>{error}</p> : null}
+    </div>
+  );
+}
+
+function ReadOnlyFields({
+  hash,
+  format,
+  fileSize,
+}: {
+  hash: string;
+  format: string;
+  fileSize: number;
+}) {
+  return (
+    <div className='border-border-light text-body-sm text-text-secondary space-y-1 rounded-md border bg-[#F9F9FB] p-3'>
+      <div>
+        <span className='text-text-disabled mr-2'>哈希：</span>
+        <code className='text-text-primary break-all'>{hash}</code>
+      </div>
+      <div>
+        <span className='text-text-disabled mr-2'>格式：</span>
+        <span className='text-text-primary'>{format}</span>
+      </div>
+      <div>
+        <span className='text-text-disabled mr-2'>大小：</span>
+        <span className='text-text-primary'>{fileSize} B</span>
+      </div>
+    </div>
+  );
+}
+
+function NativeSelect({
+  value,
+  onChange,
+  options,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  options: ReadonlyArray<{ value: string; label: string }>;
+}) {
+  return (
+    <select
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className='border-border bg-surface text-body-sm text-text-primary focus:border-primary block h-8 w-full rounded-md border px-2 outline-none transition-colors hover:border-[#FFC28C] focus:shadow-[0_0_0_3px_#FFF1E5]'
+    >
+      {options.map((opt) => (
+        <option key={opt.value} value={opt.value}>
+          {opt.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/**
+ * Multi-select for departments — SGTP doesn't ship a Select multi-tag atom
+ * in P1-3a. We fall back to a stack of `<Checkbox />`-style toggles (per
+ * forms.md §9.3 chrome) so the parent stays a single column.
+ */
+function DepartmentMultiSelect({
+  value,
+  onChange,
+}: {
+  value: string[];
+  onChange: (next: string[]) => void;
+}) {
+  const set = useMemo(() => new Set(value), [value]);
+  const toggle = (v: string) => {
+    if (set.has(v)) onChange(value.filter((x) => x !== v));
+    else onChange([...value, v]);
+  };
+  return (
+    <div className='grid grid-cols-2 gap-2'>
+      {DEPARTMENTS.map((opt) => {
+        const checked = set.has(opt.value);
+        return (
+          <label
+            key={opt.value}
+            className='text-body-sm text-text-primary inline-flex cursor-pointer items-center gap-2'
+          >
+            <input
+              type='checkbox'
+              checked={checked}
+              onChange={() => toggle(opt.value)}
+              className='border-border accent-primary h-4 w-4 rounded-sm border'
+            />
+            {opt.label}
+          </label>
+        );
+      })}
+    </div>
+  );
+}

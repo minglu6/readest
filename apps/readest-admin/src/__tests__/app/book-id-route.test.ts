@@ -1,0 +1,275 @@
+/**
+ * Tests for `PUT/DELETE /api/admin/books/:id` — book metadata update + hard
+ * delete.
+ *
+ * We stub the layers below the route handler:
+ *
+ * - `getDb` (db/client) returns a sentinel so the route doesn't touch PG.
+ * - `findBookById`, `updateBookMetadata`, `deleteBook` (libs/books) replaced
+ *   with vi.fn so we can drive the route's branches without a DB.
+ * - `writeAudit` (libs/audit) replaced so the assertion can check the row
+ *   shape (kind / changes / snapshot).
+ * - `deleteObject` (libs/storage) replaced so we never touch MinIO.
+ *
+ * What we verify:
+ *
+ *   - PUT without auth → 401
+ *   - PUT as non-admin → 403
+ *   - PUT with invalid secrecyLevel → 400
+ *   - PUT with an unknown id → 404
+ *   - PUT happy path → calls updateBookMetadata + writeAudit("update")
+ *   - DELETE without auth → 401
+ *   - DELETE as non-admin → 403
+ *   - DELETE happy path → calls writeAudit("delete", snapshot) + deleteBook
+ *     + deleteObject (best-effort)
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { BookWithMetadata } from '../../libs/auth';
+
+// Hoist-safe vi.mock calls — vitest hoists these above the imports.
+vi.mock('../../db/client', () => ({
+  getDb: () => ({ db: { __sentinel: 'db' } }),
+}));
+
+vi.mock('../../libs/books', () => ({
+  findBookById: vi.fn(),
+  updateBookMetadata: vi.fn(),
+  deleteBook: vi.fn(),
+}));
+
+vi.mock('../../libs/audit', async () => {
+  const actual = await vi.importActual<typeof import('../../libs/audit')>('../../libs/audit');
+  return {
+    ...actual,
+    writeAudit: vi.fn().mockResolvedValue('audit-id'),
+  };
+});
+
+vi.mock('../../libs/storage', () => ({
+  deleteObject: vi.fn().mockResolvedValue(undefined),
+}));
+
+import { findBookById, updateBookMetadata, deleteBook } from '../../libs/books';
+import { writeAudit } from '../../libs/audit';
+import { deleteObject } from '../../libs/storage';
+import { DELETE, PUT } from '../../app/api/admin/books/[id]/route';
+
+const findBookByIdMock = vi.mocked(findBookById);
+const updateBookMetadataMock = vi.mocked(updateBookMetadata);
+const deleteBookMock = vi.mocked(deleteBook);
+const writeAuditMock = vi.mocked(writeAudit);
+const deleteObjectMock = vi.mocked(deleteObject);
+
+const sampleBook: BookWithMetadata = {
+  id: 'book-1',
+  hash: 'abc123',
+  format: 'PDF',
+  title: 'Sample',
+  author: 'A',
+  fileKey: 'books/raw/abc123.pdf',
+  fileSize: 1234,
+  coverKey: null,
+  uploadedAt: new Date('2026-05-18T00:00:00Z'),
+  metadata: {
+    bookId: 'book-1',
+    category: '读物',
+    departments: ['HR'],
+    secrecyLevel: 1,
+    requiredRoles: null,
+    description: null,
+    publishedAt: null,
+  },
+};
+
+beforeEach(() => {
+  findBookByIdMock.mockResolvedValue(sampleBook);
+  updateBookMetadataMock.mockResolvedValue(sampleBook);
+  deleteBookMock.mockResolvedValue(true);
+  writeAuditMock.mockResolvedValue('audit-id');
+  deleteObjectMock.mockResolvedValue(undefined);
+});
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
+
+function makeReq(url: string, init: RequestInit & { user?: string } = {}): Request {
+  const headers = new Headers(init.headers);
+  if (init.user) headers.set('X-Mock-User', init.user);
+  return new Request(url, { ...init, headers });
+}
+
+const ctx = { params: Promise.resolve({ id: 'book-1' }) };
+
+describe('PUT /api/admin/books/:id', () => {
+  it('401s when no auth is supplied', async () => {
+    const res = await PUT(
+      makeReq('http://localhost/api/admin/books/book-1', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ title: 'X' }),
+      }),
+      ctx,
+    );
+    expect(res.status).toBe(401);
+  });
+
+  it('403s for non-admin users', async () => {
+    const res = await PUT(
+      makeReq('http://localhost/api/admin/books/book-1', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ title: 'X' }),
+        user: 'alice',
+      }),
+      ctx,
+    );
+    expect(res.status).toBe(403);
+  });
+
+  it('400s on invalid JSON body', async () => {
+    const res = await PUT(
+      makeReq('http://localhost/api/admin/books/book-1', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: 'not-json',
+        user: 'admin',
+      }),
+      ctx,
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it('400s on invalid secrecyLevel', async () => {
+    const res = await PUT(
+      makeReq('http://localhost/api/admin/books/book-1', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ secrecyLevel: 9 }),
+        user: 'admin',
+      }),
+      ctx,
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it('400s when no editable fields are supplied', async () => {
+    const res = await PUT(
+      makeReq('http://localhost/api/admin/books/book-1', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({}),
+        user: 'admin',
+      }),
+      ctx,
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it('404s when the book id is unknown', async () => {
+    findBookByIdMock.mockResolvedValueOnce(null);
+    const res = await PUT(
+      makeReq('http://localhost/api/admin/books/book-1', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ title: 'X' }),
+        user: 'admin',
+      }),
+      ctx,
+    );
+    expect(res.status).toBe(404);
+  });
+
+  it('updates and writes an audit row on the happy path', async () => {
+    const res = await PUT(
+      makeReq('http://localhost/api/admin/books/book-1', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ title: '改名了', secrecyLevel: 2 }),
+        user: 'admin',
+      }),
+      ctx,
+    );
+    expect(res.status).toBe(200);
+    expect(updateBookMetadataMock).toHaveBeenCalledTimes(1);
+    const [, , patch] = updateBookMetadataMock.mock.calls[0]!;
+    expect(patch.title).toBe('改名了');
+    expect(patch.secrecyLevel).toBe(2);
+    expect(writeAuditMock).toHaveBeenCalledTimes(1);
+    const writeArg = writeAuditMock.mock.calls[0]![1]!;
+    expect(writeArg.action).toBe('update');
+    expect(writeArg.userCode).toBe('admin');
+    expect(writeArg.details).toMatchObject({ kind: 'update' });
+  });
+});
+
+describe('DELETE /api/admin/books/:id', () => {
+  it('401s without auth', async () => {
+    const res = await DELETE(
+      makeReq('http://localhost/api/admin/books/book-1', { method: 'DELETE' }),
+      ctx,
+    );
+    expect(res.status).toBe(401);
+  });
+
+  it('403s for non-admin', async () => {
+    const res = await DELETE(
+      makeReq('http://localhost/api/admin/books/book-1', {
+        method: 'DELETE',
+        user: 'alice',
+      }),
+      ctx,
+    );
+    expect(res.status).toBe(403);
+  });
+
+  it('404s when the book is missing', async () => {
+    findBookByIdMock.mockResolvedValueOnce(null);
+    const res = await DELETE(
+      makeReq('http://localhost/api/admin/books/book-1', {
+        method: 'DELETE',
+        user: 'admin',
+      }),
+      ctx,
+    );
+    expect(res.status).toBe(404);
+  });
+
+  it('writes an audit snapshot, deletes the row, and removes the S3 object', async () => {
+    const res = await DELETE(
+      makeReq('http://localhost/api/admin/books/book-1', {
+        method: 'DELETE',
+        user: 'admin',
+      }),
+      ctx,
+    );
+    expect(res.status).toBe(200);
+    // Audit first so the snapshot is captured even if delete fails downstream.
+    expect(writeAuditMock).toHaveBeenCalledTimes(1);
+    const auditArg = writeAuditMock.mock.calls[0]![1]!;
+    expect(auditArg.action).toBe('delete');
+    expect(auditArg.details).toMatchObject({
+      kind: 'delete',
+      snapshot: { id: 'book-1', hash: 'abc123' },
+    });
+    expect(deleteBookMock).toHaveBeenCalledWith({ __sentinel: 'db' }, 'book-1');
+    expect(deleteObjectMock).toHaveBeenCalledWith('books/raw/abc123.pdf');
+  });
+
+  it('still returns 200 when MinIO cleanup fails (best-effort)', async () => {
+    // We intentionally trigger the route's `console.error("Failed to delete MinIO …")`
+    // branch; silence it so the test output stays clean.
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    deleteObjectMock.mockRejectedValueOnce(new Error('S3 down'));
+    const res = await DELETE(
+      makeReq('http://localhost/api/admin/books/book-1', {
+        method: 'DELETE',
+        user: 'admin',
+      }),
+      ctx,
+    );
+    expect(res.status).toBe(200);
+    expect(errorSpy).toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+});

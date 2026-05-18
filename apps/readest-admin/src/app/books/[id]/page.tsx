@@ -1,33 +1,34 @@
 /**
- * `GET /books/:id` — placeholder detail page.
+ * `GET /books/:id` — book detail page.
  *
- * The PRD explicitly scopes this task to a **minimal skeleton** detail
- * page; the full SGTP §10.4 detail page (sectioned 4-column read-only
- * grid + edit-mode toggle + drawer floating button) is reserved for
- * later P1-x tasks.
+ * Server component: fetches the book + metadata via `findBookById`, gates the
+ * view on SUPER_ADMIN + visibility, and renders the SGTP §10.4 detail page
+ * shape (read-only metadata grid + action bar). The interactive surface
+ * (edit / delete + drawer + confirm dialog) lives in the client component
+ * `<BookDetailActions />` so the metadata grid stays pure SSR.
  *
- * The page renders:
+ * Layout (page-patterns.md §10.4):
  *
- * - A heading-2 title (`text-heading-2`) with the book title
- * - A simple two-column `<dl>` showing author / format / secrecy / departments /
- *   description (the labels that are guaranteed-present today)
- * - A "下载文件" anchor to the OPDS acquisition endpoint
- * - A "返回列表" anchor back to `/books`
+ * - Left: file metadata card (hash / size / format / uploaded-at) — pure
+ *   display, never an input shell.
+ * - Right: business metadata card (title / author / category / secrecy /
+ *   departments / description / published-at).
+ * - Bottom: action bar (`<BookDetailActions />`).
  *
- * Auth model matches the list page — read `X-Mock-User` via `next/headers`
- * and reuse `resolveUserFromRequest`. Non-admins see the book if visibility
- * allows; missing books return Next's 404 page via `notFound()`.
+ * The action bar is rendered as a fixed bottom bar per §10.2 (Create) and
+ * §10.3 (Edit) — Detail technically doesn't mandate a fixed bar, but we
+ * follow the §10.4 "section order matches Edit page exactly" rule so the
+ * action bar stays at the bottom.
  */
 import { headers } from 'next/headers';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import Button from '@/components/Button';
 import SecrecyBadge from '@/components/SecrecyBadge';
 import { getDb } from '@/db/client';
 import { bookVisibleToUser, resolveUserFromRequest } from '@/libs/auth';
 import { findBookById } from '@/libs/books';
-import { type SecrecyLevel } from '@/libs/business';
+import { getBookCategoryLabel, getDepartmentLabel, type SecrecyLevel } from '@/libs/business';
 import { formatBytes, formatDateTime } from '@/libs/format';
+import BookDetailActions from './BookDetailActions';
 
 export const runtime = 'nodejs';
 
@@ -48,7 +49,7 @@ export default async function BookDetailPage({ params }: { params: Promise<{ id:
         <div className='bg-surface p-card rounded-lg'>
           <h1 className='text-heading-2 text-text-primary mb-section'>未登录</h1>
           <p className='text-body text-text-primary'>
-            请在请求头加上 <code>X-Mock-User</code>（例如 admin）。
+            请在请求头加上 <code>X-Mock-User</code>（例如 admin），或使用顶部用户切换。
           </p>
         </div>
       </main>
@@ -65,62 +66,140 @@ export default async function BookDetailPage({ params }: { params: Promise<{ id:
         <div className='bg-surface p-card rounded-lg'>
           <h1 className='text-heading-2 text-text-primary mb-section'>无权访问</h1>
           <p className='text-body text-text-primary'>当前用户无权查看本条书目。</p>
-          <div className='mt-section'>
-            <Link href='/books'>
-              <Button variant='secondary'>返回列表</Button>
-            </Link>
-          </div>
         </div>
       </main>
     );
   }
 
+  // Only SUPER_ADMIN sees edit + delete chrome. Normal users see a read-only
+  // version with just the download link (matches the existing visibility
+  // gate on the OPDS / acquisition endpoint).
+  const canMutate = user.roles.includes('SUPER_ADMIN');
+
   return (
-    <main className='p-page-x'>
-      <div className='bg-surface p-card space-y-section max-w-3xl rounded-lg'>
+    <main className='p-page-x space-y-section'>
+      <header className='space-y-2'>
         <h1 className='text-heading-2 text-text-primary'>{book.title}</h1>
+        <p className='text-body-sm text-text-secondary'>书目详情</p>
+      </header>
 
-        <dl className='gap-x-card text-body-sm grid grid-cols-2 gap-y-2'>
-          <dt className='text-text-secondary'>作者</dt>
-          <dd className='text-text-primary'>{book.author ?? '—'}</dd>
+      {/* Two-column grid: file info on the left, business metadata on the right.
+          Falls back to a single column on narrow viewports (Tailwind default). */}
+      <div className='gap-section grid grid-cols-1 md:grid-cols-[280px_minmax(0,1fr)]'>
+        <section className='bg-surface p-card rounded-lg'>
+          <h2 className='text-heading-4 text-text-primary mb-section'>文件信息</h2>
+          {/* Cover placeholder. Real cover rendering arrives with P1-3b. */}
+          <div className='border-border-light mb-section flex h-40 items-center justify-center rounded-md border bg-[#F9F9FB]'>
+            <span className='text-caption text-text-tip'>封面占位</span>
+          </div>
+          <dl className='text-body-sm space-y-2'>
+            <div>
+              <dt className='text-text-secondary'>哈希</dt>
+              <dd className='text-text-primary break-all'>{book.hash}</dd>
+            </div>
+            <div>
+              <dt className='text-text-secondary'>格式</dt>
+              <dd className='text-text-primary'>{book.format}</dd>
+            </div>
+            <div>
+              <dt className='text-text-secondary'>大小</dt>
+              <dd className='text-text-primary'>{formatBytes(book.fileSize)}</dd>
+            </div>
+            <div>
+              <dt className='text-text-secondary'>上传时间</dt>
+              <dd className='text-text-primary'>{formatDateTime(book.uploadedAt)}</dd>
+            </div>
+          </dl>
+        </section>
 
-          <dt className='text-text-secondary'>格式</dt>
-          <dd className='text-text-primary'>{book.format}</dd>
-
-          <dt className='text-text-secondary'>大小</dt>
-          <dd className='text-text-primary'>{formatBytes(book.fileSize)}</dd>
-
-          <dt className='text-text-secondary'>密级</dt>
-          <dd>
-            <SecrecyBadge level={book.metadata.secrecyLevel as SecrecyLevel} />
-          </dd>
-
-          <dt className='text-text-secondary'>部门</dt>
-          <dd className='text-text-primary'>
-            {book.metadata.departments && book.metadata.departments.length > 0
-              ? book.metadata.departments.join('、')
-              : '—'}
-          </dd>
-
-          <dt className='text-text-secondary'>分类</dt>
-          <dd className='text-text-primary'>{book.metadata.category ?? '—'}</dd>
-
-          <dt className='text-text-secondary'>上传时间</dt>
-          <dd className='text-text-primary'>{formatDateTime(book.uploadedAt)}</dd>
-
-          <dt className='text-text-secondary'>简介</dt>
-          <dd className='text-text-primary'>{book.metadata.description ?? '—'}</dd>
-        </dl>
-
-        <div className='pt-section border-border-light flex gap-2 border-t'>
-          <a href={`/opds/v1/books/${book.id}/file`}>
-            <Button variant='primary'>下载文件</Button>
-          </a>
-          <Link href='/books'>
-            <Button variant='secondary'>返回列表</Button>
-          </Link>
-        </div>
+        <section className='bg-surface p-card rounded-lg'>
+          <h2 className='text-heading-4 text-text-primary mb-section'>书目元信息</h2>
+          <dl className='gap-x-card text-body-sm grid grid-cols-1 gap-y-3 md:grid-cols-2'>
+            <div>
+              <dt className='text-text-secondary'>标题</dt>
+              <dd className='text-text-primary'>{book.title}</dd>
+            </div>
+            <div>
+              <dt className='text-text-secondary'>作者</dt>
+              <dd className='text-text-primary'>{book.author ?? '—'}</dd>
+            </div>
+            <div>
+              <dt className='text-text-secondary'>分类</dt>
+              <dd className='text-text-primary'>
+                {book.metadata.category ? getBookCategoryLabel(book.metadata.category) : '—'}
+              </dd>
+            </div>
+            <div>
+              <dt className='text-text-secondary'>密级</dt>
+              <dd>
+                <SecrecyBadge level={book.metadata.secrecyLevel as SecrecyLevel} />
+              </dd>
+            </div>
+            <div className='md:col-span-2'>
+              <dt className='text-text-secondary'>可见部门</dt>
+              <dd className='text-text-primary'>
+                {book.metadata.departments && book.metadata.departments.length > 0
+                  ? book.metadata.departments.map((d) => getDepartmentLabel(d)).join('、')
+                  : '—'}
+              </dd>
+            </div>
+            <div className='md:col-span-2'>
+              <dt className='text-text-secondary'>所需角色</dt>
+              <dd className='text-text-primary'>
+                {book.metadata.requiredRoles && book.metadata.requiredRoles.length > 0
+                  ? book.metadata.requiredRoles.join('、')
+                  : '—'}
+              </dd>
+            </div>
+            <div>
+              <dt className='text-text-secondary'>发布时间</dt>
+              <dd className='text-text-primary'>
+                {book.metadata.publishedAt ? formatDateTime(book.metadata.publishedAt) : '—'}
+              </dd>
+            </div>
+            <div className='md:col-span-2'>
+              <dt className='text-text-secondary'>简介</dt>
+              <dd className='text-text-primary whitespace-pre-wrap'>
+                {book.metadata.description ?? '—'}
+              </dd>
+            </div>
+          </dl>
+        </section>
       </div>
+
+      <section className='bg-surface p-card rounded-lg'>
+        {canMutate ? (
+          <BookDetailActions
+            bookId={book.id}
+            title={book.title}
+            hash={book.hash}
+            format={book.format}
+            fileSize={book.fileSize}
+            fileHref={`/opds/v1/books/${book.id}/file`}
+            initial={{
+              title: book.title,
+              author: book.author ?? '',
+              category: book.metadata.category ?? '',
+              departments: book.metadata.departments ?? [],
+              secrecyLevel: book.metadata.secrecyLevel as SecrecyLevel,
+              description: book.metadata.description ?? '',
+            }}
+          />
+        ) : (
+          <div className='flex gap-2'>
+            <a href={`/opds/v1/books/${book.id}/file`}>
+              <span className='bg-primary text-body-sm text-surface inline-flex h-8 items-center rounded-md px-4'>
+                下载文件
+              </span>
+            </a>
+            <a href='/books'>
+              <span className='border-border bg-surface text-body-sm text-text-primary inline-flex h-8 items-center rounded-md border px-4'>
+                返回列表
+              </span>
+            </a>
+          </div>
+        )}
+      </section>
     </main>
   );
 }

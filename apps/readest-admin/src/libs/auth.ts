@@ -66,17 +66,43 @@ export async function getUserPermissions(userCode: string): Promise<UserPermissi
 }
 
 const MOCK_USER_HEADER = 'X-Mock-User';
+export const MOCK_USER_COOKIE = 'mock-user';
+
+/**
+ * Parse a Cookie header value and return the named cookie's value, or null.
+ * Handles standard `name=value; name2=value2` syntax — no decoding needed
+ * because our cookie values are plain ASCII user codes.
+ */
+function readCookieFromHeader(cookieHeader: string | null, name: string): string | null {
+  if (!cookieHeader) return null;
+  // Split on `;` then trim — RFC 6265 allows OWS around the separator.
+  for (const part of cookieHeader.split(';')) {
+    const eq = part.indexOf('=');
+    if (eq < 0) continue;
+    const k = part.slice(0, eq).trim();
+    if (k !== name) continue;
+    return part.slice(eq + 1).trim();
+  }
+  return null;
+}
 
 /**
  * Extract the user from an incoming Request. Returns null when the auth
- * header is missing or names an unknown user; callers should respond 401.
+ * source is missing or names an unknown user; callers should respond 401.
+ *
+ * Resolution order (P1-3a):
+ *
+ *   1. `X-Mock-User` header — used by API smoke / e2e clients (curl).
+ *   2. `mock-user` cookie — used by the in-browser UI (`UserSwitcher`).
  *
  * Localized here so the P1 SSO swap touches one place.
  */
 export async function resolveUserFromRequest(request: Request): Promise<UserPermissions | null> {
-  const userCode = request.headers.get(MOCK_USER_HEADER);
-  if (!userCode) return null;
-  return getUserPermissions(userCode);
+  const headerCode = request.headers.get(MOCK_USER_HEADER);
+  if (headerCode && headerCode.length > 0) return getUserPermissions(headerCode);
+  const cookieCode = readCookieFromHeader(request.headers.get('cookie'), MOCK_USER_COOKIE);
+  if (cookieCode && cookieCode.length > 0) return getUserPermissions(cookieCode);
+  return null;
 }
 
 export type BookWithMetadata = BookRow & {

@@ -106,3 +106,83 @@ export async function listAllBooks(db: Db): Promise<BookWithMetadata[]> {
     )
     .map((r) => ({ ...r.books, metadata: r.book_metadata }));
 }
+
+/**
+ * Patch the editable fields on a book + book_metadata row pair.
+ *
+ * P1-3a edit form scope (matches the BookFormDrawer field list):
+ *
+ *   - `books.title` / `books.author`
+ *   - `book_metadata.category`
+ *   - `book_metadata.departments`
+ *   - `book_metadata.secrecyLevel`
+ *   - `book_metadata.description`
+ *   - `book_metadata.requiredRoles`
+ *
+ * Returns the refreshed row pair, or `null` when the book does not exist.
+ *
+ * Out of scope for edit: `hash` / `format` / `fileKey` / `fileSize` / `coverKey`
+ * / `uploadedAt` — those are tied to the underlying file and only mutate on
+ * upload. The detail page renders them as read-only.
+ */
+export type UpdateBookInput = {
+  title?: string;
+  author?: string | null;
+  category?: string | null;
+  departments?: string[] | null;
+  secrecyLevel?: 0 | 1 | 2 | 3;
+  description?: string | null;
+  requiredRoles?: string[] | null;
+};
+
+export async function updateBookMetadata(
+  db: Db,
+  bookId: string,
+  patch: UpdateBookInput,
+): Promise<BookWithMetadata | null> {
+  return db.transaction(async (tx) => {
+    // Update `books` for fields that live there (title, author).
+    const bookFields: Partial<BookInsert> = {};
+    if (patch.title !== undefined) bookFields.title = patch.title;
+    if (patch.author !== undefined) bookFields.author = patch.author;
+    if (Object.keys(bookFields).length > 0) {
+      const result = await tx.update(books).set(bookFields).where(eq(books.id, bookId)).returning();
+      if (result.length === 0) return null;
+    }
+    // Update `book_metadata` for everything else.
+    const metaFields: Partial<BookMetadataInsert> = {};
+    if (patch.category !== undefined) metaFields.category = patch.category;
+    if (patch.departments !== undefined) metaFields.departments = patch.departments;
+    if (patch.secrecyLevel !== undefined) metaFields.secrecyLevel = patch.secrecyLevel;
+    if (patch.description !== undefined) metaFields.description = patch.description;
+    if (patch.requiredRoles !== undefined) metaFields.requiredRoles = patch.requiredRoles;
+    if (Object.keys(metaFields).length > 0) {
+      await tx.update(bookMetadata).set(metaFields).where(eq(bookMetadata.bookId, bookId));
+    }
+    // Re-read the joined row so callers get a fresh `BookWithMetadata`.
+    const rows = await tx
+      .select()
+      .from(books)
+      .leftJoin(bookMetadata, eq(bookMetadata.bookId, books.id))
+      .where(eq(books.id, bookId))
+      .limit(1);
+    const row = rows[0];
+    if (!row || !row.book_metadata) return null;
+    return { ...row.books, metadata: row.book_metadata };
+  });
+}
+
+/**
+ * Hard-delete a book row. The FK from `book_metadata.book_id → books.id`
+ * uses `ON DELETE CASCADE` so the metadata row is removed in the same
+ * statement; the `audit_log.book_id → books.id` FK uses `ON DELETE SET NULL`
+ * so the historical audit row is preserved with `book_id = NULL` (the audit
+ * row's `details` JSONB should hold a snapshot for recovery — see
+ * `libs/audit.ts`).
+ *
+ * Returns `true` if a row was deleted, `false` if the id was not found.
+ */
+export async function deleteBook(db: Db, bookId: string): Promise<boolean> {
+  const result = await db.delete(books).where(eq(books.id, bookId)).returning({ id: books.id });
+  return result.length > 0;
+}

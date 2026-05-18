@@ -11,7 +11,9 @@
  * Visual contract: only Tailwind tokens from `tailwind.config.ts` — no
  * hardcoded hex except inside the existing atomic components.
  */
+import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
+import BookFormDrawer from '@/components/BookFormDrawer';
 import Button from '@/components/Button';
 import IconButton from '@/components/IconButton';
 import Input from '@/components/Input';
@@ -30,8 +32,10 @@ interface Props {
 const PAGE_SIZE = 10; // SGTP §8.7 default.
 
 export default function BooksListClient({ initialBooks }: Props) {
+  const router = useRouter();
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [uploadOpen, setUploadOpen] = useState(false);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -118,12 +122,6 @@ export default function BooksListClient({ initialBooks }: Props) {
     setPage(1);
   };
 
-  const handleAddPlaceholder = () => {
-    // P1-x will wire this up. We keep the click handler so visual hover
-    // chrome still works under the disabled-by-default state.
-    alert('新增书目功能将在 P1-x 任务实现');
-  };
-
   return (
     <main className='p-page-x space-y-section'>
       <header className='space-y-2'>
@@ -155,7 +153,7 @@ export default function BooksListClient({ initialBooks }: Props) {
 
       {/* Action zone — SGTP §8.1.2. Medium-button gap is 8px per §7.5. */}
       <section className='flex justify-end gap-2'>
-        <Button variant='primary' disabled onClick={handleAddPlaceholder}>
+        <Button variant='primary' onClick={() => setUploadOpen(true)}>
           新增
         </Button>
         <Button variant='secondary' disabled>
@@ -186,6 +184,16 @@ export default function BooksListClient({ initialBooks }: Props) {
           onJump={setPage}
         />
       </section>
+
+      <BookFormDrawer
+        open={uploadOpen}
+        mode={{ kind: 'create' }}
+        onClose={() => setUploadOpen(false)}
+        onSuccess={() => {
+          // Re-fetch the server-rendered list with the new row.
+          router.refresh();
+        }}
+      />
     </main>
   );
 }

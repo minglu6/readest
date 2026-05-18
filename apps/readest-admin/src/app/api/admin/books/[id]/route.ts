@@ -1,8 +1,15 @@
 import { NextResponse } from 'next/server';
 import { getDb } from '@/db/client';
 import { bookVisibleToUser, resolveUserFromRequest } from '@/libs/auth';
-import { findBookById } from '@/libs/books';
-import { forbiddenResponse, notFoundResponse, unauthorizedResponse } from '@/libs/responses';
+import { deleteBook, findBookById, updateBookMetadata } from '@/libs/books';
+import { snapshotBook, writeAudit } from '@/libs/audit';
+import { deleteObject } from '@/libs/storage';
+import {
+  badRequestResponse,
+  forbiddenResponse,
+  notFoundResponse,
+  unauthorizedResponse,
+} from '@/libs/responses';
 
 export const runtime = 'nodejs';
 
@@ -38,4 +45,208 @@ export async function GET(
     uploadedAt: book.uploadedAt.toISOString(),
     metadata: book.metadata,
   });
+}
+
+/**
+ * Coerce an `unknown` value to one of the SGTP secrecy levels (0..3). Returns
+ * `null` on out-of-range / non-numeric input so the caller can 400.
+ */
+function coerceSecrecyLevel(raw: unknown): 0 | 1 | 2 | 3 | null {
+  if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw <= 3) {
+    return raw as 0 | 1 | 2 | 3;
+  }
+  if (typeof raw === 'string') {
+    const n = Number(raw);
+    if (Number.isInteger(n) && n >= 0 && n <= 3) return n as 0 | 1 | 2 | 3;
+  }
+  return null;
+}
+
+function coerceStringArrayOrNull(raw: unknown): string[] | null | undefined {
+  // `undefined` means "field not present, leave as-is".
+  // `null` means "caller is clearing the field".
+  if (raw === undefined) return undefined;
+  if (raw === null) return null;
+  if (!Array.isArray(raw)) return undefined;
+  const cleaned = raw
+    .filter((v): v is string => typeof v === 'string')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+  return cleaned.length === 0 ? null : cleaned;
+}
+
+function coerceStringOrNull(raw: unknown): string | null | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === null) return null;
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  return trimmed.length === 0 ? null : trimmed;
+}
+
+/**
+ * `PUT /api/admin/books/:id`
+ *
+ * Update editable metadata on a book. Body is JSON with any subset of:
+ *
+ *   - `title` (non-empty string)
+ *   - `author` (string | null)
+ *   - `category` (string | null)
+ *   - `departments` (string[] | null)
+ *   - `secrecyLevel` (0..3)
+ *   - `description` (string | null)
+ *   - `requiredRoles` (string[] | null)
+ *
+ * Only `SUPER_ADMIN` may edit. Writes an `update` row to `audit_log` with
+ * the diff for traceability.
+ */
+export async function PUT(
+  request: Request,
+  ctx: { params: Promise<{ id: string }> },
+): Promise<NextResponse> {
+  const user = await resolveUserFromRequest(request);
+  if (!user) return unauthorizedResponse();
+  if (!user.roles.includes('SUPER_ADMIN')) {
+    return forbiddenResponse('Only SUPER_ADMIN may edit book metadata');
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return badRequestResponse('Expected JSON body');
+  }
+
+  const { id } = await ctx.params;
+  const { db } = getDb();
+  const existing = await findBookById(db, id);
+  if (!existing) return notFoundResponse('book not found');
+
+  const patch: Parameters<typeof updateBookMetadata>[2] = {};
+  const changes: Record<string, unknown> = {};
+
+  if (typeof body.title === 'string') {
+    const trimmed = body.title.trim();
+    if (trimmed.length === 0) return badRequestResponse('title must be non-empty');
+    patch.title = trimmed;
+    changes.title = trimmed;
+  }
+  const author = coerceStringOrNull(body.author);
+  if (author !== undefined) {
+    patch.author = author;
+    changes.author = author;
+  }
+  const category = coerceStringOrNull(body.category);
+  if (category !== undefined) {
+    patch.category = category;
+    changes.category = category;
+  }
+  const departments = coerceStringArrayOrNull(body.departments);
+  if (departments !== undefined) {
+    patch.departments = departments;
+    changes.departments = departments;
+  }
+  if ('secrecyLevel' in body) {
+    const sec = coerceSecrecyLevel(body.secrecyLevel);
+    if (sec === null) return badRequestResponse('secrecyLevel must be an integer 0..3');
+    patch.secrecyLevel = sec;
+    changes.secrecyLevel = sec;
+  }
+  const description = coerceStringOrNull(body.description);
+  if (description !== undefined) {
+    patch.description = description;
+    changes.description = description;
+  }
+  const requiredRoles = coerceStringArrayOrNull(body.requiredRoles);
+  if (requiredRoles !== undefined) {
+    patch.requiredRoles = requiredRoles;
+    changes.requiredRoles = requiredRoles;
+  }
+
+  if (Object.keys(patch).length === 0) {
+    return badRequestResponse('No editable fields supplied');
+  }
+
+  const updated = await updateBookMetadata(db, id, patch);
+  if (!updated) return notFoundResponse('book not found');
+
+  // Audit is best-effort — log but do not fail the user's request.
+  try {
+    await writeAudit(db, {
+      userCode: user.userCode,
+      bookId: id,
+      action: 'update',
+      details: { kind: 'update', changes },
+    });
+  } catch (err) {
+    console.error('Failed to write update audit row', err);
+  }
+
+  return NextResponse.json({
+    id: updated.id,
+    hash: updated.hash,
+    title: updated.title,
+    author: updated.author,
+    format: updated.format,
+    fileSize: updated.fileSize,
+    uploadedAt: updated.uploadedAt.toISOString(),
+    metadata: updated.metadata,
+  });
+}
+
+/**
+ * `DELETE /api/admin/books/:id`
+ *
+ * Hard-delete a book row (FK cascade removes `book_metadata`; `audit_log`
+ * row's FK is `ON DELETE SET NULL` so the audit trail survives). Writes a
+ * `delete` row to `audit_log` BEFORE the DB delete so the snapshot has the
+ * full pre-delete payload (PRD Q5 — hard-delete + audit snapshot).
+ *
+ * After the DB row is gone, best-effort delete the underlying MinIO object.
+ * S3 errors do not fail the response (orphaned object cleanup is a follow-up
+ * task; the user shouldn't be blocked from removing a catalog row).
+ *
+ * Only `SUPER_ADMIN` may delete.
+ */
+export async function DELETE(
+  request: Request,
+  ctx: { params: Promise<{ id: string }> },
+): Promise<NextResponse> {
+  const user = await resolveUserFromRequest(request);
+  if (!user) return unauthorizedResponse();
+  if (!user.roles.includes('SUPER_ADMIN')) {
+    return forbiddenResponse('Only SUPER_ADMIN may delete books');
+  }
+
+  const { id } = await ctx.params;
+  const { db } = getDb();
+  const existing = await findBookById(db, id);
+  if (!existing) return notFoundResponse('book not found');
+
+  // 1. Write the audit row first so we capture the snapshot. The FK is
+  // ON DELETE SET NULL on `audit_log.book_id`, but writing the row up-front
+  // with the live id makes the trail easier to read.
+  try {
+    await writeAudit(db, {
+      userCode: user.userCode,
+      bookId: id,
+      action: 'delete',
+      details: { kind: 'delete', snapshot: snapshotBook(existing) },
+    });
+  } catch (err) {
+    console.error('Failed to write delete audit row', err);
+  }
+
+  // 2. Delete the row (cascade removes book_metadata).
+  const removed = await deleteBook(db, id);
+  if (!removed) return notFoundResponse('book not found');
+
+  // 3. Best-effort MinIO cleanup. Failure is logged but not surfaced.
+  try {
+    await deleteObject(existing.fileKey);
+    if (existing.coverKey) await deleteObject(existing.coverKey);
+  } catch (err) {
+    console.error('Failed to delete MinIO objects for book', { id, err });
+  }
+
+  return NextResponse.json({ deleted: true, id });
 }

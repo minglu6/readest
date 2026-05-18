@@ -1,12 +1,26 @@
 # @readest/readest-admin
 
-Backend skeleton for the Sungrow enterprise library (Trellis task P0-2).
+Sungrow enterprise library admin backend + UI (Trellis tasks P0-2 / P1-3a).
 
-This is the storage + API + OPDS feed handler used by **all** P1/P2/P3 tasks.
-It runs on Next.js 16 App Router (fullstack), backed by Postgres + MinIO via
+This is the storage + API + OPDS feed handler used by **all** P1/P2/P3 tasks,
+plus the in-browser admin UI for day-to-day book management. Runs on
+Next.js 16 App Router (fullstack), backed by Postgres + MinIO via
 `infra/admin/docker-compose.yml`.
 
-> **No admin UI yet.** Everything below uses `curl`. Admin UI lands in P1.
+## What landed in P1-3a (admin Web UI)
+
+| Capability         | Where                                                |
+| ------------------ | ---------------------------------------------------- |
+| AdminLayout shell  | `src/components/AdminLayout.tsx` (top bar + sidebar) |
+| Mock user switch   | top-bar `<UserSwitcher />` → cookie `mock-user`      |
+| Book list          | `/books` (already shipped in P1-3)                   |
+| Book detail        | `/books/[id]` — metadata grid + 3-button action bar  |
+| Upload / Edit      | right-side `<BookFormDrawer />` (single-column form) |
+| Delete             | `<ConfirmDialog />` + `DELETE /api/admin/books/:id`  |
+| Audit (write-only) | `src/libs/audit.ts` — every mutation writes a row    |
+
+Mock auth dual-source: `X-Mock-User` header (curl) OR `mock-user` cookie
+(browser). The cookie is set by `POST /api/admin/mock-user`.
 
 ## What's in this app
 
@@ -92,6 +106,42 @@ curl -L http://localhost:3001/opds/v1/books/<book-id>/file \
   -o downloaded.pdf
 ```
 
+### Edit metadata
+
+```bash
+curl -X PUT http://localhost:3001/api/admin/books/<book-id> \
+  -H "X-Mock-User: admin" -H "Content-Type: application/json" \
+  -d '{"title":"重命名后的书目","secrecyLevel":2,"departments":["HR","ENG"]}'
+```
+
+Allowed body fields: `title` / `author` / `category` / `departments` /
+`secrecyLevel` / `description` / `requiredRoles`. Writes an `update`
+row to `audit_log` with the diff. SUPER_ADMIN only.
+
+### Delete (hard delete + audit snapshot)
+
+```bash
+curl -X DELETE http://localhost:3001/api/admin/books/<book-id> \
+  -H "X-Mock-User: admin"
+```
+
+Hard-deletes the row (FK cascades remove `book_metadata`), best-effort
+deletes the underlying MinIO object, and writes a `delete` row to
+`audit_log` with a full `BookWithMetadata` snapshot in `details.snapshot`
+so admins can hand-restore via SQL if needed. SUPER_ADMIN only.
+
+### Mock user switch (cookie)
+
+```bash
+curl -X POST http://localhost:3001/api/admin/mock-user \
+  -H "Content-Type: application/json" \
+  -d '{"userCode":"alice"}'  # writes the mock-user cookie
+```
+
+The in-browser `<UserSwitcher />` dropdown uses this route. The cookie is
+read by `resolveUserFromRequest` whenever the `X-Mock-User` header is
+absent.
+
 ## Subscribing from a SunReader client
 
 Use SunReader's "Add OPDS catalog" with a custom header:
@@ -159,14 +209,22 @@ outlined-secondary, medium size) — is documented in
 
 ```
 src/__tests__/
-  libs/                # Pure unit tests — no DB / no MinIO
-    auth.test.ts       # getUserPermissions, filterBooksForUser, resolveUserFromRequest
-    opds.test.ts       # serializeOPDSFeed shape
-    hash.test.ts       # sha256Hex
-  components/          # React component tests (jsdom)
-    Button.test.tsx    # SGTP §7 filled-primary + outlined-secondary
-  integration/         # Skipped when E2E_DATABASE_URL is unset
-    e2e.test.ts        # createBookIfNew → list → filter → serialize round-trip
+  setup.ts                       # next/navigation mocks for jsdom
+  libs/                          # Pure unit tests — no DB / no MinIO
+    auth.test.ts                 # header + cookie auth, visibility filter
+    opds.test.ts / hash.test.ts / format.test.ts
+  components/                    # React component tests (jsdom)
+    Button.test.tsx, Input.test.tsx, Table.test.tsx, …
+    Drawer.test.tsx              # right-side drawer atom
+    ConfirmDialog.test.tsx       # SGTP §13.3 delete confirmation
+    BookFormDrawer.test.tsx      # create + edit modes
+    UserSwitcher.test.tsx        # mock-user cookie write
+  app/                           # Page + route handler tests
+    books-page.test.tsx          # /books filter + pagination
+    book-id-route.test.ts        # PUT / DELETE /api/admin/books/:id
+    mock-user-route.test.ts      # POST/DELETE /api/admin/mock-user
+  integration/                   # Skipped unless E2E_DATABASE_URL is set
+    e2e.test.ts                  # round-trip against a real PG
 ```
 
 ```bash
@@ -195,9 +253,13 @@ true zero-trust we'd need server-side streaming and that's listed in P4-2
 
 Per PRD:
 
-- iSungrow SSO (P0-1)
-- Admin UI (P1-3)
-- Audit log writes (table exists, P1 wires it up)
+- iSungrow SSO (P0-1) — mock users only
+- Audit-log viewer UI (table is written by P1-3a; the viewer ships in
+  P1-3b/c when product demand is clearer)
+- User management UI (mock-user switch in the AdminLayout is enough; real
+  user CRUD ships after SSO lands)
 - Conversion worker (P3-1) — `conversion_jobs` table exists, no worker code
 - Client-side changes (P2-1/P2-2)
 - DRM / watermark / screenshot protection (P4-2)
+- Soft delete / trash bin / batch upload / drag-and-drop upload — all
+  deferred to follow-up tasks

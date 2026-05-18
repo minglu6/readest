@@ -1,0 +1,159 @@
+'use client';
+/**
+ * `<UserSwitcher />` — mock-user dropdown for the AdminLayout top bar.
+ *
+ * Per PRD Q2: the P1-3a iteration replaces a dedicated `/users` admin page
+ * with a 3-option dropdown that swaps the in-browser mock identity. The
+ * server reads the user via the `mock-user` cookie (see `libs/auth.ts`).
+ *
+ * UX:
+ *
+ * - Renders the current user code with a SGTP outlined-secondary button
+ *   chrome (no shadow per §7.5).
+ * - Clicking opens a dropdown with the three options (admin / alice / bob).
+ *   Selecting one POSTs `/api/admin/mock-user` then reloads.
+ * - A separate "退出" button is rendered next to the dropdown — disabled in
+ *   P1-3a (no real auth yet), but the chrome is in place.
+ *
+ * SGTP compliance:
+ *
+ * - Falls back to the `<Select />` semantic (forms.md §9.2 dropdown panel
+ *   colors: bg `#FFFFFF`, hover `#F2F3F7`, selected text `#FF9233`).
+ * - All hex literals come from the spec; no new visual tokens introduced.
+ */
+import { useEffect, useRef, useState } from 'react';
+import { getSecrecyLabel } from '../libs/business';
+import Button from './Button';
+
+export interface UserSwitcherProps {
+  /** Currently active mock user code, e.g. 'admin'. */
+  currentUser: string;
+  /** Options to show in the dropdown. Defaults to the mock user roster. */
+  options?: ReadonlyArray<{ value: string; label: string }>;
+}
+
+// Mock user descriptors. The secrecy label is sourced from `business.ts` so
+// the dropdown can't drift away from the canonical Chinese terms. The
+// `(SUPER_ADMIN)` suffix is the only non-business string here and it sits
+// alongside the userCode rather than a book-level field.
+const DEFAULT_OPTIONS = [
+  { value: 'admin', label: 'admin（超级管理员）' },
+  { value: 'alice', label: `alice（HR / ${getSecrecyLabel(1)}）` },
+  { value: 'bob', label: `bob（ENG / ${getSecrecyLabel(2)}）` },
+] as const;
+
+export default function UserSwitcher({ currentUser, options }: UserSwitcherProps) {
+  const opts = options ?? DEFAULT_OPTIONS;
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
+
+  // Close the dropdown on outside click. SGTP doesn't define a Popover atom
+  // for P1-3, so we fall back to the closest-semantic Select dropdown
+  // behavior (forms.md §9.2): click outside dismisses.
+  useEffect(() => {
+    if (!open) return;
+    const onDocClick = (event: MouseEvent) => {
+      if (!wrapperRef.current) return;
+      if (event.target instanceof Node && wrapperRef.current.contains(event.target)) return;
+      setOpen(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, [open]);
+
+  const handleSelect = async (next: string) => {
+    if (next === currentUser) {
+      setOpen(false);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/admin/mock-user', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ userCode: next }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { message?: string };
+        throw new Error(body.message ?? `切换失败：HTTP ${res.status}`);
+      }
+      // Cookie is set — reload so server components re-render with the new user.
+      window.location.reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '切换失败');
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div ref={wrapperRef} className='relative inline-flex items-center gap-2'>
+      <span className='text-body-sm text-text-secondary'>当前用户</span>
+      <Button
+        variant='secondary'
+        onClick={() => setOpen((v) => !v)}
+        disabled={busy}
+        aria-haspopup='listbox'
+        aria-expanded={open}
+      >
+        {currentUser}
+        <span className='ml-2 inline-block translate-y-px'>
+          {/* Caret — `currentColor` so it follows the button's text color. */}
+          <svg
+            width='10'
+            height='10'
+            viewBox='0 0 10 10'
+            fill='none'
+            stroke='currentColor'
+            strokeWidth='1.5'
+            strokeLinecap='round'
+            strokeLinejoin='round'
+            aria-hidden='true'
+          >
+            <path d='M2 4l3 3 3-3' />
+          </svg>
+        </span>
+      </Button>
+      <Button variant='secondary' disabled aria-label='退出 (P1-3a placeholder)'>
+        退出
+      </Button>
+      {open ? (
+        <div
+          role='listbox'
+          aria-label='切换用户'
+          className='border-border bg-surface absolute right-0 top-full z-20 mt-1 w-60 overflow-hidden rounded-lg border shadow-[0px_5px_8px_0px_rgba(0,0,0,0.05),0px_8px_20px_0px_rgba(0,0,0,0.1)]'
+        >
+          {opts.map((opt) => {
+            const selected = opt.value === currentUser;
+            const optionClass = [
+              'cursor-pointer px-3 py-2 text-body-sm',
+              // SGTP §9.2 dropdown panel: default text `#353D50`, hover bg `#F2F3F7`.
+              // Selected uses `#FFFAF5` bg + `#FF9233` text (primary).
+              selected ? 'bg-[#FFFAF5] text-primary' : 'text-[#353D50] hover:bg-[#F2F3F7]',
+            ].join(' ');
+            return (
+              <button
+                key={opt.value}
+                type='button'
+                role='option'
+                aria-selected={selected}
+                onClick={() => handleSelect(opt.value)}
+                className={`block w-full text-left ${optionClass}`}
+                disabled={busy}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+      {error ? (
+        <span role='alert' className='text-caption text-error ml-2'>
+          {error}
+        </span>
+      ) : null}
+    </div>
+  );
+}

@@ -162,4 +162,36 @@ describe('resolveUserFromRequest', () => {
     const u = await resolveUserFromRequest(makeReq({ 'X-Mock-User': 'Admin' }));
     expect(u).toBeNull();
   });
+
+  it('falls back to the mock-user cookie when the header is absent', async () => {
+    // The browser-based admin UI writes a `mock-user` cookie; curl smoke uses
+    // the header. Both must yield the same UserPermissions record.
+    const u = await resolveUserFromRequest(makeReq({ cookie: 'mock-user=alice' }));
+    expect(u?.userCode).toBe('alice');
+    expect(u?.departments).toEqual(['HR']);
+  });
+
+  it('parses the mock-user cookie among other cookies', async () => {
+    const u = await resolveUserFromRequest(
+      makeReq({ cookie: 'foo=bar; mock-user=bob; theme=dark' }),
+    );
+    expect(u?.userCode).toBe('bob');
+  });
+
+  it('prefers the header over the cookie when both are present', async () => {
+    const u = await resolveUserFromRequest(
+      makeReq({ 'X-Mock-User': 'admin', cookie: 'mock-user=alice' }),
+    );
+    expect(u?.userCode).toBe('admin');
+  });
+
+  it('returns null when the cookie value names an unknown user', async () => {
+    const u = await resolveUserFromRequest(makeReq({ cookie: 'mock-user=mallory' }));
+    expect(u).toBeNull();
+  });
+
+  it('returns null when only an unrelated cookie is set', async () => {
+    const u = await resolveUserFromRequest(makeReq({ cookie: 'theme=dark' }));
+    expect(u).toBeNull();
+  });
 });

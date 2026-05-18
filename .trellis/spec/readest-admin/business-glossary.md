@@ -77,11 +77,25 @@ matches `tables.md` §8.8 — `<SecrecyBadge>` reuses the same chrome as
 
 ---
 
-## 2. (Reserved) Departments — `DEPARTMENTS`
+## 2. Departments (`DEPARTMENTS`)
 
-Not yet sunk. Current admin code derives department lists ad-hoc from
-`book_metadata.departments` (a free-form `text[]`). Once the company's
-official department roster lands, it goes here.
+Mock department roster used by the BookFormDrawer multi-select and any other
+UI surface that needs a deterministic list of department options. The
+`value` column stores into `book_metadata.departments` (a `text[]`), and the
+wildcard row (`'*'`) indicates "company-wide" — visibility filter in
+`auth.ts` already treats `'*'` as a public membership.
+
+| value   | label    | meaning                             |
+| ------- | -------- | ----------------------------------- |
+| `*`     | 全公司   | Company-wide (no department filter) |
+| `HR`    | 人力资源 | Human Resources                     |
+| `ENG`   | 工程部   | Engineering                         |
+| `PM`    | 项目管理 | Project Management                  |
+| `FIN`   | 财务部   | Finance                             |
+| `LEGAL` | 法务部   | Legal                               |
+
+When the company's authoritative directory lands (post-P0-1 SSO), this list
+is replaced with the canonical roster — UI components do **not** change.
 
 ---
 
@@ -93,10 +107,21 @@ move here so the UI can render localized role chips.
 
 ---
 
-## 4. (Reserved) Book categories — `BOOK_CATEGORIES`
+## 4. Book categories (`BOOK_CATEGORIES`)
 
-Three rough categories are mentioned in `schema.ts` (刊物 / 读物 / 报告). Once
-the upload form needs them as a select, the canonical list lands here.
+Coarse content classification used by the BookFormDrawer category select.
+Mirrors the buckets mentioned in `schema.ts` plus a fallback `其他`.
+
+| value | label | meaning                       |
+| ----- | ----- | ----------------------------- |
+| 刊物  | 刊物  | Periodicals / serials         |
+| 读物  | 读物  | General reading               |
+| 报告  | 报告  | Reports / internal whitepaper |
+| 其他  | 其他  | Catch-all                     |
+
+The `value` is the literal Chinese string written into
+`book_metadata.category`. Stored value === label here because the column is
+free-form text and the company's existing data already uses Chinese strings.
 
 ---
 

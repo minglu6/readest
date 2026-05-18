@@ -159,13 +159,24 @@ describe('<BooksListClient />', () => {
     expect(detailLink.getAttribute('href')).toBe('/books/aaa');
   });
 
-  it('placeholder action buttons are disabled (add / import / export)', () => {
+  it('placeholder action buttons are disabled (import / export / advanced filter)', () => {
+    // P1-3a wires up "新增" → BookFormDrawer. Import / export / 高级筛选 stay
+    // disabled until follow-up tasks land.
     render(<BooksListClient initialBooks={[]} />);
-    expect((screen.getByRole('button', { name: '新增' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: '新增' }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
     expect((screen.getByRole('button', { name: '导入' }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: '导出' }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: '高级筛选' }) as HTMLButtonElement).disabled).toBe(
       true,
     );
+  });
+
+  it('clicking "新增" opens the upload drawer', () => {
+    render(<BooksListClient initialBooks={[]} />);
+    expect(screen.queryByRole('dialog', { name: '上传书目' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '新增' }));
+    expect(screen.getByRole('dialog', { name: '上传书目' })).toBeTruthy();
   });
 });

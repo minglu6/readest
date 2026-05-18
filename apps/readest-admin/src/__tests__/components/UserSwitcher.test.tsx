@@ -1,0 +1,82 @@
+/**
+ * Unit tests for `<UserSwitcher />` — the AdminLayout top-bar dropdown that
+ * writes the `mock-user` cookie via `POST /api/admin/mock-user`.
+ *
+ * What we verify:
+ * - Renders the current user code.
+ * - Click opens the dropdown listbox; choosing a different option fires a
+ *   POST with the userCode JSON body.
+ * - Clicking the currently-active option does NOT call fetch (no-op).
+ * - 4xx response surfaces an inline alert.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import UserSwitcher from '../../components/UserSwitcher';
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+function stubFetch(response: { ok: boolean; status: number; body?: unknown }) {
+  const fn = vi.fn().mockResolvedValue({
+    ok: response.ok,
+    status: response.status,
+    json: async () => response.body ?? {},
+  });
+  vi.stubGlobal('fetch', fn);
+  return fn;
+}
+
+describe('<UserSwitcher />', () => {
+  it('shows the current user', () => {
+    render(<UserSwitcher currentUser='admin' />);
+    expect(screen.getByText('admin')).toBeTruthy();
+  });
+
+  it('opens the dropdown on click', () => {
+    render(<UserSwitcher currentUser='admin' />);
+    expect(screen.queryByRole('listbox')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /admin/ }));
+    expect(screen.getByRole('listbox')).toBeTruthy();
+  });
+
+  it('POSTs to /api/admin/mock-user with the selected userCode', async () => {
+    const fetchSpy = stubFetch({ ok: true, status: 200, body: { userCode: 'alice' } });
+    // Reload is invoked on success — stub it out so jsdom doesn't crash.
+    const reloadSpy = vi.fn();
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { reload: reloadSpy, href: '/' },
+    });
+
+    render(<UserSwitcher currentUser='admin' />);
+    fireEvent.click(screen.getByRole('button', { name: /admin/ }));
+    fireEvent.click(screen.getByRole('option', { name: /alice/ }));
+
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+    const [url, init] = fetchSpy.mock.calls[0]!;
+    expect(url).toBe('/api/admin/mock-user');
+    expect((init as RequestInit).method).toBe('POST');
+    expect(JSON.parse((init as RequestInit).body as string)).toEqual({ userCode: 'alice' });
+    await waitFor(() => expect(reloadSpy).toHaveBeenCalled());
+  });
+
+  it('does not POST when the user picks the currently-active option', () => {
+    const fetchSpy = stubFetch({ ok: true, status: 200 });
+    render(<UserSwitcher currentUser='admin' />);
+    fireEvent.click(screen.getByRole('button', { name: /admin/ }));
+    fireEvent.click(screen.getByRole('option', { name: /admin/ }));
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('surfaces an alert when the API returns a 4xx', async () => {
+    stubFetch({ ok: false, status: 400, body: { message: 'Unknown mock user' } });
+    render(<UserSwitcher currentUser='admin' />);
+    fireEvent.click(screen.getByRole('button', { name: /admin/ }));
+    fireEvent.click(screen.getByRole('option', { name: /alice/ }));
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toContain('Unknown mock user'),
+    );
+  });
+});

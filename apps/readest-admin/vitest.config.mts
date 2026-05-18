@@ -9,6 +9,7 @@ export default defineConfig({
     // Library / API tests don't depend on the DOM; they work fine on jsdom too.
     environment: 'jsdom',
     include: ['src/__tests__/**/*.test.{ts,tsx}'],
-    exclude: ['**/node_modules/**', '**/dist/**', '**/.next/**'],
+    exclude: ['**/node_modules/**', '**/dist/**', '**/.next/**', 'src/__tests__/setup.ts'],
+    setupFiles: ['src/__tests__/setup.ts'],
   },
 });

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { Buffer } from 'node:buffer';
 import { getDb } from '@/db/client';
 import { resolveUserFromRequest } from '@/libs/auth';
+import { writeAudit } from '@/libs/audit';
 import { createBookIfNew, listAllBooks } from '@/libs/books';
 import { sha256Hex } from '@/libs/hash';
 import { badRequestResponse, forbiddenResponse, unauthorizedResponse } from '@/libs/responses';
@@ -121,6 +122,26 @@ export async function POST(request: Request): Promise<NextResponse> {
   if (result.created || !(await objectExists(result.book.fileKey))) {
     const contentType = file.type || 'application/octet-stream';
     await putObject(result.book.fileKey, buf, contentType);
+  }
+
+  // Audit only on first creation (dedupe path doesn't change anything).
+  if (result.created) {
+    try {
+      await writeAudit(db, {
+        userCode: user.userCode,
+        bookId: result.book.id,
+        action: 'upload',
+        details: {
+          kind: 'upload',
+          title: result.book.title,
+          hash: result.book.hash,
+          format: result.book.format,
+          fileSize: result.book.fileSize,
+        },
+      });
+    } catch (err) {
+      console.error('Failed to write upload audit row', err);
+    }
   }
 
   return NextResponse.json(

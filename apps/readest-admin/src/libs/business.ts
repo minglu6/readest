@@ -10,13 +10,15 @@
  *
  * Companion spec: `.trellis/spec/readest-admin/business-glossary.md`
  *
- * Current contents (P1-3 first iteration):
+ * Current contents (P1-3a):
  *
- * - `SECRECY_LEVELS` — 4-tier secrecy: 公开 / 一般 / 重要 / 核心
+ * - `SECRECY_LEVELS`  — 4-tier secrecy: 公开 / 一般 / 重要 / 核心
+ * - `DEPARTMENTS`     — Mock department roster used by BookFormDrawer's
+ *                       multi-select; `'*'` row = company-wide
+ * - `BOOK_CATEGORIES` — Coarse content classification (刊物 / 读物 / 报告)
  *
- * Future iterations will add `DEPARTMENTS`, `USER_ROLES`, `BOOK_CATEGORIES`
- * here as the relevant features land. Never hardcode a Chinese label in a
- * component — import from this file (or extend it).
+ * Future iterations will add `USER_ROLES` here when SSO lands. Never hardcode
+ * a Chinese label in a component — import from this file (or extend it).
  */
 
 /**
@@ -46,4 +48,51 @@ export type SecrecyLevel = (typeof SECRECY_LEVELS)[number]['value'];
  */
 export function getSecrecyLabel(level: number): string {
   return SECRECY_LEVELS.find((s) => s.value === level)?.label ?? '未知';
+}
+
+/**
+ * Department roster — sourced from the company's enterprise directory.
+ *
+ * P1-3a uses the same three department codes that the mock-auth `MOCK_USERS`
+ * map exposes (HR, ENG) plus a few likely company units so the BookFormDrawer
+ * can present a deterministic multi-select. The wildcard `'*'` row indicates
+ * "company-wide" — the `book_metadata.departments` column stores it verbatim.
+ *
+ * Companion spec section: `business-glossary.md` §2.
+ */
+export const DEPARTMENTS = [
+  { value: '*', label: '全公司' },
+  { value: 'HR', label: '人力资源' },
+  { value: 'ENG', label: '工程部' },
+  { value: 'PM', label: '项目管理' },
+  { value: 'FIN', label: '财务部' },
+  { value: 'LEGAL', label: '法务部' },
+] as const;
+
+export type DepartmentValue = (typeof DEPARTMENTS)[number]['value'];
+
+/** Look up the Chinese label for a department code; falls back to the raw code. */
+export function getDepartmentLabel(value: string): string {
+  return DEPARTMENTS.find((d) => d.value === value)?.label ?? value;
+}
+
+/**
+ * Book categories — coarse-grained content classification used by the upload
+ * form. Mirrors the three buckets called out in `schema.ts` comment ("刊物 /
+ * 读物 / 报告") plus a fallback "其他".
+ *
+ * Companion spec section: `business-glossary.md` §4.
+ */
+export const BOOK_CATEGORIES = [
+  { value: '刊物', label: '刊物' },
+  { value: '读物', label: '读物' },
+  { value: '报告', label: '报告' },
+  { value: '其他', label: '其他' },
+] as const;
+
+export type BookCategoryValue = (typeof BOOK_CATEGORIES)[number]['value'];
+
+/** Look up the Chinese label for a book category; falls back to the raw value. */
+export function getBookCategoryLabel(value: string): string {
+  return BOOK_CATEGORIES.find((c) => c.value === value)?.label ?? value;
 }
