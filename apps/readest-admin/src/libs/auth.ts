@@ -13,9 +13,13 @@
  */
 
 import type { BookMetadataRow, BookRow } from '../db/schema';
+import type { SecrecyLevel } from './business';
 
 export type UserRole = 'SUPER_ADMIN' | 'NORMAL_USER';
-export type SecrecyLevel = 0 | 1 | 2 | 3;
+// `SecrecyLevel` is sourced from `./business` so the enum value-set
+// (`SECRECY_LEVELS`) and the type stay in lockstep. Re-export to preserve
+// the historical `auth.ts` surface for callers that imported it from here.
+export type { SecrecyLevel };
 
 export type UserPermissions = {
   userCode: string;

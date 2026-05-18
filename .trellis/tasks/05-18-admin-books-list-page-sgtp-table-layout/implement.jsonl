@@ -1,0 +1,11 @@
+{"file": ".trellis/spec/readest-admin/frontend/tables.md", "reason": "SGTP §8 表格规范全文（4 区结构 / 表头 44px / 行 54px / 颜色 / 对齐 / 操作列 / 分页 / 状态标签）"}
+{"file": ".trellis/spec/readest-admin/frontend/tokens.md", "reason": "颜色/字号/间距/圆角 token 单一可信源；列表页所有视觉都引用这些 token className"}
+{"file": ".trellis/spec/readest-admin/frontend/buttons-icons.md", "reason": "IconButton 表格操作图标的 hover/selected 背景色规则（§6.4）+ tooltip 规则"}
+{"file": ".trellis/spec/readest-admin/frontend/forms.md", "reason": "Input 组件的尺寸/状态/颜色规则（§9.1 中尺寸 32px）"}
+{"file": ".trellis/spec/readest-admin/frontend/page-patterns.md", "reason": "列表页布局（§5 间距）+ 列表/详情联动（§15）"}
+{"file": ".trellis/spec/readest-admin/frontend/index.md", "reason": "全局原则：组件优先 / 数据驱动 / 仅用已定义规则 / 按钮无投影"}
+{"file": "apps/readest-app/.claude/rules/test-first.md", "reason": "test-first：每个新组件先写失败单测再实现"}
+{"file": "apps/readest-app/.claude/rules/typescript.md", "reason": "TS 严格模式：Table 泛型 / ColumnDef / SecrecyLevel 等用精确类型"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "SECRECY_LEVELS 单一可信源跨多消费点（badge / 列表 / 未来上传表单 / 详情页 / 过滤器）"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "新原子组件复用粒度 + Table 泛型 / 不重复发明 columns 配置"}
+{"file": ".trellis/spec/readest-app/frontend/state-management.md", "reason": "单一可信源原则（同 enum / token 切换契约）"}

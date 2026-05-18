@@ -1,0 +1,10 @@
+{"file": ".trellis/spec/readest-admin/frontend/tables.md", "reason": "核验表头/行/操作列/分页等 SGTP §8 细节（hex 值、像素值、字号）"}
+{"file": ".trellis/spec/readest-admin/frontend/tokens.md", "reason": "核验所有 className 是否用 token，不出现 hardcoded hex"}
+{"file": ".trellis/spec/readest-admin/frontend/buttons-icons.md", "reason": "核验 IconButton hover 背景色 + tooltip 规则"}
+{"file": ".trellis/spec/readest-admin/frontend/forms.md", "reason": "核验 Input 7 态 + box-shadow"}
+{"file": ".trellis/spec/readest-admin/frontend/index.md", "reason": "核验 §2.5 按钮无投影 / §2.4 仅用已定义规则"}
+{"file": "apps/readest-app/.claude/rules/verification.md", "reason": "完成前 pnpm test / pnpm lint / pnpm build 门禁"}
+{"file": "apps/readest-app/.claude/rules/test-first.md", "reason": "核验每个新组件都有单测"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "核验 SECRECY_LEVELS 是否在全 admin 单一可信源（无重复定义）"}
+{"file": ".trellis/spec/readest-app/frontend/quality-guidelines.md", "reason": "前端质量门禁"}
+{"file": ".trellis/spec/readest-app/frontend/type-safety.md", "reason": "类型安全核验（Table 泛型 / SecrecyLevel 强类型）"}
