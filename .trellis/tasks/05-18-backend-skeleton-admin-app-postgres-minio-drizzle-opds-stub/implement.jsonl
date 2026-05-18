@@ -1,0 +1,7 @@
+{"file": "apps/readest-app/.claude/rules/test-first.md", "reason": "强制 test-first：OPDS serializer / filterBooksForUser / 鉴权中间件都必须先有失败测试"}
+{"file": "apps/readest-app/.claude/rules/typescript.md", "reason": "TS 严格模式，禁 any；新 admin app 沿用同样标准，OPDS publication / UserPermissions 等用严格类型"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "OPDS feed 涉及 DB → 过滤 → 序列化 → 客户端解析多层；鉴权 mock → IAM 切换是典型跨层契约；本任务正是该 guide 的目标场景"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "决定是否复用 apps/readest-app/src/types/opds.ts 或 packages/foliate-js/opds.js 的类型，避免重新定义 OPDS 类型"}
+{"file": ".trellis/spec/readest-app/frontend/state-management.md", "reason": "包含 persistence-key 单一可信源规则；本任务 getUserPermissions 是 P0/P1 切换契约，必须遵循同一原则避免漂移"}
+{"file": ".trellis/spec/readest-app/frontend/quality-guidelines.md", "reason": "前端代码质量约束（虽然 admin 是新 app，仍沿用项目质量标准）"}
+{"file": ".trellis/spec/readest-app/frontend/type-safety.md", "reason": "类型安全约束；OPDS feed 序列化必须类型严格"}

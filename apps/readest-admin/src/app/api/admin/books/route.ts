@@ -1,0 +1,172 @@
+import { NextResponse } from 'next/server';
+import { Buffer } from 'node:buffer';
+import { getDb } from '@/db/client';
+import { resolveUserFromRequest } from '@/libs/auth';
+import { createBookIfNew, listAllBooks } from '@/libs/books';
+import { sha256Hex } from '@/libs/hash';
+import { badRequestResponse, forbiddenResponse, unauthorizedResponse } from '@/libs/responses';
+import { objectExists, putObject, rawObjectKey } from '@/libs/storage';
+
+export const runtime = 'nodejs';
+
+/** Map a Content-Type / filename hint to our internal format enum. */
+function detectFormat(filename: string, mimeType?: string | null): string {
+  const lower = filename.toLowerCase();
+  if (lower.endsWith('.pdf') || mimeType === 'application/pdf') return 'PDF';
+  if (lower.endsWith('.epub') || mimeType === 'application/epub+zip') return 'EPUB';
+  if (lower.endsWith('.mobi')) return 'MOBI';
+  if (lower.endsWith('.azw3')) return 'AZW3';
+  if (lower.endsWith('.cbz')) return 'CBZ';
+  return 'UNKNOWN';
+}
+
+function parseDepartments(raw: string | null): string[] | null {
+  if (!raw) return null;
+  const parts = raw
+    .split(',')
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0);
+  return parts.length > 0 ? parts : null;
+}
+
+function parseSecrecyLevel(raw: string | null): 0 | 1 | 2 | 3 {
+  if (!raw) return 0;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 0 || n > 3) return 0;
+  return n as 0 | 1 | 2 | 3;
+}
+
+/**
+ * `POST /api/admin/books`
+ *
+ * multipart/form-data with fields:
+ *   - file (required): the book file
+ *   - title (optional): defaults to filename without extension
+ *   - author (optional)
+ *   - category (optional)
+ *   - departments (optional, comma-separated, e.g. "HR,ENG"; '*' = company-wide)
+ *   - secrecy_level (optional, 0..3, default 0)
+ *   - description (optional)
+ *
+ * MVP only `SUPER_ADMIN` may upload — alice/bob get 403.
+ *
+ * Hash dedupe: if the same content already exists, returns the existing
+ * row with `created: false` and skips the S3 PUT.
+ */
+export async function POST(request: Request): Promise<NextResponse> {
+  const user = await resolveUserFromRequest(request);
+  if (!user) return unauthorizedResponse();
+  if (!user.roles.includes('SUPER_ADMIN')) {
+    return forbiddenResponse('Only SUPER_ADMIN may upload books');
+  }
+
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    return badRequestResponse('Expected multipart/form-data');
+  }
+
+  const file = form.get('file');
+  if (!(file instanceof File)) {
+    return badRequestResponse('Missing file field');
+  }
+  if (file.size === 0) {
+    return badRequestResponse('Uploaded file is empty');
+  }
+
+  const buf = Buffer.from(await file.arrayBuffer());
+  const hash = sha256Hex(buf);
+  const filename = file.name || 'untitled';
+  const format = detectFormat(filename, file.type);
+  const fileKey = rawObjectKey(hash, format === 'UNKNOWN' ? 'bin' : format);
+
+  const titleRaw = form.get('title');
+  const title =
+    typeof titleRaw === 'string' && titleRaw.trim().length > 0
+      ? titleRaw.trim()
+      : filename.replace(/\.[^.]+$/, '');
+
+  const authorRaw = form.get('author');
+  const author =
+    typeof authorRaw === 'string' && authorRaw.trim().length > 0 ? authorRaw.trim() : null;
+
+  const departments = parseDepartments(form.get('departments') as string | null);
+  const secrecyLevel = parseSecrecyLevel(form.get('secrecy_level') as string | null);
+  const categoryRaw = form.get('category');
+  const category =
+    typeof categoryRaw === 'string' && categoryRaw.trim().length > 0 ? categoryRaw.trim() : null;
+  const descRaw = form.get('description');
+  const description =
+    typeof descRaw === 'string' && descRaw.trim().length > 0 ? descRaw.trim() : null;
+
+  const { db } = getDb();
+  const result = await createBookIfNew(db, {
+    hash,
+    format,
+    title,
+    author,
+    fileKey,
+    fileSize: buf.length,
+    metadata: {
+      category,
+      departments,
+      secrecyLevel,
+      description,
+    },
+  });
+
+  // Upload to MinIO only when this is a new book OR when the object isn't
+  // already there (defensive — handles a partially-failed previous upload).
+  if (result.created || !(await objectExists(result.book.fileKey))) {
+    const contentType = file.type || 'application/octet-stream';
+    await putObject(result.book.fileKey, buf, contentType);
+  }
+
+  return NextResponse.json(
+    {
+      id: result.book.id,
+      hash: result.book.hash,
+      title: result.book.title,
+      author: result.book.author,
+      format: result.book.format,
+      fileSize: result.book.fileSize,
+      created: result.created,
+      metadata: {
+        category: result.book.metadata.category,
+        departments: result.book.metadata.departments,
+        secrecyLevel: result.book.metadata.secrecyLevel,
+        description: result.book.metadata.description,
+      },
+    },
+    { status: result.created ? 201 : 200 },
+  );
+}
+
+/**
+ * `GET /api/admin/books` — list everything. Only `SUPER_ADMIN` may use this
+ * (the OPDS feed handles per-user views; this endpoint is the raw catalog for
+ * verification/admin tooling).
+ */
+export async function GET(request: Request): Promise<NextResponse> {
+  const user = await resolveUserFromRequest(request);
+  if (!user) return unauthorizedResponse();
+  if (!user.roles.includes('SUPER_ADMIN')) {
+    return forbiddenResponse('Only SUPER_ADMIN may list all books');
+  }
+
+  const { db } = getDb();
+  const all = await listAllBooks(db);
+  return NextResponse.json({
+    books: all.map((b) => ({
+      id: b.id,
+      hash: b.hash,
+      title: b.title,
+      author: b.author,
+      format: b.format,
+      fileSize: b.fileSize,
+      uploadedAt: b.uploadedAt.toISOString(),
+      metadata: b.metadata,
+    })),
+  });
+}

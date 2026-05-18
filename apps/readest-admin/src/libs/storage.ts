@@ -1,0 +1,164 @@
+/**
+ * MinIO / S3 storage wrapper.
+ *
+ * MVP uses presigned URLs (5-min TTL by default) for downloads — see PRD
+ * Decisions. Upload still flows through the API route (Next.js
+ * `req.formData()` → `putObject`) because the admin UI doesn't exist yet.
+ */
+
+import { Buffer } from 'node:buffer';
+import {
+  GetObjectCommand,
+  PutObjectCommand,
+  HeadObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+
+export type StorageConfig = {
+  endpoint: string;
+  publicEndpoint: string;
+  region: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  bucket: string;
+  forcePathStyle: boolean;
+  presignTtlSeconds: number;
+};
+
+let cachedClient: { client: S3Client; presignClient: S3Client; config: StorageConfig } | undefined;
+
+function readEnv(name: string, fallback?: string): string {
+  const v = process.env[name];
+  if (v != null && v !== '') return v;
+  if (fallback !== undefined) return fallback;
+  throw new Error(`Missing required env: ${name}`);
+}
+
+export function getStorageConfig(): StorageConfig {
+  return {
+    endpoint: readEnv('S3_ENDPOINT', 'http://localhost:9000'),
+    publicEndpoint: readEnv(
+      'S3_PUBLIC_ENDPOINT',
+      process.env['S3_ENDPOINT'] ?? 'http://localhost:9000',
+    ),
+    region: readEnv('S3_REGION', 'us-east-1'),
+    accessKeyId: readEnv('S3_ACCESS_KEY_ID'),
+    secretAccessKey: readEnv('S3_SECRET_ACCESS_KEY'),
+    bucket: readEnv('S3_BUCKET', 'readest-admin'),
+    forcePathStyle: (process.env['S3_FORCE_PATH_STYLE'] ?? 'true') === 'true',
+    presignTtlSeconds: Number(process.env['S3_PRESIGN_TTL'] ?? '300'),
+  };
+}
+
+function getClients(): { client: S3Client; presignClient: S3Client; config: StorageConfig } {
+  if (cachedClient) return cachedClient;
+  const config = getStorageConfig();
+  // The server-side client uses the internal endpoint (docker network /
+  // localhost) for PUTs. The presign client uses the public endpoint so the
+  // signed URL is reachable from a browser on the user's machine.
+  const client = new S3Client({
+    endpoint: config.endpoint,
+    region: config.region,
+    forcePathStyle: config.forcePathStyle,
+    credentials: {
+      accessKeyId: config.accessKeyId,
+      secretAccessKey: config.secretAccessKey,
+    },
+  });
+  const presignClient = new S3Client({
+    endpoint: config.publicEndpoint,
+    region: config.region,
+    forcePathStyle: config.forcePathStyle,
+    credentials: {
+      accessKeyId: config.accessKeyId,
+      secretAccessKey: config.secretAccessKey,
+    },
+  });
+  cachedClient = { client, presignClient, config };
+  return cachedClient;
+}
+
+export async function putObject(
+  key: string,
+  body: Uint8Array | Buffer,
+  contentType: string,
+): Promise<void> {
+  const { client, config } = getClients();
+  await client.send(
+    new PutObjectCommand({
+      Bucket: config.bucket,
+      Key: key,
+      Body: body,
+      ContentType: contentType,
+    }),
+  );
+}
+
+export async function objectExists(key: string): Promise<boolean> {
+  const { client, config } = getClients();
+  try {
+    await client.send(new HeadObjectCommand({ Bucket: config.bucket, Key: key }));
+    return true;
+  } catch (err) {
+    if (
+      typeof err === 'object' &&
+      err != null &&
+      (('name' in err && err.name === 'NotFound') ||
+        ('$metadata' in err &&
+          typeof (err as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode ===
+            'number' &&
+          (err as { $metadata: { httpStatusCode: number } }).$metadata.httpStatusCode === 404))
+    ) {
+      return false;
+    }
+    throw err;
+  }
+}
+
+/**
+ * Mint a short-lived presigned GET URL for the given key. Default TTL is
+ * configurable via S3_PRESIGN_TTL (5 minutes by default).
+ */
+export async function presignGetUrl(
+  key: string,
+  options?: { ttlSeconds?: number; downloadFilename?: string },
+): Promise<string> {
+  const { presignClient, config } = getClients();
+  const ttl = options?.ttlSeconds ?? config.presignTtlSeconds;
+  const cmd = new GetObjectCommand({
+    Bucket: config.bucket,
+    Key: key,
+    ...(options?.downloadFilename
+      ? {
+          ResponseContentDisposition: `attachment; filename="${options.downloadFilename.replace(
+            /"/g,
+            '',
+          )}"`,
+        }
+      : {}),
+  });
+  return getSignedUrl(presignClient, cmd, { expiresIn: ttl });
+}
+
+export const STORAGE_PREFIXES = {
+  RAW: 'books/raw',
+  EPUB: 'books/epub',
+  COVERS: 'covers',
+} as const;
+
+/** Build the canonical object key for a raw uploaded file. */
+export function rawObjectKey(hash: string, format: string): string {
+  const ext = format.toLowerCase();
+  return `${STORAGE_PREFIXES.RAW}/${hash}.${ext}`;
+}
+
+/**
+ * Test-only escape hatch — lets tests pin the cached clients to a fake
+ * implementation. Not for production code paths.
+ */
+export function __setStorageClientsForTesting(
+  override: { client: S3Client; presignClient: S3Client; config: StorageConfig } | undefined,
+): void {
+  cachedClient = override;
+}

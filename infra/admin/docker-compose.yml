@@ -1,0 +1,72 @@
+name: readest-admin
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: readest-admin-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-readest_admin}
+      POSTGRES_USER: ${POSTGRES_USER:-readest_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-readest_admin}
+    ports:
+      - '${POSTGRES_PORT:-5433}:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'pg_isready -U ${POSTGRES_USER:-readest_admin} -d ${POSTGRES_DB:-readest_admin}',
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    container_name: readest-admin-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-readest_admin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-readest_admin_secret}
+    ports:
+      - '${MINIO_API_PORT:-9000}:9000'
+      - '${MINIO_CONSOLE_PORT:-9001}:9001'
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:9000/minio/health/live']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio-init:
+    # One-shot job: create the readest-admin bucket if it doesn't exist.
+    # Container exits after running; safe to re-run via `docker compose up`.
+    image: minio/mc:latest
+    container_name: readest-admin-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-readest_admin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-readest_admin_secret}
+      BUCKET_NAME: ${MINIO_BUCKET:-readest-admin}
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -e
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        if mc ls "local/$$BUCKET_NAME" >/dev/null 2>&1; then
+          echo "Bucket $$BUCKET_NAME already exists"
+        else
+          mc mb "local/$$BUCKET_NAME"
+          echo "Bucket $$BUCKET_NAME created"
+        fi
+
+volumes:
+  postgres-data:
+  minio-data:

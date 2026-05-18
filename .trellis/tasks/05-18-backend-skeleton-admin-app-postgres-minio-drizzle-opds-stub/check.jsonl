@@ -1,0 +1,6 @@
+{"file": "apps/readest-app/.claude/rules/verification.md", "reason": "完成前必须跑通的门禁：pnpm test / pnpm lint（含新 admin app 的 workspace）"}
+{"file": "apps/readest-app/.claude/rules/test-first.md", "reason": "核验 OPDS serializer / filter / 鉴权 是否都有单测"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "核验 getUserPermissions 跨层契约 + OPDS 序列化是否被客户端 foliate-js 正确解析（端到端）"}
+{"file": ".trellis/spec/readest-app/frontend/state-management.md", "reason": "核验 mock auth → IAM auth 的单一可信源切换边界，避免 getUserPermissions 在多处独立实现"}
+{"file": ".trellis/spec/readest-app/frontend/quality-guidelines.md", "reason": "前端质量门禁核验"}
+{"file": ".trellis/spec/readest-app/frontend/type-safety.md", "reason": "OPDS publication / UserPermissions / Book 等类型一致性核验"}
