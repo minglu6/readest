@@ -207,3 +207,35 @@ Removed 11 packages that PR3 (SSO Identity / delete AI+TTS+Stripe+IAP+Share) orp
 ### Next Steps
 
 - None - task complete
+
+## Session 7: Backend Skeleton for Company Library (P0-2)
+
+**Date**: 2026-05-18
+**Task**: Backend Skeleton for Company Library (P0-2)
+**Branch**: `dev`
+
+### Summary
+
+新建 apps/readest-admin（Next.js 16 + Drizzle + Postgres + MinIO）作为企业资料库后端骨架。4 表 schema (books / book_metadata / audit_log / conversion_jobs)；单 MinIO bucket + 前缀分目录；mock 鉴权 X-Mock-User + 3 hardcode 用户；OPDS 2.0 JSON feed 按用户 secrecy/department 过滤；file-download 路由二次校验可见性防 URL guessing；hash 幂等上传；presigned URL 5min TTL。26 单测 + 6 集成测试全绿，端到端 curl 验证 admin/alice/bob 看到 3/2/1 本书，401/403 边界正确。Root pnpm test/lint 顺手扩到覆盖 admin app。前置 PDF→EPUB 调研同时完成：杂志类设计稿（字体 outlined）不应转 EPUB，应走 PDF 双轨制。架构决策上推荐 OPDS 服务端 + iSungrow IAM 复用，Readest 客户端零改造接入。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash       | Message       |
+| ---------- | ------------- |
+| `b7fa8665` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
