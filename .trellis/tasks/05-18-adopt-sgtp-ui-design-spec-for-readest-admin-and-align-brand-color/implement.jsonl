@@ -1,0 +1,9 @@
+{"file": "docs/sungrow_sgtp_ui_design_specification_v3.3_zh_final.md", "reason": "本任务的唯一 spec 源文档；所有 token / 组件 / 状态色 / CRUD 模式以此为准；sub-agent 必须按章节抄录到 .trellis/spec/readest-admin/frontend/*.md"}
+{"file": "apps/readest-app/.claude/rules/test-first.md", "reason": "强制 test-first：Button 组件 + tailwind config token + themes.ts 改色都先写失败测试"}
+{"file": "apps/readest-app/.claude/rules/typescript.md", "reason": "TS 严格模式：Button props 严格类型，tailwind config 用 satisfies Config 等"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "token 单一可信源（spec/tokens.md ↔ tailwind.config.ts ↔ themes.ts sungrow primary）跨层一致性是本任务核心约束"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "参考 apps/readest-app 现有 tailwind.config.ts 写法；不重复发明配置结构"}
+{"file": ".trellis/spec/readest-app/frontend/index.md", "reason": "readest-admin spec 的目录组织对齐这个范本"}
+{"file": ".trellis/spec/readest-app/frontend/quality-guidelines.md", "reason": "前端代码质量标准"}
+{"file": ".trellis/spec/readest-app/frontend/type-safety.md", "reason": "类型安全约束"}
+{"file": ".trellis/spec/readest-app/frontend/state-management.md", "reason": "包含 persistence-key 单一可信源规则，本任务 token 单一可信源原理同构"}

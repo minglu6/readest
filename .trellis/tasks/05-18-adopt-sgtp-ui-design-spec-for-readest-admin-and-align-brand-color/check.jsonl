@@ -1,0 +1,7 @@
+{"file": "docs/sungrow_sgtp_ui_design_specification_v3.3_zh_final.md", "reason": "核验所有 spec md 内容是否忠实于原文：hex / 字号 / 间距 / 状态色 / 兜底原则"}
+{"file": "apps/readest-app/.claude/rules/verification.md", "reason": "完成前必须跑通的门禁：pnpm test / pnpm lint / 跨 app（含 admin 的 tailwind 编译）"}
+{"file": "apps/readest-app/.claude/rules/test-first.md", "reason": "核验 Button 4 态测试 + token 同步测试存在"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "核验 spec/tokens.md ↔ tailwind.config.ts ↔ themes.ts 三处 token hex 完全一致"}
+{"file": ".trellis/spec/readest-app/frontend/quality-guidelines.md", "reason": "前端质量门禁"}
+{"file": ".trellis/spec/readest-app/frontend/type-safety.md", "reason": "类型安全核验"}
+{"file": ".trellis/spec/readest-app/frontend/state-management.md", "reason": "单一可信源原则核验"}

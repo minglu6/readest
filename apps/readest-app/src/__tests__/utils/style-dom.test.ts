@@ -307,8 +307,9 @@ describe('getThemeCode', () => {
     // localStorage already cleared by beforeEach; ensure no eink flag.
     delete (window as Window & { __READEST_IS_EINK?: boolean }).__READEST_IS_EINK;
     const code = getThemeCode();
-    // sungrow light primary is #ff7f00 — keep it loose against future tweaks.
-    expect(code.primary.toLowerCase()).toBe('#ff7f00');
+    // sungrow light primary is #FF9233 (SGTP brand `primary` token).
+    // Mirrored in `.trellis/spec/readest-admin/frontend/tokens.md`.
+    expect(code.primary.toLowerCase()).toBe('#ff9233');
   });
 
   it('falls back to contrast palette on eink devices when themeColor is unset', () => {

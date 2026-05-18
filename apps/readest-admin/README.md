@@ -114,6 +114,47 @@ pnpm --filter @readest/readest-admin db:migrate
 pnpm --filter @readest/readest-admin db:studio
 ```
 
+## UI design system (SGTP)
+
+This app follows the **SGTP UI Design Spec v3.3** — see
+`.trellis/spec/readest-admin/frontend/` for the full ruleset (tokens,
+buttons, forms, tables, page patterns, workflow rules, AI generation).
+
+### Single source of truth
+
+The hex values in `.trellis/spec/readest-admin/frontend/tokens.md` are the
+**canonical source**. They are mirrored in:
+
+- `tailwind.config.ts` — every `theme.colors.*` key matches a token name +
+  hex in `tokens.md` exactly
+- `apps/readest-app/src/styles/themes.ts` — the `sungrow` theme's `primary`
+  hex (`#FF9233`)
+
+Changing any hex requires updating all three places in the same commit. See
+`.trellis/spec/guides/cross-layer-thinking-guide.md` for the contract
+checklist.
+
+### Using tokens in components
+
+Tailwind classes pick up the SGTP tokens by **name**:
+
+```tsx
+// SGTP brand primary (#FF9233) on white surface (#FFFFFF)
+<button className='bg-primary text-surface'>Save</button>
+
+// Card on the canonical neutral surface
+<div className='rounded-lg bg-surface p-card text-text-primary'>...</div>
+
+// Status tag — SGTP §8.8 "Processing"
+<span className='rounded-sm bg-[#ECF4FE] px-2 text-processing text-body-sm'>
+  Processing
+</span>
+```
+
+The first atomic component — `src/components/Button.tsx` (filled-primary +
+outlined-secondary, medium size) — is documented in
+`.trellis/spec/readest-admin/frontend/buttons-icons.md`.
+
 ## Test layout
 
 ```
@@ -122,6 +163,8 @@ src/__tests__/
     auth.test.ts       # getUserPermissions, filterBooksForUser, resolveUserFromRequest
     opds.test.ts       # serializeOPDSFeed shape
     hash.test.ts       # sha256Hex
+  components/          # React component tests (jsdom)
+    Button.test.tsx    # SGTP §7 filled-primary + outlined-secondary
   integration/         # Skipped when E2E_DATABASE_URL is unset
     e2e.test.ts        # createBookIfNew → list → filter → serialize round-trip
 ```

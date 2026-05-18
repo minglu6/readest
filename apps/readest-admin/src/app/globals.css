@@ -1,0 +1,29 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * Global base styles — SGTP §3.2 / §3.3.
+ *
+ * - Body background falls back to the SGTP `background` token (#F2F4F8) so
+ *   the admin shell always sits on the canonical neutral surface.
+ * - Default text color matches `text-primary` (#383F4C).
+ * - Font family is the system default for now; Montserrat / Noto Sans
+ *   loading is a P1-3 follow-up (`.trellis/spec/readest-admin/frontend/tokens.md`).
+ */
+@layer base {
+  html,
+  body {
+    background-color: theme('colors.background');
+    color: theme('colors.text-primary');
+    font-family:
+      system-ui,
+      -apple-system,
+      'Segoe UI',
+      Roboto,
+      'Helvetica Neue',
+      Arial,
+      'Noto Sans',
+      sans-serif;
+  }
+}

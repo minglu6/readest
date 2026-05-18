@@ -209,8 +209,11 @@ export const themes = [
     name: 'sungrow',
     label: _('SUNGROW'),
     colors: {
-      light: generateLightPalette({ fg: '#262626', bg: '#ffffff', primary: '#ff7f00' }),
-      dark: generateDarkPalette({ fg: '#e5e5e5', bg: '#1f1f1f', primary: '#ff9933' }),
+      // SGTP brand `primary` token (#FF9233) — canonical source is
+      // `.trellis/spec/readest-admin/frontend/tokens.md`. Dark mode reuses
+      // the SGTP hover hex (#FFA859), staying inside the defined palette.
+      light: generateLightPalette({ fg: '#262626', bg: '#ffffff', primary: '#ff9233' }),
+      dark: generateDarkPalette({ fg: '#e5e5e5', bg: '#1f1f1f', primary: '#ffa859' }),
     },
   },
 ] as Theme[];
