@@ -1,1 +1,13 @@
-{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python3 .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/readest-admin/frontend/index.md", "reason": "全局原则合规性 self-check"}
+{"file": ".trellis/spec/readest-admin/frontend/tokens.md", "reason": "grep hardcoded brand hex / 字号 / 间距 — 应为 0"}
+{"file": ".trellis/spec/readest-admin/frontend/buttons-icons.md", "reason": "操作栏按钮规则 + IconButton 规则合规"}
+{"file": ".trellis/spec/readest-admin/frontend/forms.md", "reason": "drawer Input/Select 态颜色/尺寸合规 + drawer 单列 layout"}
+{"file": ".trellis/spec/readest-admin/frontend/tables.md", "reason": "/books 列表接入 AdminLayout 后表格规范无回退"}
+{"file": ".trellis/spec/readest-admin/frontend/page-patterns.md", "reason": "详情页布局 + sidebar 结构合规"}
+{"file": ".trellis/spec/readest-admin/frontend/workflow-rules.md", "reason": "删除确认 / 编辑成功反馈 / 错误回滚 都按规范"}
+{"file": ".trellis/spec/readest-admin/business-glossary.md", "reason": "grep hardcoded 密级标签 / 部门字符串 — 应为 0；全部走 business.ts SECRECY_LEVELS"}
+{"file": "apps/readest-app/.claude/rules/test-first.md", "reason": "每个新组件 + handler 都有对应单测"}
+{"file": "apps/readest-app/.claude/rules/typescript.md", "reason": "无 any / 无 ts-ignore / 无运行时未校验 as"}
+{"file": "apps/readest-app/.claude/rules/verification.md", "reason": "pnpm test/lint/build 全绿才算 done"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "SECRECY_LEVELS / DEPARTMENTS 跨层 drift 检测"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "BookFormDrawer 复用合规；无重复 confirm modal 实现"}

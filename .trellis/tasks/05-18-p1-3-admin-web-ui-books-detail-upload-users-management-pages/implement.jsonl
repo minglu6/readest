@@ -1,1 +1,12 @@
-{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python3 .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/readest-admin/frontend/index.md", "reason": "全局原则：组件优先 / 数据驱动 / 仅用已定义规则 / 按钮无投影"}
+{"file": ".trellis/spec/readest-admin/frontend/tokens.md", "reason": "颜色/字号/间距/圆角 token 单一可信源；AdminLayout / Drawer / 详情页所有视觉必须走 token"}
+{"file": ".trellis/spec/readest-admin/frontend/buttons-icons.md", "reason": "操作栏（下载/编辑/删除）按钮规则 + IconButton hover 规则"}
+{"file": ".trellis/spec/readest-admin/frontend/forms.md", "reason": "BookFormDrawer 内的 Input/Select 组件态规则（§9.1 7 态色）+ 表单 layout（drawer 单列）"}
+{"file": ".trellis/spec/readest-admin/frontend/tables.md", "reason": "/books 列表页接入 AdminLayout 时保持表格规范不变"}
+{"file": ".trellis/spec/readest-admin/frontend/page-patterns.md", "reason": "详情页布局 + 列表/详情联动 + AdminLayout sidebar/topbar 结构"}
+{"file": ".trellis/spec/readest-admin/frontend/workflow-rules.md", "reason": "删除二次确认 / 编辑乐观更新 / 错误回滚 等交互规则"}
+{"file": ".trellis/spec/readest-admin/business-glossary.md", "reason": "SECRECY_LEVELS / DEPARTMENTS / USER_ROLES 业务术语单一可信源（drawer 字段、详情页展示、删除快照都要走 business.ts）"}
+{"file": "apps/readest-app/.claude/rules/test-first.md", "reason": "test-first：BookFormDrawer / DELETE handler / mock user switch 都先写失败单测"}
+{"file": "apps/readest-app/.claude/rules/typescript.md", "reason": "TS 严格模式：drawer 表单 props 类型 / API route handler 类型 / Audit detail JSONB shape"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "SECRECY_LEVELS 跨 layer 一致（drawer 表单 / 列表 badge / 详情页 / 过滤逻辑）"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "BookFormDrawer 创建/编辑双模式复用同一组件；ConfirmDialog 通用 modal；不发明重复 atoms"}

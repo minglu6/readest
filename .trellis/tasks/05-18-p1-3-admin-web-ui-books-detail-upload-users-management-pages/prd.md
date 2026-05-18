@@ -26,83 +26,97 @@ P0-2 已经把后端骨架立起来（4 张表 + REST + OPDS + mock 鉴权 + 9 �
 - audit_log / conversion_jobs 两张表 P0-2 已建表但无业务代码，本任务**只读不写**（查看面板）
 - 转换 worker（P3-1）单独排期，本任务不触发转换
 
-## Assumptions (待 brainstorm 收敛)
+## Decisions (ADR-lite)
 
-- 单 admin SPA，左侧 sidebar + 顶部 user switcher
-- 所有变更操作（编辑 metadata / 删除 / 切换可见性）走二次确认 modal
-- 上传走单文件（hash 去重已经在后端实现），不做断点续传 / 批量上传
-- 用户管理 = 只展示 mock 用户列表（admin/alice/bob），不做增删（真用户管理依赖 SSO，留到 P0-1 之后）
+**Q1 audit 面板** → **不做 UI**。删除/编辑/上传都写入 `audit_log` 表，但 P1-3a 不暴露查看 UI。后续 P1-3b/c 再做（看真实需求）。
 
-## Open Questions
+**Q2 users 面板** → **不做**。mock 用户切换由 `AdminLayout` 顶部下拉承担（admin/alice/bob 三选一），不需要独立列表页。真用户管理依赖 P0-1。
 
-待 brainstorm：
+**Q3 编辑 UX + Q4 上传 UX** → **统一用 right-side drawer**（SGTP §8 偏好）。提取 `<BookFormDrawer>` 公用组件，上传场景 = 新建（empty form + file picker），编辑场景 = 预填字段 (无 file picker，metadata-only)。两者复用同一表单。
 
-- Q1: 是否需要 audit 日志查看页？还是先放到详情页"修改历史" tab？
-- Q2: 用户列表页 P1-3 做还是延后到 P0-1 之后再做（届时有真用户）？
-- Q3: 详情页编辑模式是 inline（点字段直接编辑）还是单独 `/books/[id]/edit` 路由？
-- Q4: 上传页是 modal 浮层还是独立路由 `/books/new`？
-- Q5: 删除是软删除（标记 deleted_at）还是硬删？现有 schema 需要扩字段吗？
+**Q5 删除策略** → **硬删 + audit 快照**。保持现有 schema（books 无 deleted_at，audit_log.bookId 用 set null）。删除前把 book + metadata snapshot 写到 `audit_log.details` JSONB，进可追溯、退可从 audit 手动恢复。不改 schema、不改查询。
 
-## Requirements (evolving)
+## Requirements (MVP — P1-3a 单 PR)
 
-### MVP 必做
+### 布局层
 
-- **布局层**
-  - `<AdminLayout>` 全局壳：左 sidebar（导航：书库 / 审计 / 用户）+ 顶部 bar（当前用户名 + mock 用户切换下拉 + 登出占位）
-  - 路由级 layout.tsx 注入
+- `<AdminLayout>` 全局壳，注入到 `app/layout.tsx`：
+  - 左 sidebar：当前阶段单条目"书库"（其他面板下次再加）
+  - 顶部 bar：当前 mock 用户名 + 切换下拉（admin / alice / bob）+ "退出"占位（onClick 暂时无操作）
+  - 切换 mock 用户走 cookie/localStorage（覆盖 X-Mock-User），刷新页面即生效
 
-- **页面**
-  - `/books`（已完成，**仅顺手补 layout 接入**）
-  - `/books/[id]` 详情页：metadata 字段全展示、封面预览、下载按钮、编辑入口、删除按钮、（可选）修改历史
-  - `/books/new` 或 modal 上传：选 PDF → 填 metadata（title/author/secrecy/department/category）→ 上传，进度反馈
-  - `/books/[id]/edit` 或 inline 编辑：title / author / secrecy / department / category 字段
-  - `/audit` 审计日志（依赖 Q1 结果）
-  - `/users` 用户列表（依赖 Q2 结果）
+### 页面
 
-- **交互**
-  - 删除前二次确认 modal
-  - 上传中断网/失败友好提示
-  - 编辑 metadata 后乐观更新 + 失败回滚
-  - 表单字段错误态走 Input 组件 §9.1 7 态色
+- `/books`（已完成）— 顺手接入 `<AdminLayout>`，不改业务
+- `/books/[id]` 详情页填实：
+  - 左：封面预览 + 文件元信息（hash / 大小 / 格式 / 上传时间）
+  - 右：metadata 卡片（标题 / 作者 / 分类 / 密级 / 部门 / 角色 / 描述 / 发布时间）
+  - 操作栏：下载（用现有 presigned URL）/ 编辑（打开 BookFormDrawer）/ 删除（确认 modal → 调 DELETE API → 跳回 /books）
+- 右侧 `<BookFormDrawer>` 抽屉（双用途）：
+  - 创建模式：file picker (必填) + 全套 metadata 输入
+  - 编辑模式：无 file picker，预填现有 metadata（hash/format/fileSize 只读展示）
+  - 提交 → 调 POST/PUT API → 关闭 drawer → 刷新 server data
 
-### MVP 不做（Out of Scope）
+### API（后端补齐）
 
-- 真实 SSO 接入（依赖 P0-1）
-- 真实用户增删改（依赖 P0-1）
-- 批量上传 / 断点续传
-- 转换 job 监控（P3-1 之前没数据）
-- 国际化（i18n 留在主 app；admin 中文硬编码先行）
-- 移动端响应式（admin 默认桌面端使用）
-- DRM / 水印（P4-2）
-- 资料关联 iSungrow deep link（P4-1）
+- `DELETE /api/books/[id]`：写 audit + 删 MinIO 对象 + 删 books/book_metadata 行（cascade）
+- `PUT /api/books/[id]`：更新 metadata（title/author/secrecy/departments/category/description/requiredRoles）+ 写 audit
+- `POST /api/books`（已存在）顺手写 audit "upload"
 
-## Acceptance Criteria (evolving)
+### 交互
 
-待 brainstorm 收敛 5 个 Open Question 后再固化。先放占位：
+- 删除前二次确认 modal（"将永久删除「《书名》」，操作不可撤销"）
+- 编辑 / 上传 submit 时 drawer footer 显示 spinner，失败展示错误信息（走 Input §9.1 error 态）
+- 删除/编辑成功后 toast 提示（如果 SGTP 规范有 toast 原子组件则用，否则用 InfoMessage 占位）
 
-- [ ] 浏览器从 `http://localhost:3001` 进入，登录占位 / mock 用户切换后能看到全部页面
-- [ ] 完整走通"上传一本新书 → 列表里能看到 → 详情页能看到 metadata → 编辑 secrecy → 切换 mock 用户 alice 后可见性变化符合预期 → 删除 → 列表里消失"
-- [ ] 所有交互严格遵守 `.trellis/spec/readest-admin/frontend/` 8 个规范文件
-- [ ] 0 hardcoded SGTP token（颜色 / 间距 / 字号必须走 tokens.ts / tailwind config）
-- [ ] 0 hardcoded 密级标签（走 business.ts SECRECY_LEVELS）
-- [ ] `pnpm --filter @readest/readest-admin test` 全绿（每个新页面至少 1 个 happy path + 1 个 边界态测试）
-- [ ] `pnpm lint` 全绿
-- [ ] `pnpm build` 在 admin app 上成功
+## Out of Scope（P1-3a 不做）
+
+- audit 查看页 / users 列表页（明确延后）
+- 真实 SSO（P0-1）
+- 真实用户管理（P0-1 之后）
+- 批量上传 / 断点续传 / 拖拽上传
+- 转换 job UI（P3-1）
+- i18n（保持中文硬编码）
+- 移动端响应式
+- DRM / 水印 / iSungrow deep link（P4）
+- 软删 + trash bin UI
+- 修改历史 tab（audit 表写入但无 UI）
+
+## Acceptance Criteria
+
+- [ ] `pnpm --filter @readest/readest-admin dev` 启动后浏览器进入 http://localhost:3001 看到 AdminLayout 壳 + /books 表格
+- [ ] 顶部用户下拉切到 alice 后刷新，列表过滤变成 alice 可见的 2 本书；切回 admin 看到 3 本
+- [ ] 点列表行进 `/books/[id]` 看到完整 metadata + 封面占位 + 3 操作按钮
+- [ ] 列表/详情点"上传"或"编辑"打开 right-side drawer，关闭按钮 + ESC 都能关
+- [ ] 上传 drawer 提交一本新书后 drawer 关闭、列表刷新、新书显示在表格里
+- [ ] 编辑 drawer 改密级提交后 detail 页字段更新、audit_log 写入一条 'update' 记录
+- [ ] 删除走确认 modal、确认后调 DELETE → 跳回 /books → 新书消失、audit_log 写入一条 'delete' 记录（含 metadata snapshot）
+- [ ] 严格遵守 `.trellis/spec/readest-admin/frontend/` 全部规范（grep 检查 0 hardcoded brand hex + 0 hardcoded 密级标签）
+- [ ] `pnpm --filter @readest/readest-admin test` 全绿（新增至少 4 测试：BookFormDrawer happy + error / DELETE handler / mock user switch）
+- [ ] `pnpm --filter @readest/readest-admin lint` + `pnpm --filter @readest/readest-admin build` 全绿
+- [ ] e2e 走通"切到 admin → 上传 → 编辑 → 删除"全链路（手测 + 1 integration test）
 
 ## Definition of Done
 
-- 全部 MVP 页面在浏览器实测可用（mock 用户视角切换、CRUD 链路、错误态）
-- 单测覆盖新组件 + 关键 hook
-- 至少 1 个 integration 测试覆盖 "上传 → 编辑 → 删除" 全链路
-- trellis-check 自检通过：spec 合规 / cross-layer drift / 业务术语单一可信源
-- 文档：admin README 更新使用说明
+- 全部 AC 项打勾
+- trellis-check 通过：spec 合规 / cross-layer 一致性 / 业务术语单一可信源 / 测试覆盖
+- README 更新（admin app 新增功能）
+- 提交切到 1 commit 或 2 commit（schema 不变所以无 migration commit）
 
-## 拆分建议（待 brainstorm 验证）
+## Technical Approach
 
-P1-3 工作量较大，可能切成多个 PR：
-
-- **P1-3a**: AdminLayout + 详情页填实
-- **P1-3b**: 上传页 + 编辑
-- **P1-3c**: 删除 + 审计 / 用户面板（依赖 Q1/Q2 结果）
-
-每个 sub-task 自带独立 PRD + jsonl，本 PRD 是 epic 入口。
+- 新建文件：
+  - `apps/readest-admin/src/components/AdminLayout.tsx`
+  - `apps/readest-admin/src/components/BookFormDrawer.tsx`（drawer 原子组件 + book 表单一体）
+  - `apps/readest-admin/src/components/ConfirmDialog.tsx`（删除确认 modal 通用）
+  - `apps/readest-admin/src/components/UserSwitcher.tsx`（顶部 mock 用户下拉）
+  - `apps/readest-admin/src/app/books/[id]/BookDetailClient.tsx`（详情页客户端交互层）
+  - `apps/readest-admin/src/app/api/books/[id]/route.ts`（DELETE + PUT）
+- 修改：
+  - `apps/readest-admin/src/app/layout.tsx`（接 AdminLayout）
+  - `apps/readest-admin/src/app/books/[id]/page.tsx`（填实）
+  - `apps/readest-admin/src/libs/auth.ts`（mock user cookie 解析）
+  - `apps/readest-admin/src/libs/books.ts`（新增 deleteBook / updateBookMetadata）
+  - `apps/readest-admin/src/libs/audit.ts`（新增 — 写 audit 行的 helper）
+- 端到端遵循 `.trellis/spec/readest-admin/frontend/` 8 个文档（tokens / buttons-icons / forms / tables / page-patterns / workflow-rules / business-glossary）
+- 业务术语严格走 `libs/business.ts` 单一可信源
