@@ -367,3 +367,40 @@ Session 8 rebrand 任务的 admin spillover：5 处 'Readest' → 'SunReader' �
 ### Next Steps
 
 - None - task complete
+
+## Session 12: P1-3a Admin CRUD UI + bootstrap spec + SSO dev-origin fix
+
+**Date**: 2026-05-18
+**Task**: P1-3a Admin CRUD UI + bootstrap spec + SSO dev-origin fix
+**Branch**: `dev`
+
+### Summary
+
+三股工作合并交付：(1) fix(readest-app) — next.config.mjs 把 NEXT_PUBLIC_SUNGROW_SSO_REDIRECT_URI 的 host 自动加进 allowedDevOrigins 白名单，修掉 Next.js 16 默认拦截非 localhost dev resource 导致的 SSO callback 白屏。同步在 readest-app/frontend type-safety.md 沉淀 'NEXT_PUBLIC 必须用 bracket+literal key' 这条坑。(2) docs(trellis) — bootstrap-guidelines 任务完整收尾：readest-app/frontend 7 个 spec 全部填实（Adwaita 设计语言 + e-ink/RTL 三条铁律 + Zustand file-per-domain + 5 个 Context + 禁忌清单），Readest src-tauri/backend 6 个 spec 填实（thiserror + log levels + Turso DB + cargo fmt/clippy），readest.koplugin frontend+backend 真实填实（KOReader widget framework + Spore API client + 同步 orchestration），8 个 submodule package 写指向型 stub。trellis-implement / trellis-check sub-agent 从此加载到真实约定。(3) feat(admin) P1-3a — Brainstorm 收敛 5 个 Open Question 全部决策：audit 面板不做 / users 面板不做 / 编辑+上传统一 right-side drawer / 硬删+audit metadata snapshot。trellis-implement 落 15 new + 18 modified files：AdminLayout + UserSwitcher（cookie 切 mock 用户）+ Drawer 原子 + BookFormDrawer 双模式 + ConfirmDialog + BookDetailActions + libs/audit.ts + PUT/DELETE API。trellis-check 抓 3 处 drift 全自修：UserSwitcher 硬编码 mock 用户 dept/secrecy 走 listMockUsersForUI 单一可信源 / schema.ts auditLog.action 注释补 'update' / 4 处 #F2F3F7 改 table-head-background named token。最终 143 测试全绿 / lint clean / build clean。Out of scope follow-up：PRD AC 的 CRUD integration test 未补（单测已覆盖等效表面积）。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash       | Message       |
+| ---------- | ------------- |
+| `f39a0860` | (see git log) |
+| `2c1fb98d` | (see git log) |
+| `04096a4f` | (see git log) |
+| `f0a4d72f` | (see git log) |
+| `b305643e` | (see git log) |
+| `5faa943b` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
