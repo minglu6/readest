@@ -6,7 +6,11 @@
  * - Renders the current user code.
  * - Click opens the dropdown listbox; choosing a different option fires a
  *   POST with the userCode JSON body.
- * - Clicking the currently-active option does NOT call fetch (no-op).
+ * - Clicking the currently-active option ALSO fires a POST. This is the
+ *   fallback-bug regression: AdminLayout defaults `currentUser` to `'admin'`
+ *   when no cookie exists, so the "click my own option" path must still
+ *   write the cookie. See PRD
+ *   `.trellis/tasks/05-18-admin-userswitcher-fallback-bug-...`.
  * - 4xx response surfaces an inline alert.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -77,12 +81,29 @@ describe('<UserSwitcher />', () => {
     await waitFor(() => expect(reloadSpy).toHaveBeenCalled());
   });
 
-  it('does not POST when the user picks the currently-active option', () => {
-    const fetchSpy = stubFetch({ ok: true, status: 200 });
+  it('POSTs even when the user picks the currently-active option (fallback-bug regression)', async () => {
+    // Regression for the P1-3a follow-up bug: AdminLayout defaults the prop
+    // `currentUser` to `'admin'` when no `mock-user` cookie is present, so a
+    // first-time visitor clicking the displayed `admin` option must STILL
+    // POST to write the cookie. Early-return on `next === currentUser` is
+    // forbidden because it makes the fallback sticky.
+    const fetchSpy = stubFetch({ ok: true, status: 200, body: { userCode: 'admin' } });
+    const reloadSpy = vi.fn();
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { reload: reloadSpy, href: '/' },
+    });
+
     render(<UserSwitcher currentUser='admin' />);
     fireEvent.click(screen.getByRole('button', { name: /admin/ }));
     fireEvent.click(screen.getByRole('option', { name: /admin/ }));
-    expect(fetchSpy).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+    const [url, init] = fetchSpy.mock.calls[0]!;
+    expect(url).toBe('/api/admin/mock-user');
+    expect((init as RequestInit).method).toBe('POST');
+    expect(JSON.parse((init as RequestInit).body as string)).toEqual({ userCode: 'admin' });
+    await waitFor(() => expect(reloadSpy).toHaveBeenCalled());
   });
 
   it('surfaces an alert when the API returns a 4xx', async () => {

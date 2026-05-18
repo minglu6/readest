@@ -74,10 +74,13 @@ export default function UserSwitcher({ currentUser, options }: UserSwitcherProps
   }, [open]);
 
   const handleSelect = async (next: string) => {
-    if (next === currentUser) {
-      setOpen(false);
-      return;
-    }
+    // Close the dropdown immediately for UX.
+    setOpen(false);
+    // Always POST — do NOT short-circuit when `next === currentUser`. AdminLayout
+    // falls back to `currentUser = 'admin'` when no `mock-user` cookie exists, so
+    // a first-time visitor clicking the displayed `admin` option would otherwise
+    // skip the POST and never write the cookie. `Set-Cookie` is idempotent: the
+    // extra round-trip is cheap, the bug fix is one branch removed.
     setBusy(true);
     setError(null);
     try {
