@@ -1,0 +1,7 @@
+{"file": "apps/readest-app/.claude/rules/test-first.md", "reason": "强制 test-first：feature flag 行为（true/false 两态）+ 任何品牌字符串变化的单测要先写"}
+{"file": "apps/readest-app/.claude/rules/typescript.md", "reason": "TS 严格模式：feature flag 类型 boolean / 不允许 any"}
+{"file": "apps/readest-app/docs/i18n.md", "reason": "项目 i18n 是 key-as-content + i18next-scanner 流程，本任务改 source key 必须按此规范，且要理解中文 locale fallback 行为"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "品牌字符串散落在 42 文件 / 94 处，跨层一致性核心；feature flag 一处定义、多处消费也是跨层契约（同 persistence-key 单一可信源同构）"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "feature flag 应当复用既有 constants/feature flag 机制（如存在），不另起一个文件"}
+{"file": ".trellis/spec/readest-app/frontend/quality-guidelines.md", "reason": "前端代码质量约束"}
+{"file": "apps/readest-app/DESIGN.md", "reason": "Readest 设计系统；品牌名变更需要确保不破坏既有 DESIGN.md 中提到的命名约定 / 文案规范"}

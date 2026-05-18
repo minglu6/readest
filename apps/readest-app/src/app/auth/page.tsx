@@ -40,8 +40,10 @@ export default function AuthPage() {
     <div className='bg-base-100 text-base-content flex min-h-screen items-center justify-center px-4 py-12'>
       <div className='w-full max-w-md space-y-6'>
         <header className='text-center'>
-          <h1 className='text-2xl font-semibold'>{_('Readest')}</h1>
-          <p className='text-base-content/70 mt-2 text-sm'>{_('Sign in to continue to Readest')}</p>
+          <h1 className='text-2xl font-semibold'>{_('SunReader')}</h1>
+          <p className='text-base-content/70 mt-2 text-sm'>
+            {_('Sign in to continue to SunReader')}
+          </p>
         </header>
 
         <div className='space-y-4'>

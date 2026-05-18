@@ -9,6 +9,7 @@ import { MdCloudSync, MdSync, MdSyncProblem } from 'react-icons/md';
 import { invoke, PermissionState } from '@tauri-apps/api/core';
 import { isTauriAppPlatform, isWebAppPlatform } from '@/services/environment';
 import { DOWNLOAD_READEST_URL } from '@/services/constants';
+import { ENABLE_NATIVE_DOWNLOADS } from '@/services/featureFlags';
 import { setBackupDialogVisible } from '@/app/library/components/BackupWindow';
 import { useAuth } from '@/context/AuthContext';
 import { useEnv } from '@/context/EnvContext';
@@ -362,7 +363,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onPullLibrary, setIsDropdow
           onClick={toggleOpenLastBooks}
         />
       )}
-      {appService?.hasUpdater && (
+      {ENABLE_NATIVE_DOWNLOADS && appService?.hasUpdater && (
         <MenuItem
           label={_('Check Updates on Start')}
           toggled={isAutoCheckUpdates}
@@ -418,7 +419,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onPullLibrary, setIsDropdow
           {!isPinEnabled && (
             <MenuItem
               label={_('Set PIN…')}
-              tooltip={_('Require a 4-digit PIN to open Readest')}
+              tooltip={_('Require a 4-digit PIN to open SunReader')}
               onClick={() => openAppLockDialog('set')}
             />
           )}
@@ -440,10 +441,12 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onPullLibrary, setIsDropdow
         </ul>
       </MenuItem>
       <hr aria-hidden='true' className='border-base-200 my-1' />
-      {isWebAppPlatform() && <MenuItem label={_('Download Readest')} onClick={downloadReadest} />}
-      <MenuItem label={_('About Readest')} onClick={showAboutReadest} />
+      {ENABLE_NATIVE_DOWNLOADS && isWebAppPlatform() && (
+        <MenuItem label={_('Download SunReader')} onClick={downloadReadest} />
+      )}
+      <MenuItem label={_('About SunReader')} onClick={showAboutReadest} />
       <MenuItem
-        label={_('Help improve Readest')}
+        label={_('Help improve SunReader')}
         description={isTelemetryEnabled ? _('Sharing anonymized statistics') : ''}
         toggled={isTelemetryEnabled}
         onClick={toggleTelemetry}

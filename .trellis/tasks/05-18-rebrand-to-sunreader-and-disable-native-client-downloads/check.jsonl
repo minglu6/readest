@@ -1,0 +1,6 @@
+{"file": "apps/readest-app/.claude/rules/verification.md", "reason": "完成前必须跑通的门禁：pnpm test / pnpm lint / i18next-scanner"}
+{"file": "apps/readest-app/.claude/rules/test-first.md", "reason": "核验 feature flag true/false 两态测试存在"}
+{"file": "apps/readest-app/docs/i18n.md", "reason": "核验 i18n 流程：source key 改了，scanner 运行无报错，fallback 行为正确"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "核验全 94 处品牌字符串无遗漏；feature flag 多消费点一致引用单一定义"}
+{"file": ".trellis/spec/readest-app/frontend/quality-guidelines.md", "reason": "前端质量门禁核验"}
+{"file": "apps/readest-app/DESIGN.md", "reason": "核验品牌名变更未破坏既有设计约定"}

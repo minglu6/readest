@@ -21,6 +21,7 @@ import { join } from '@tauri-apps/api/path';
 import { getLocale } from '@/utils/misc';
 import { setLastShownReleaseNotesVersion } from '@/helpers/updater';
 import { READEST_UPDATER_FILE, READEST_CHANGELOG_FILE } from '@/services/constants';
+import { ENABLE_NATIVE_DOWNLOADS } from '@/services/featureFlags';
 import Dialog from '@/components/Dialog';
 import Link from './Link';
 
@@ -295,7 +296,12 @@ export const UpdaterContent = ({
         checkAndroidUpdate();
       }
     };
-    if (appService?.hasUpdater && checkUpdate) {
+    // Native downloads are gated behind ENABLE_NATIVE_DOWNLOADS for the
+    // enterprise web-only build. When disabled we skip the proactive
+    // auto-check so the user never sees the "new version available"
+    // dialog or the download progress UI. The dialog can still be opened
+    // explicitly (`checkUpdate=false`) for read-only changelog viewing.
+    if (ENABLE_NATIVE_DOWNLOADS && appService?.hasUpdater && checkUpdate) {
       checkForUpdates();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -434,13 +440,16 @@ export const UpdaterContent = ({
           {checkUpdate ? (
             <div className='text-base-content flex-grow text-sm'>
               <h2 className='mb-4 text-center font-bold sm:text-start'>
-                {_('A new version of Readest is available!')}
+                {_('A new version of SunReader is available!')}
               </h2>
               <p className='mb-2'>
-                {_('Readest {{newVersion}} is available (installed version {{currentVersion}}).', {
-                  newVersion,
-                  currentVersion,
-                })}
+                {_(
+                  'SunReader {{newVersion}} is available (installed version {{currentVersion}}).',
+                  {
+                    newVersion,
+                    currentVersion,
+                  },
+                )}
               </p>
               <p className='mb-2'>{_('Download and install now?')}</p>
 
@@ -601,7 +610,7 @@ export const UpdaterWindow = () => {
     <Dialog
       id='updater_window'
       isOpen={isOpen}
-      title={checkUpdate ? _('Software Update') : _("What's New in Readest")}
+      title={checkUpdate ? _('Software Update') : _("What's New in SunReader")}
       onClose={() => setIsOpen(false)}
       boxClassName='sm:!w-[75%] sm:h-auto sm:!max-h-[85vh] sm:!max-w-2xl'
     >

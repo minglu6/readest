@@ -8,6 +8,7 @@ import { useOpenWithBooks } from '@/hooks/useOpenWithBooks';
 import { useOpenAnnotationLink } from '@/hooks/useOpenAnnotationLink';
 import { useSettingsStore } from '@/store/settingsStore';
 import { checkForAppUpdates, checkAppReleaseNotes } from '@/helpers/updater';
+import { ENABLE_NATIVE_DOWNLOADS } from '@/services/featureFlags';
 import { tauriHandleSetAlwaysOnTop } from '@/utils/window';
 import Reader from './components/Reader';
 
@@ -23,6 +24,13 @@ export default function Page() {
 
   useEffect(() => {
     const doCheckAppUpdates = async () => {
+      // Gate the proactive update / release-notes prompt behind
+      // ENABLE_NATIVE_DOWNLOADS so the enterprise web-only build never
+      // pops the "new version" dialog. The flag is the single source of
+      // truth for every native-download surface; leaving this call
+      // ungated would let the dialog appear if a future build re-enables
+      // hasUpdater while the flag stays off.
+      if (!ENABLE_NATIVE_DOWNLOADS) return;
       if (appService?.hasUpdater && settings.autoCheckUpdates) {
         await checkForAppUpdates(_);
       } else if (appService?.hasUpdater === false) {

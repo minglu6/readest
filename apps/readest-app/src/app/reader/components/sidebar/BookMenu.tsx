@@ -15,6 +15,7 @@ import { isWebAppPlatform } from '@/services/environment';
 import { eventDispatcher } from '@/utils/event';
 import { FIXED_LAYOUT_FORMATS } from '@/types/book';
 import { DOWNLOAD_READEST_URL } from '@/services/constants';
+import { ENABLE_NATIVE_DOWNLOADS } from '@/services/featureFlags';
 import { navigateToLogin } from '@/utils/nav';
 import { saveSysSettings, saveViewSettings } from '@/helpers/settings';
 import { setProofreadRulesVisibility } from '@/app/reader/components/ProofreadRules';
@@ -207,8 +208,10 @@ const BookMenu: React.FC<BookMenuProps> = ({ menuClassName, setIsDropdownOpen })
       />
       <MenuItem label={_('Reload Page')} shortcut='Shift+R' onClick={handleReloadPage} />
       <hr aria-hidden='true' className='border-base-200 my-1' />
-      {isWebAppPlatform() && <MenuItem label={_('Download Readest')} onClick={downloadReadest} />}
-      <MenuItem label={_('About Readest')} onClick={showAboutReadest} />
+      {ENABLE_NATIVE_DOWNLOADS && isWebAppPlatform() && (
+        <MenuItem label={_('Download SunReader')} onClick={downloadReadest} />
+      )}
+      <MenuItem label={_('About SunReader')} onClick={showAboutReadest} />
     </Menu>
   );
 };

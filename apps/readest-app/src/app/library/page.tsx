@@ -20,6 +20,7 @@ import { getDirPath, getFilename, joinPaths } from '@/utils/path';
 import { parseOpenWithFiles } from '@/helpers/openWith';
 import { isTauriAppPlatform, isWebAppPlatform } from '@/services/environment';
 import { checkForAppUpdates, checkAppReleaseNotes } from '@/helpers/updater';
+import { ENABLE_NATIVE_DOWNLOADS } from '@/services/featureFlags';
 import { impactFeedback } from '@tauri-apps/plugin-haptics';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 
@@ -291,6 +292,13 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
 
   useEffect(() => {
     const doCheckAppUpdates = async () => {
+      // Gate the proactive update / release-notes prompt behind
+      // ENABLE_NATIVE_DOWNLOADS so the enterprise web-only build never
+      // pops the "new version" dialog. The flag is the single source of
+      // truth for every native-download surface; leaving this call
+      // ungated would let the dialog appear if a future build re-enables
+      // hasUpdater while the flag stays off.
+      if (!ENABLE_NATIVE_DOWNLOADS) return;
       if (appService?.hasUpdater && settings.autoCheckUpdates) {
         await checkForAppUpdates(_);
       } else if (appService?.hasUpdater === false) {
