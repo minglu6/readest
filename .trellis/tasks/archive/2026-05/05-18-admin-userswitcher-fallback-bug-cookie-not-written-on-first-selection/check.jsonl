@@ -1,0 +1,2 @@
+{"file": "apps/readest-app/.claude/rules/test-first.md", "reason": "回归测试覆盖修复行为"}
+{"file": "apps/readest-app/.claude/rules/verification.md", "reason": "lint / test / build 全绿才算 done"}

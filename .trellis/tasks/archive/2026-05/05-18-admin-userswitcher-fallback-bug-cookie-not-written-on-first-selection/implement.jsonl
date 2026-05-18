@@ -1,0 +1,3 @@
+{"file": "apps/readest-app/.claude/rules/test-first.md", "reason": "test-first：写失败回归测试再修代码"}
+{"file": "apps/readest-app/.claude/rules/typescript.md", "reason": "无 any / 严格 TS"}
+{"file": ".trellis/spec/readest-admin/frontend/workflow-rules.md", "reason": "用户切换是交互工作流，需符合规范"}
