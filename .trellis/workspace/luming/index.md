@@ -9,7 +9,7 @@
 <!-- @@@auto:current-status -->
 
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 12
+- **Total Sessions**: 13
 - **Last Active**: 2026-05-18
 <!-- @@@/auto:current-status -->
 
@@ -21,7 +21,7 @@
 
 | File           | Lines | Status |
 | -------------- | ----- | ------ |
-| `journal-1.md` | ~407  | Active |
+| `journal-1.md` | ~439  | Active |
 
 <!-- @@@/auto:active-documents -->
 
@@ -33,6 +33,7 @@
 
 | #   | Date       | Title                                                                         | Commits                                                                            | Branch |
 | --- | ---------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------ |
+| 13  | 2026-05-18 | P1-3a smoke test + UserSwitcher fallback fix                                  | `9c7d5fab`                                                                         | `dev`  |
 | 12  | 2026-05-18 | P1-3a Admin CRUD UI + bootstrap spec + SSO dev-origin fix                     | `f39a0860`, `2c1fb98d`, `04096a4f`, `f0a4d72f`, `b305643e`, `5faa943b`             | `dev`  |
 | 11  | 2026-05-18 | Rebrand readest-admin to SunReader Admin (spillover)                          | `f4651b46`                                                                         | `dev`  |
 | 10  | 2026-05-18 | Admin Books List Page + 6 SGTP Atoms + Business Glossary                      | `c0a84421`                                                                         | `dev`  |

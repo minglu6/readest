@@ -404,3 +404,35 @@ Session 8 rebrand 任务的 admin spillover：5 处 'Readest' → 'SunReader' �
 ### Next Steps
 
 - None - task complete
+
+## Session 13: P1-3a smoke test + UserSwitcher fallback fix
+
+**Date**: 2026-05-18
+**Task**: P1-3a smoke test + UserSwitcher fallback fix
+**Branch**: `dev`
+
+### Summary
+
+手测 P1-3a admin UI 在浏览器实际跑一遍时抓到一个 trellis-implement / trellis-check 都漏的 UX bug：首次访问 /books cookie 为空，AdminLayout 把 currentUser fallback 成 'admin'，UserSwitcher 的 handleSelect 早退检查 `if (next === currentUser) return;` 直接跳过 POST，cookie 永远写不上 → 页面始终显示未登录。trellis-implement 当时是 curl + X-Mock-User header 验证的，没走 UI fallback 路径。修法：drop 早退分支让 selection 始终 POST。Set-Cookie 幂等，再选一次同一用户只是重写 cookie + reload。inverted 对应单测从'不发 POST'到'仍发 POST + reload'。本会话从 4097 admin tests 之外 + 142 admin tests 增长到 143 admin tests，lint/build/test 全绿。chrome MCP 端到端确认：cookie 清空 → 访问 → 点 admin → 列表 3 条渲染正常。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash       | Message       |
+| ---------- | ------------- |
+| `9c7d5fab` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
