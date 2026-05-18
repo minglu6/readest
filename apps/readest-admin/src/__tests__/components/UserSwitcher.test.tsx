@@ -34,6 +34,21 @@ describe('<UserSwitcher />', () => {
     expect(screen.getByText('admin')).toBeTruthy();
   });
 
+  it('renders the dropdown roster sourced from listMockUsersForUI()', () => {
+    // Regression: the option labels MUST come from `libs/auth.ts` (mock user
+    // roster) + `libs/business.ts` (department + secrecy labels). If anyone
+    // inlines a hardcoded label here again, this test fails because the
+    // labels would drift from the canonical glossary.
+    render(<UserSwitcher currentUser='admin' />);
+    fireEvent.click(screen.getByRole('button', { name: /admin/ }));
+    // admin → 全公司 / 核心 (departments = ['*'], maxSecrecy = 3)
+    expect(screen.getByRole('option', { name: /admin（全公司 \/ 核心）/ })).toBeTruthy();
+    // alice → 人力资源 / 一般 (departments = ['HR'], maxSecrecy = 1)
+    expect(screen.getByRole('option', { name: /alice（人力资源 \/ 一般）/ })).toBeTruthy();
+    // bob → 工程部 / 重要 (departments = ['ENG'], maxSecrecy = 2)
+    expect(screen.getByRole('option', { name: /bob（工程部 \/ 重要）/ })).toBeTruthy();
+  });
+
   it('opens the dropdown on click', () => {
     render(<UserSwitcher currentUser='admin' />);
     expect(screen.queryByRole('listbox')).toBeNull();

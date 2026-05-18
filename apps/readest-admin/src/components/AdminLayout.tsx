@@ -65,7 +65,7 @@ export default async function AdminLayout({ children }: AdminLayoutProps) {
             <li>
               <Link
                 href='/books'
-                className='gap-icon-gap px-page-x text-body-sm flex items-center py-2 text-[#333333] hover:bg-[#F2F3F7]'
+                className='gap-icon-gap px-page-x text-body-sm hover:bg-table-head-background flex items-center py-2 text-[#333333]'
               >
                 {/* SGTP §6.1 line icon, 20x20 menu size (§6.2). Selected state
                     would swap the secondary stroke to `#FF7900` per §6.3

@@ -65,6 +65,37 @@ export async function getUserPermissions(userCode: string): Promise<UserPermissi
   return MOCK_USERS[userCode] ?? null;
 }
 
+/**
+ * UI-facing snapshot of the mock user roster. The Admin top-bar dropdown
+ * (`<UserSwitcher />`) consumes this so the roster lives in **one** place —
+ * adding a fourth mock user means editing `MOCK_USERS` here and the dropdown
+ * picks it up automatically.
+ *
+ * Returns `{ userCode, primaryDepartment, maxSecrecy }` per row — the
+ * `primaryDepartment` is the first non-wildcard department, or `'*'` for
+ * company-wide users. Localized labels (`人力资源`, `公开`, etc.) are NOT
+ * baked in here — that's the UI layer's job via `getDepartmentLabel` /
+ * `getSecrecyLabel` from `libs/business.ts`.
+ *
+ * P1 SSO: this disappears alongside `MOCK_USERS`. The dropdown either
+ * disappears (real auth) or pivots to "switch identity" devtool that
+ * sources its list from the SSO directory.
+ */
+export type MockUserRow = {
+  userCode: string;
+  /** First department code, or `'*'` when the user is company-wide. */
+  primaryDepartment: string;
+  maxSecrecy: SecrecyLevel;
+};
+
+export function listMockUsersForUI(): ReadonlyArray<MockUserRow> {
+  return Object.values(MOCK_USERS).map((u) => ({
+    userCode: u.userCode,
+    primaryDepartment: u.departments[0] ?? '*',
+    maxSecrecy: u.maxSecrecy,
+  }));
+}
+
 const MOCK_USER_HEADER = 'X-Mock-User';
 export const MOCK_USER_COOKIE = 'mock-user';
 

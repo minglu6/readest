@@ -86,7 +86,7 @@ export default function Drawer({
             type='button'
             onClick={onClose}
             aria-label='关闭抽屉'
-            className='hover:text-text-primary inline-flex h-8 w-8 items-center justify-center rounded-md text-[#61666B] hover:bg-[#F2F3F7]'
+            className='hover:text-text-primary hover:bg-table-head-background inline-flex h-8 w-8 items-center justify-center rounded-md text-[#61666B]'
           >
             <svg
               width='20'

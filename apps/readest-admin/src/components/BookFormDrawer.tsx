@@ -200,7 +200,7 @@ export default function BookFormDrawer({ open, mode, onClose, onSuccess }: BookF
                 setFile(next);
                 if (next) setFileError(null);
               }}
-              className='text-body-sm text-text-primary file:text-text-primary block w-full file:mr-2 file:rounded-md file:border-0 file:bg-[#F2F3F7] file:px-3 file:py-1'
+              className='text-body-sm text-text-primary file:text-text-primary file:bg-table-head-background block w-full file:mr-2 file:rounded-md file:border-0 file:px-3 file:py-1'
             />
           </FormField>
         ) : null}

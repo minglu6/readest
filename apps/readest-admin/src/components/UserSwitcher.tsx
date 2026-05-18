@@ -21,8 +21,9 @@
  *   colors: bg `#FFFFFF`, hover `#F2F3F7`, selected text `#FF9233`).
  * - All hex literals come from the spec; no new visual tokens introduced.
  */
-import { useEffect, useRef, useState } from 'react';
-import { getSecrecyLabel } from '../libs/business';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { getDepartmentLabel, getSecrecyLabel } from '../libs/business';
+import { listMockUsersForUI } from '../libs/auth';
 import Button from './Button';
 
 export interface UserSwitcherProps {
@@ -32,18 +33,27 @@ export interface UserSwitcherProps {
   options?: ReadonlyArray<{ value: string; label: string }>;
 }
 
-// Mock user descriptors. The secrecy label is sourced from `business.ts` so
-// the dropdown can't drift away from the canonical Chinese terms. The
-// `(SUPER_ADMIN)` suffix is the only non-business string here and it sits
-// alongside the userCode rather than a book-level field.
-const DEFAULT_OPTIONS = [
-  { value: 'admin', label: 'admin（超级管理员）' },
-  { value: 'alice', label: `alice（HR / ${getSecrecyLabel(1)}）` },
-  { value: 'bob', label: `bob（ENG / ${getSecrecyLabel(2)}）` },
-] as const;
+/**
+ * Build the dropdown options from the canonical mock user roster
+ * (`libs/auth.ts → MOCK_USERS`) and the canonical business glossary
+ * (`libs/business.ts → DEPARTMENTS / SECRECY_LEVELS`).
+ *
+ * `'*'` (company-wide) departments render the `'全公司'` label from
+ * `DEPARTMENTS` rather than inventing a new string here — that way the
+ * UserSwitcher never re-declares any business vocabulary.
+ */
+function buildDefaultOptions(): ReadonlyArray<{ value: string; label: string }> {
+  return listMockUsersForUI().map((u) => ({
+    value: u.userCode,
+    label: `${u.userCode}（${getDepartmentLabel(u.primaryDepartment)} / ${getSecrecyLabel(u.maxSecrecy)}）`,
+  }));
+}
 
 export default function UserSwitcher({ currentUser, options }: UserSwitcherProps) {
-  const opts = options ?? DEFAULT_OPTIONS;
+  // Defaults are derived from the canonical mock-user roster + business
+  // glossary. Memoize so we don't rebuild every render.
+  const defaults = useMemo(buildDefaultOptions, []);
+  const opts = options ?? defaults;
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -131,7 +141,9 @@ export default function UserSwitcher({ currentUser, options }: UserSwitcherProps
               'cursor-pointer px-3 py-2 text-body-sm',
               // SGTP §9.2 dropdown panel: default text `#353D50`, hover bg `#F2F3F7`.
               // Selected uses `#FFFAF5` bg + `#FF9233` text (primary).
-              selected ? 'bg-[#FFFAF5] text-primary' : 'text-[#353D50] hover:bg-[#F2F3F7]',
+              selected
+                ? 'bg-[#FFFAF5] text-primary'
+                : 'hover:bg-table-head-background text-[#353D50]',
             ].join(' ');
             return (
               <button

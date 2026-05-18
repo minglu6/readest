@@ -38,7 +38,7 @@ export const auditLog = pgTable('audit_log', {
   id: uuid('id').primaryKey().defaultRandom(),
   userCode: text('user_code').notNull(),
   bookId: uuid('book_id').references(() => books.id, { onDelete: 'set null' }),
-  action: text('action').notNull(), // 'view' | 'download' | 'upload' | 'delete' | ...
+  action: text('action').notNull(), // 'view' | 'download' | 'upload' | 'update' | 'delete' (see libs/audit.ts AuditAction)
   details: jsonb('details'), // free-form: ip / progress / etc.
   ts: timestamp('ts', { withTimezone: false }).defaultNow().notNull(),
 });
