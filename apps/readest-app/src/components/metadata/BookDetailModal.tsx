@@ -5,6 +5,7 @@ import { Book } from '@/types/book';
 import { BookMetadata } from '@/libs/document';
 import { useEnv } from '@/context/EnvContext';
 import { useThemeStore } from '@/store/themeStore';
+import { useExportEnabled } from '@/hooks/useExportEnabled';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useMetadataEdit } from './useMetadataEdit';
 import { DeleteAction } from '@/types/system';
@@ -49,6 +50,7 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
   const _ = useTranslation();
   const { envConfig, appService } = useEnv();
   const { safeAreaInsets } = useThemeStore();
+  const exportEnabled = useExportEnabled();
   const [activeDeleteAction, setActiveDeleteAction] = useState<DeleteAction | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [editMode, setEditMode] = useState(false);
@@ -172,6 +174,9 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
   };
 
   const handleBookExport = async () => {
+    // Defense in depth: the icon is hidden in BookDetailView, but if any
+    // future caller wires this handler differently it still no-ops.
+    if (!exportEnabled) return;
     setIsLoading(true);
     setTimeout(async () => {
       const success = await appService?.exportBook(book);

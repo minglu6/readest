@@ -100,3 +100,15 @@ describe('BookDetailView delete dropdown layout', () => {
     expect(menu!.className).toContain('!relative');
   });
 });
+
+describe('BookDetailView export gating', () => {
+  it('does not render the "Export Book" icon when export is disabled', () => {
+    // `useExportEnabled` is hardcoded `false` for the iSungrow MVP — even
+    // though `onExport` is provided AND the book has `downloadedAt`, the
+    // icon must stay out of the DOM. This is the visible half of the
+    // five-entry export ban; the service-layer `exportBook` short-circuit
+    // is the safety net.
+    const { queryByTitle } = renderView({ onExport: vi.fn() });
+    expect(queryByTitle('Export Book')).toBeNull();
+  });
+});

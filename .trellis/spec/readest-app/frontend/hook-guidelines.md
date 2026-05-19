@@ -45,7 +45,7 @@ Reference: `src/hooks/useTheme.ts` — reads `useEnv` + 3 stores + sub-hook `use
 
 ---
 
-## Three concrete patterns
+## Four concrete patterns
 
 ### Subscribed to a store
 
@@ -72,6 +72,24 @@ The hook is the only place the raw API is touched. Components stay platform-agno
 When two stores need to coordinate, write a hook that pulls both and exposes a higher-level operation. Example: `useSync` reads sync store + library store, exposes `pull`/`push` operations.
 
 Don't orchestrate across stores inside a component — components should observe state, not coordinate it.
+
+### Cross-boundary feature gate
+
+When a feature flag must be read both **inside React** (components, hooks) and **outside React** (services, helpers, event handlers detached from a render tree), ship it as a **pair**: a plain function plus a thin hook wrapper.
+
+```ts
+// src/helpers/export.ts
+export const isExportEnabled = (): boolean => false; // future: read from settings
+
+// src/hooks/useExportEnabled.ts
+export const useExportEnabled = (): boolean => isExportEnabled();
+```
+
+Component code calls `useExportEnabled()`. Service / non-React code calls `isExportEnabled()`. Both resolve to the same single source of truth, so flipping the future implementation (e.g. to `useSettingsStore.settings.exportDisabled`) is a one-file change.
+
+**Don't** expose only a hook — services can't call hooks. **Don't** expose only a plain function — components that use it lose the ESLint `react-hooks/exhaustive-deps` signal when the gate eventually becomes reactive.
+
+**Gate at the caller when the underlying method is shared.** If you're disabling a feature whose service-layer entry point is reused by other callers (e.g. `appService.saveFile` is used by both annotation export AND library backup), do **not** gate inside the service method — you'll silently break the unrelated caller. Gate at the export-specific caller (`handleConfirmExport`), and leave the shared method untouched. Service-side gating is only safe when the method is single-purpose (e.g. `appService.exportBook`).
 
 ---
 

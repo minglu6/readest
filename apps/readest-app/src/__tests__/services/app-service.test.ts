@@ -329,6 +329,20 @@ describe('BaseAppService', () => {
     });
   });
 
+  describe('exportBook gating', () => {
+    test('refuses to export and never reaches BookSvc.exportBook when export is disabled', async () => {
+      // `isExportEnabled()` is hardcoded `false` for the iSungrow private
+      // deployment. Even if a UI gate is bypassed and `exportBook` is
+      // invoked directly (e.g. via dev tools), no I/O may occur.
+      const book = { hash: 'h1', title: 'Book', format: 'EPUB' } as Parameters<
+        typeof service.exportBook
+      >[0];
+      const result = await service.exportBook(book);
+      expect(result).toBe(false);
+      expect(BookSvc.exportBook).not.toHaveBeenCalled();
+    });
+  });
+
   describe('runMigrations', () => {
     test('runs migration when version is lower', async () => {
       vi.mocked(mockFs.exists).mockResolvedValue(true);

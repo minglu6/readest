@@ -12,6 +12,7 @@ import {
 
 import { Book } from '@/types/book';
 import { BookMetadata } from '@/libs/document';
+import { useExportEnabled } from '@/hooks/useExportEnabled';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useEnv } from '@/context/EnvContext';
@@ -56,6 +57,7 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
   const _ = useTranslation();
   const { envConfig } = useEnv();
   const { settings } = useSettingsStore();
+  const exportEnabled = useExportEnabled();
 
   const toggleSeriesCollapse = () => {
     saveSysSettings(envConfig, 'metadataSeriesCollapsed', !settings.metadataSeriesCollapsed);
@@ -144,7 +146,7 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
                 <MdOutlineCloudUpload className='fill-base-content' />
               </button>
             )}
-            {book.downloadedAt && onExport && (
+            {book.downloadedAt && onExport && exportEnabled && (
               <button onClick={onExport} title={_('Export Book')}>
                 <MdSaveAlt className='fill-base-content' />
               </button>

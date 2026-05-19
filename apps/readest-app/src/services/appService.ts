@@ -24,6 +24,7 @@ import { CustomFont, CustomFontInfo } from '@/styles/fonts';
 import type { ImportedDictionary } from './dictionaries/types';
 import type { SelectedFile } from '@/hooks/useFileSelector';
 
+import { isExportEnabled } from '@/helpers/export';
 import * as BookSvc from './bookService';
 import * as CloudSvc from './cloudService';
 import * as DictSvc from './dictionaries/dictionaryService';
@@ -363,6 +364,14 @@ export abstract class BaseAppService implements AppService {
   }
 
   async exportBook(book: Book): Promise<boolean> {
+    // Service-layer safety net. UI entry points (BookDetailView "Export
+    // Book", BookDetailModal.handleBookExport) are already hidden / gated,
+    // but if any future caller (CLI, automation, dev-tools) reaches this
+    // method we still refuse to write to disk.
+    if (!isExportEnabled()) {
+      console.warn('[export] disabled — exportBook ignored');
+      return false;
+    }
     return BookSvc.exportBook(
       this.fs,
       book,

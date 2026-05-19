@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import React, { useState, useMemo, useEffect } from 'react';
 import { marked } from 'marked';
 import { useEnv } from '@/context/EnvContext';
+import { useExportEnabled } from '@/hooks/useExportEnabled';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useReaderStore } from '@/store/readerStore';
 import { BookNote, BooknoteGroup, NoteExportConfig } from '@/types/book';
@@ -42,6 +43,7 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
   const { envConfig } = useEnv();
   const { getViewSettings } = useReaderStore();
   const viewSettings = getViewSettings(bookKey);
+  const exportEnabled = useExportEnabled();
 
   const defaultTemplate = `## {{ title }}
 **${_('Author')}**: {{ author }}
@@ -270,6 +272,11 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
     };
     onExport(markdownPreview, !!exportConfig.exportAsPlainText, sharePosition);
   };
+
+  // Defense in depth: even if the caller forgets to gate the mount, the
+  // dialog itself refuses to render when export is disabled. Hooks above
+  // run unconditionally so the Rules of Hooks stay satisfied.
+  if (!exportEnabled) return null;
 
   return (
     <Dialog

@@ -46,6 +46,8 @@ import DictionaryPopup from './DictionaryPopup';
 import DictionarySheet from './DictionarySheet';
 import TranslatorPopup from './TranslatorPopup';
 import useShortcuts from '@/hooks/useShortcuts';
+import { isExportEnabled } from '@/helpers/export';
+import { useExportEnabled } from '@/hooks/useExportEnabled';
 import ProofreadPopup from './ProofreadPopup';
 import { setProofreadRulesVisibility } from '@/app/reader/components/ProofreadRules';
 import ExportMarkdownDialog from './ExportMarkdownDialog';
@@ -61,6 +63,7 @@ const Annotator: React.FC<{ bookKey: string }> = ({ bookKey }) => {
   const { setNotebookVisible, setNotebookNewAnnotation } = useNotebookStore();
   const { listenToNativeTouchEvents } = useDeviceControlStore();
   const { loadCustomDictionaries } = useCustomDictionaryStore();
+  const exportEnabled = useExportEnabled();
 
   useNotesSync(bookKey);
   useReadwiseSync(bookKey);
@@ -852,6 +855,9 @@ const Annotator: React.FC<{ bookKey: string }> = ({ bookKey }) => {
   const handleExportMarkdown = async (event: CustomEvent) => {
     const { bookKey: exportBookKey } = event.detail;
     if (bookKey !== exportBookKey) return;
+    // Belt-and-braces: the UI entry points (BookMenu "Export Annotations")
+    // are hidden, but a stray event dispatch must still no-op.
+    if (!isExportEnabled()) return;
 
     const { bookDoc, book } = bookData;
     if (!bookDoc || !book || !bookDoc.toc) return;
@@ -899,6 +905,14 @@ const Annotator: React.FC<{ bookKey: string }> = ({ bookKey }) => {
   ) => {
     const { book } = bookData;
     if (!book) return;
+    // Annotation export is the gated path. `saveFile` itself stays
+    // un-gated because `backupService.createUserBackup` shares it for
+    // non-export purposes (settings/library backup), so we short-circuit
+    // here at the only caller that means "user-facing export".
+    if (!isExportEnabled()) {
+      console.warn('[export] disabled — annotation export ignored');
+      return;
+    }
 
     setTimeout(() => {
       // Delay to ensure it won't be overridden by system clipboard actions
@@ -1069,7 +1083,7 @@ const Annotator: React.FC<{ bookKey: string }> = ({ bookKey }) => {
           onStartEdit={handleStartEditAnnotation}
         />
       )}
-      {showExportDialog && exportData && bookData.book && (
+      {exportEnabled && showExportDialog && exportData && bookData.book && (
         <ExportMarkdownDialog
           bookKey={bookKey}
           isOpen={showExportDialog}

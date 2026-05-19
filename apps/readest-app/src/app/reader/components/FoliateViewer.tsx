@@ -73,6 +73,7 @@ import Spinner from '@/components/Spinner';
 import KOSyncConflictResolver from './KOSyncResolver';
 import ImageViewer from './ImageViewer';
 import TableViewer from './TableViewer';
+import WatermarkOverlay from './WatermarkOverlay';
 
 declare global {
   interface Window {
@@ -795,6 +796,14 @@ const FoliateViewer: React.FC<{
         {...mouseHandlers}
         {...touchHandlers}
       />
+      {/*
+        Watermark sits as an absolutely-positioned sibling of the foliate
+        container — outside the foliate-view custom element / iframe so
+        DOM mutations inside the book content cannot remove it, and the
+        host React tree retains exclusive control over its lifecycle.
+        See PRD `05-19-disable-export-and-add-reading-watermark`.
+      */}
+      <WatermarkOverlay />
       <ParagraphControl bookKey={bookKey} viewRef={viewRef} gridInsets={gridInsets} />
       {((!docLoaded.current && loading) || viewState?.loading) && (
         <div className='absolute left-0 top-0 z-10 flex h-full w-full items-center justify-center'>
