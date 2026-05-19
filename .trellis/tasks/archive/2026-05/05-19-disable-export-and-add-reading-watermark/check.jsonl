@@ -1,0 +1,7 @@
+{"file": ".trellis/spec/readest-app/frontend/quality-guidelines.md", "reason": "整体质量基线：lint / typecheck / 测试 / 提交标准"}
+{"file": ".trellis/spec/readest-app/frontend/hook-guidelines.md", "reason": "校验 useExportEnabled 与 WatermarkOverlay 内部 hook 用法的合规性"}
+{"file": ".trellis/spec/readest-app/frontend/component-guidelines.md", "reason": "校验 WatermarkOverlay 的组件结构 / props / 命名"}
+{"file": ".trellis/spec/readest-app/frontend/state-management.md", "reason": "校验对 useAuth / themeStore 的订阅方式正确"}
+{"file": ".trellis/spec/readest-app/frontend/type-safety.md", "reason": "校验新增接口签名严格"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "校验 UI / service 双拦截一致性，避免某层漏拦"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "校验未重复造轮子（已有 overlay 模式 / auth/themes hook 用法）"}

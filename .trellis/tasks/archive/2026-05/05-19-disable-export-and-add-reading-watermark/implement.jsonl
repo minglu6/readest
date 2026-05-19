@@ -1,0 +1,7 @@
+{"file": ".trellis/spec/readest-app/frontend/hook-guidelines.md", "reason": "新增 useExportEnabled hook，需要符合本仓 hook 命名 / 依赖 / 副作用约定；WatermarkOverlay 内部 useAuth/useThemeStore + MutationObserver 副作用也要遵守"}
+{"file": ".trellis/spec/readest-app/frontend/component-guidelines.md", "reason": "新增 WatermarkOverlay 是个 reader 子组件，需要按本仓组件分层 / 命名 / props 约定写"}
+{"file": ".trellis/spec/readest-app/frontend/state-management.md", "reason": "WatermarkOverlay 要读 useAuth (Context) 与 themeStore (Zustand)，订阅/读取方式要符合 store/Context 约定；同时近期登出修复在该 spec 加了 keepLogin gotcha，需要留意 settings 字段使用"}
+{"file": ".trellis/spec/readest-app/frontend/directory-structure.md", "reason": "useExportEnabled 放 hooks/、WatermarkOverlay 放 app/reader/components/ 还是 components/ 需要按目录约定决定"}
+{"file": ".trellis/spec/readest-app/frontend/type-safety.md", "reason": "新增 hook / 组件签名、SVG data URI 拼接的字符串类型、MutationObserver callback 类型都要严格"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "动手前盘点是否已有 overlay 组件 / hook 可复用（HeaderBar / FooterBar 的定位模式 / 既有 useAuth 等）"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "禁导出是跨 UI 层 + service 层双拦截，需要按本指南规划执行点（hook 在 React、常量 in services 兜底）"}
