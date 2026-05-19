@@ -436,3 +436,36 @@ Session 8 rebrand 任务的 admin spillover：5 处 'Readest' → 'SunReader' �
 ### Next Steps
 
 - None - task complete
+
+## Session 14: P0-1 iSungrow SSO integration for SunReader Admin
+
+**Date**: 2026-05-19
+**Task**: P0-1 iSungrow SSO integration for SunReader Admin
+**Branch**: `dev`
+
+### Summary
+
+把 admin app 从 P1-3a 的 mock 鉴权升级到真实 iSungrow OAuth2 SSO。Brainstorm 收敛 5 个 Q：mock 保留作 dev fallback / 本地 admin_users 表（seed lightmanlu super_admin）/ migration 重命名 audit_log.user_code → user_no 对齐 C 端 ADR-3 / localStorage 主存 + cookie 镜像（access_token 非 httpOnly、refresh_token httpOnly）/ UserSwitcher dev 仅显示。Stage B 凭证验证：admin client_id (ai8fadeab...) + secret (Bu5D8t) 在 IAM SIT 接受，authorize endpoint 跳转正确、token endpoint 接受 secret 拒绝 bogus code。Stage A 落 15 new + 9 modified files：SungrowSSOProvider + sungrow-bff（port C 端 verbatim）、auth/page + callback、3 个 BFF route（exchange/refresh/logout）、middleware（公共路径 + 生产 SSO guard）、LogoutButton、admin_users / audit_user_no 两个 migration、libs/auth 重写（cookie 优先 + dev fallback）。trellis-check 抓 1 个 CRITICAL bug（middleware isPublicPath trailing-slash 不匹配，production 会把 /api/auth/sungrow/\* 也重定向到 /auth、deadlock OAuth dance）+ 加 11 个 middleware 回归测试。chrome 实测全链路：admin 跳 IAM 登录页（标题正确显示'阳光读书管理端'）→ 点登录 → POST /api/auth/sungrow/exchange 200 → 跳 /books 看到 lightmanlu super_admin 视角 3 本书。修复 3 处实施漏的小 bug：next.config.mjs allowedDevOrigins 自动加 SSO redirect host（跟 readest-app 同源问题）、AdminLayout.isAuthPath 只查 x-pathname 不查 Next.js 残留 next-url（修首次跳转 chrome 不显示）、UserSwitcher 退出按钮接通 LogoutButton（dev 模式不再 placeholder）。测试 143 → 180 全绿，lint clean，build clean。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash       | Message       |
+| ---------- | ------------- |
+| `8e196d70` | (see git log) |
+| `a6fbdfbb` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
