@@ -9,7 +9,7 @@
 <!-- @@@auto:current-status -->
 
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 14
+- **Total Sessions**: 15
 - **Last Active**: 2026-05-19
 <!-- @@@/auto:current-status -->
 
@@ -21,7 +21,7 @@
 
 | File           | Lines | Status |
 | -------------- | ----- | ------ |
-| `journal-1.md` | ~472  | Active |
+| `journal-1.md` | ~504  | Active |
 
 <!-- @@@/auto:active-documents -->
 
@@ -33,6 +33,7 @@
 
 | #   | Date       | Title                                                                         | Commits                                                                            | Branch |
 | --- | ---------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------ |
+| 15  | 2026-05-19 | 登出清缓存 + 回 /auth：修 library 仍可见旧用户书                              | `b250cb8b`                                                                         | `dev`  |
 | 14  | 2026-05-19 | P0-1 iSungrow SSO integration for SunReader Admin                             | `8e196d70`, `a6fbdfbb`                                                             | `dev`  |
 | 13  | 2026-05-18 | P1-3a smoke test + UserSwitcher fallback fix                                  | `9c7d5fab`                                                                         | `dev`  |
 | 12  | 2026-05-18 | P1-3a Admin CRUD UI + bootstrap spec + SSO dev-origin fix                     | `f39a0860`, `2c1fb98d`, `04096a4f`, `f0a4d72f`, `b305643e`, `5faa943b`             | `dev`  |

@@ -469,3 +469,35 @@ Session 8 rebrand 任务的 admin spillover：5 处 'Readest' → 'SunReader' �
 ### Next Steps
 
 - None - task complete
+
+## Session 15: 登出清缓存 + 回 /auth：修 library 仍可见旧用户书
+
+**Date**: 2026-05-19
+**Task**: 登出清缓存 + 回 /auth：修 library 仍可见旧用户书
+**Branch**: `dev`
+
+### Summary
+
+修复登出后 library/bookshelf 仍可见上一用户书的隐私 bug。改造 handleLogout 为：11 个 user-bound zustand store reset → 4 个 custom-asset settings keys 清空 → appService.clearLocalLibraryMetadata() 删 library.json + .bak（保留 epub/pdf 二进制和阅读偏好）→ AuthContext.logout() → router.replace('/auth') → fire-and-forget SSO 请求。SungrowSSOProvider.logout() 从 window.location 硬跳改成 fetch no-cors + keepalive，SSO 不可达不再卡 UI。trellis-check 发现并修复 AC-2：keepLogin 字段在本仓语义是"未认证自动跳 /auth"而非"是否记住登录"，登出时必须保持 true 否则守卫失效；该陷阱沉淀到 state-management.md。新增 47 个测试，4144 全过。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash       | Message       |
+| ---------- | ------------- |
+| `b250cb8b` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
