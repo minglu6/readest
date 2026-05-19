@@ -12,8 +12,9 @@
  *   chrome (no shadow per §7.5).
  * - Clicking opens a dropdown with the three options (admin / alice / bob).
  *   Selecting one POSTs `/api/admin/mock-user` then reloads.
- * - A separate "退出" button is rendered next to the dropdown — disabled in
- *   P1-3a (no real auth yet), but the chrome is in place.
+ * - A separate "退出" button (the shared `<LogoutButton />`) is rendered
+ *   next to the dropdown. P0-1 wired this to the SSO logout flow so dev
+ *   testers can clear the SSO cookies + localStorage and bounce to /auth.
  *
  * SGTP compliance:
  *
@@ -23,8 +24,9 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getDepartmentLabel, getSecrecyLabel } from '../libs/business';
-import { listMockUsersForUI } from '../libs/auth';
+import { listMockUsersForUI } from '../libs/mock-users';
 import Button from './Button';
+import LogoutButton from './LogoutButton';
 
 export interface UserSwitcherProps {
   /** Currently active mock user code, e.g. 'admin'. */
@@ -129,9 +131,11 @@ export default function UserSwitcher({ currentUser, options }: UserSwitcherProps
           </svg>
         </span>
       </Button>
-      <Button variant='secondary' disabled aria-label='退出 (P1-3a placeholder)'>
-        退出
-      </Button>
+      {/* Dev-mode logout: reuse the production LogoutButton so the SSO
+          clear-cookie + clear-localStorage + redirect-to-/auth flow runs
+          uniformly. P1-3a originally rendered a disabled placeholder here
+          because real auth wasn't wired yet. */}
+      <LogoutButton />
       {open ? (
         <div
           role='listbox'

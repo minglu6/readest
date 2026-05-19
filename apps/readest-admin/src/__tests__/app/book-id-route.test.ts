@@ -198,7 +198,9 @@ describe('PUT /api/admin/books/:id', () => {
     expect(writeAuditMock).toHaveBeenCalledTimes(1);
     const writeArg = writeAuditMock.mock.calls[0]![1]!;
     expect(writeArg.action).toBe('update');
-    expect(writeArg.userCode).toBe('admin');
+    // SSO migration: audit_log is now keyed by iSungrow userNo. Mock dev users
+    // carry the `'mock-'` prefix so they cannot collide with real numeric IDs.
+    expect(writeArg.userNo).toBe('mock-admin');
     expect(writeArg.details).toMatchObject({ kind: 'update' });
   });
 });

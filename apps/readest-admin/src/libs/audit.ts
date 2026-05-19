@@ -92,7 +92,13 @@ export function snapshotBook(book: BookWithMetadata): SerializedBookSnapshot {
 }
 
 export type WriteAuditInput = {
-  userCode: string;
+  /**
+   * iSungrow `userNo` (machine PK, ADR-3 — matches C-side). For dev / test
+   * mock users (`admin`, `alice`, `bob`) callers should pass the `'mock-'`
+   * prefixed string the resolver returns so the row can never collide with
+   * a real numeric iSungrow user number.
+   */
+  userNo: string;
   /** `null` for `delete` — FK is `ON DELETE SET NULL` so the row survives. */
   bookId: string | null;
   action: AuditAction;
@@ -110,7 +116,7 @@ export async function writeAudit(db: Db, input: WriteAuditInput): Promise<string
   const [row] = await db
     .insert(auditLog)
     .values({
-      userCode: input.userCode,
+      userNo: input.userNo,
       bookId: input.bookId,
       action: input.action,
       details: input.details,

@@ -1,28 +1,41 @@
 /**
- * Mock auth + visibility filter for P0-2.
+ * Auth + visibility filter for SunReader Admin.
  *
- * IMPORTANT (P0→P1 contract): `getUserPermissions` is the **only** function
- * that needs to change when iSungrow SSO ships in P1. Every other module
- * (routes, OPDS, audit) imports the user object through this file and is
- * agnostic to where it came from.
+ * P0-1 (this iteration): replace the P0-2 mock-only resolver with a real
+ * iSungrow SSO resolution, falling back to the mock path in dev / test.
  *
- * - All readers MUST import from this module — never read `MOCK_USERS`
- *   directly, never re-implement the filter logic at the call site.
- * - The header contract (`X-Mock-User`) is also localized here so the same
- *   swap can replace it with a JWT/cookie/SSO check without touching routes.
+ *   production  → `sso-access-token` cookie required; absence ⇒ 401.
+ *   dev / test  → SSO cookie wins if present; else fall back to
+ *                 `X-Mock-User` header or `mock-user` cookie (legacy path).
+ *
+ * Contract preserved: every caller still imports `UserPermissions`,
+ * `resolveUserFromRequest`, `filterBooksForUser`, `bookVisibleToUser` from
+ * this module. The shape of `UserPermissions` is augmented (added `userNo`)
+ * but field names from P0-2 stay so existing code compiles unchanged.
  */
 
-import type { BookMetadataRow, BookRow } from '../db/schema';
+import { eq } from 'drizzle-orm';
+import { getDb, type Db } from '@/db/client';
+import { adminUsers } from '@/db/schema';
+import type { BookMetadataRow, BookRow } from '@/db/schema';
 import type { SecrecyLevel } from './business';
+import { MOCK_USERS, type UserRole } from './mock-users';
 
-export type UserRole = 'SUPER_ADMIN' | 'NORMAL_USER';
 // `SecrecyLevel` is sourced from `./business` so the enum value-set
 // (`SECRECY_LEVELS`) and the type stay in lockstep. Re-export to preserve
 // the historical `auth.ts` surface for callers that imported it from here.
 export type { SecrecyLevel };
+export type { UserRole };
 
 export type UserPermissions = {
   userCode: string;
+  /**
+   * iSungrow `userNo` — the machine PK we write into `audit_log.user_no`
+   * (ADR-3 alignment with C-side). For dev / test mock users we prefix
+   * the userCode with `'mock-'` so the value can never collide with a real
+   * numeric iSungrow user number.
+   */
+  userNo: string;
   roles: UserRole[];
   /** ['*'] = company-wide */
   departments: string[];
@@ -30,83 +43,123 @@ export type UserPermissions = {
 };
 
 /**
- * Mock user table for P0-2 only. P1 replaces `getUserPermissions` with an SSO
- * lookup; this constant disappears with it.
+ * Whether the dev / test mock auth fallback is allowed for this process.
+ * Production never falls back — a missing SSO cookie is unconditionally
+ * a 401 there.
  */
-const MOCK_USERS: Record<string, UserPermissions> = {
-  admin: {
-    userCode: 'admin',
-    roles: ['SUPER_ADMIN'],
-    departments: ['*'],
-    maxSecrecy: 3,
-  },
-  alice: {
-    userCode: 'alice',
-    roles: ['NORMAL_USER'],
-    departments: ['HR'],
-    maxSecrecy: 1,
-  },
-  bob: {
-    userCode: 'bob',
-    roles: ['NORMAL_USER'],
-    departments: ['ENG'],
-    maxSecrecy: 2,
-  },
-};
+export function isDevAuthAllowed(): boolean {
+  return process.env['NODE_ENV'] !== 'production';
+}
 
 /**
- * Resolve a user code (e.g. iSungrow `userCode`) to its permission record.
- * Returns null when the user is unknown — callers should reject with 401.
+ * Resolve a userCode → UserPermissions. In dev / test this consults the
+ * mock table; in production it consults the `admin_users` Postgres table.
  *
- * In P1 this becomes an SSO call. **Nothing else in the codebase changes.**
+ * The async signature is preserved across both branches so call sites that
+ * existed since P0-2 don't need to change.
+ *
+ * NOTE: production lookups go through the module-scoped DB pool; tests may
+ * pass `dbOverride` to inject an in-memory Drizzle handle.
  */
-export async function getUserPermissions(userCode: string): Promise<UserPermissions | null> {
+export async function getUserPermissions(
+  userCode: string,
+  options: { dbOverride?: Db } = {},
+): Promise<UserPermissions | null> {
   if (!userCode) return null;
-  return MOCK_USERS[userCode] ?? null;
+  // Dev / test path — mock users only, never hits the DB. Keeps the legacy
+  // 143 admin tests working without spinning up Postgres.
+  if (isDevAuthAllowed()) {
+    const mock = MOCK_USERS[userCode];
+    if (mock) return mock;
+    // In `NODE_ENV=test` we DON'T fall through to admin_users — the tests
+    // don't spin up Postgres and the noisy "DATABASE_URL not set" log
+    // would pollute every unknown-user assertion. SSO smoke tests use
+    // `NODE_ENV=development` (or no NODE_ENV), so they still get the
+    // DB-backed admin_users fallback.
+    if (process.env['NODE_ENV'] === 'test' && !options.dbOverride) {
+      return null;
+    }
+    // Fall through to admin_users so a real iSungrow user code can still
+    // be resolved during local SSO smoke tests on the dev branch.
+  }
+  try {
+    const db = options.dbOverride ?? getDb().db;
+    const rows = await db.select().from(adminUsers).where(eq(adminUsers.userCode, userCode));
+    const row = rows[0];
+    if (!row) return null;
+    const roles: UserRole[] = row.role === 'super_admin' ? ['SUPER_ADMIN'] : ['NORMAL_USER'];
+    const maxSecrecy = clampSecrecyLevel(row.maxSecrecy);
+    const departments = row.departments ?? ['*'];
+    return {
+      userCode: row.userCode,
+      userNo: row.userNo,
+      roles,
+      departments,
+      maxSecrecy,
+    };
+  } catch (err) {
+    console.error('[auth] admin_users lookup failed', err instanceof Error ? err.message : err);
+    return null;
+  }
 }
 
 /**
- * UI-facing snapshot of the mock user roster. The Admin top-bar dropdown
- * (`<UserSwitcher />`) consumes this so the roster lives in **one** place —
- * adding a fourth mock user means editing `MOCK_USERS` here and the dropdown
- * picks it up automatically.
- *
- * Returns `{ userCode, primaryDepartment, maxSecrecy }` per row — the
- * `primaryDepartment` is the first non-wildcard department, or `'*'` for
- * company-wide users. Localized labels (`人力资源`, `公开`, etc.) are NOT
- * baked in here — that's the UI layer's job via `getDepartmentLabel` /
- * `getSecrecyLabel` from `libs/business.ts`.
- *
- * P1 SSO: this disappears alongside `MOCK_USERS`. The dropdown either
- * disappears (real auth) or pivots to "switch identity" devtool that
- * sources its list from the SSO directory.
+ * Resolve a userNo (iSungrow machine PK) → UserPermissions. Used by the
+ * SSO cookie path: the SSO identity cookie carries a userNo, and we want
+ * an admin_users row keyed by userNo, not userCode.
  */
-export type MockUserRow = {
-  userCode: string;
-  /** First department code, or `'*'` when the user is company-wide. */
-  primaryDepartment: string;
-  maxSecrecy: SecrecyLevel;
-};
-
-export function listMockUsersForUI(): ReadonlyArray<MockUserRow> {
-  return Object.values(MOCK_USERS).map((u) => ({
-    userCode: u.userCode,
-    primaryDepartment: u.departments[0] ?? '*',
-    maxSecrecy: u.maxSecrecy,
-  }));
+async function getUserPermissionsByUserNo(
+  userNo: string,
+  options: { dbOverride?: Db } = {},
+): Promise<UserPermissions | null> {
+  if (!userNo) return null;
+  try {
+    const db = options.dbOverride ?? getDb().db;
+    const rows = await db.select().from(adminUsers).where(eq(adminUsers.userNo, userNo));
+    const row = rows[0];
+    if (!row) return null;
+    const roles: UserRole[] = row.role === 'super_admin' ? ['SUPER_ADMIN'] : ['NORMAL_USER'];
+    const maxSecrecy = clampSecrecyLevel(row.maxSecrecy);
+    const departments = row.departments ?? ['*'];
+    return {
+      userCode: row.userCode,
+      userNo: row.userNo,
+      roles,
+      departments,
+      maxSecrecy,
+    };
+  } catch (err) {
+    console.error(
+      '[auth] admin_users lookup-by-userNo failed',
+      err instanceof Error ? err.message : err,
+    );
+    return null;
+  }
 }
+
+function clampSecrecyLevel(raw: number): SecrecyLevel {
+  if (!Number.isInteger(raw) || raw < 0) return 0;
+  if (raw > 3) return 3;
+  return raw as SecrecyLevel;
+}
+
+// `listMockUsersForUI` + `MockUserRow` live in `./mock-users.ts` so the
+// `<UserSwitcher>` client component can import them without dragging the
+// `pg` module graph into the browser bundle. Re-exported here for callers
+// that already point at `@/libs/auth`.
+export { listMockUsersForUI } from './mock-users';
+export type { MockUserRow } from './mock-users';
 
 const MOCK_USER_HEADER = 'X-Mock-User';
 export const MOCK_USER_COOKIE = 'mock-user';
+const COOKIE_USER = 'sso-user';
 
 /**
  * Parse a Cookie header value and return the named cookie's value, or null.
- * Handles standard `name=value; name2=value2` syntax — no decoding needed
- * because our cookie values are plain ASCII user codes.
+ * Handles standard `name=value; name2=value2` syntax.
  */
 function readCookieFromHeader(cookieHeader: string | null, name: string): string | null {
   if (!cookieHeader) return null;
-  // Split on `;` then trim — RFC 6265 allows OWS around the separator.
   for (const part of cookieHeader.split(';')) {
     const eq = part.indexOf('=');
     if (eq < 0) continue;
@@ -117,22 +170,86 @@ function readCookieFromHeader(cookieHeader: string | null, name: string): string
   return null;
 }
 
+const isStringRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+const isString = (value: unknown): value is string => typeof value === 'string';
+
 /**
- * Extract the user from an incoming Request. Returns null when the auth
- * source is missing or names an unknown user; callers should respond 401.
+ * Read the `sso-user` cookie payload — identity JSON written by the
+ * callback page after a successful exchange. Returns the parsed identity
+ * or null if the cookie is absent or malformed.
  *
- * Resolution order (P1-3a):
- *
- *   1. `X-Mock-User` header — used by API smoke / e2e clients (curl).
- *   2. `mock-user` cookie — used by the in-browser UI (`UserSwitcher`).
- *
- * Localized here so the P1 SSO swap touches one place.
+ * Why a separate identity cookie instead of decoding the JWT server-side:
+ *   1. Decoding requires the public key from iSungrow (not yet published in
+ *      a stable URL) or trust-by-default which is unsafe.
+ *   2. The BFF already validated the `access_token` via `/uaa/parseJwt`
+ *      during exchange — the identity in the cookie was server-vouched.
+ *   3. The `sso-access-token` cookie is opaque to us; the BFF will re-verify
+ *      on every refresh.
+ * The identity cookie is non-httpOnly so server components can read it via
+ * `next/headers`; falsified values can only impersonate roles WITHIN
+ * `admin_users`, which is a closed list — see also `getUserPermissionsByUserNo`
+ * lookup that gates the response.
  */
-export async function resolveUserFromRequest(request: Request): Promise<UserPermissions | null> {
-  const headerCode = request.headers.get(MOCK_USER_HEADER);
-  if (headerCode && headerCode.length > 0) return getUserPermissions(headerCode);
-  const cookieCode = readCookieFromHeader(request.headers.get('cookie'), MOCK_USER_COOKIE);
-  if (cookieCode && cookieCode.length > 0) return getUserPermissions(cookieCode);
+function readSsoUserCookie(
+  cookieHeader: string | null,
+): { userNo: string; userCode: string } | null {
+  const raw = readCookieFromHeader(cookieHeader, COOKIE_USER);
+  if (!raw) return null;
+  try {
+    const decoded = decodeURIComponent(raw);
+    const parsed = JSON.parse(decoded) as unknown;
+    if (!isStringRecord(parsed)) return null;
+    const userNo = parsed['userNo'];
+    const userCode = parsed['userCode'];
+    if (!isString(userNo) || !isString(userCode)) return null;
+    return { userNo, userCode };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Extract the user from an incoming Request. Returns null when no auth
+ * source identifies a known admin.
+ *
+ * Resolution order:
+ *   1. `sso-access-token` cookie present → look up `sso-user`'s userNo in
+ *      `admin_users`. Non-admin SSO identities resolve to null (forbidden).
+ *   2. dev / test only: `X-Mock-User` header (curl smoke).
+ *   3. dev / test only: `mock-user` cookie (UserSwitcher).
+ */
+export async function resolveUserFromRequest(
+  request: Request,
+  options: { dbOverride?: Db } = {},
+): Promise<UserPermissions | null> {
+  const cookieHeader = request.headers.get('cookie');
+
+  // SSO path — production-canonical. In dev this path also wins if the
+  // cookie is present, so a real iSungrow login during dev smoke just works.
+  const ssoAccessToken = readCookieFromHeader(cookieHeader, 'sso-access-token');
+  if (ssoAccessToken) {
+    const identity = readSsoUserCookie(cookieHeader);
+    if (identity) {
+      const perms = await getUserPermissionsByUserNo(identity.userNo, options);
+      if (perms) return perms;
+    }
+    // SSO cookie present but the user is not in admin_users — treat as no
+    // admin auth (the SSO user successfully logged in but isn't authorised
+    // for the admin console). Production stops here.
+    if (!isDevAuthAllowed()) return null;
+    // In dev, fall through to mock so a stale SSO cookie doesn't block the
+    // local dev workflow.
+  }
+
+  // Mock paths — dev / test only.
+  if (isDevAuthAllowed()) {
+    const headerCode = request.headers.get(MOCK_USER_HEADER);
+    if (headerCode && headerCode.length > 0) return getUserPermissions(headerCode, options);
+    const cookieCode = readCookieFromHeader(cookieHeader, MOCK_USER_COOKIE);
+    if (cookieCode && cookieCode.length > 0) return getUserPermissions(cookieCode, options);
+  }
+
   return null;
 }
 
@@ -143,17 +260,6 @@ export type BookWithMetadata = BookRow & {
 /**
  * Visibility filter — single source of truth for "can this user see this
  * book?". Used by OPDS feed listing AND by direct file download.
- *
- * Rules:
- *   1. `secrecy_level > user.maxSecrecy` → blocked.
- *   2. If the book has no `departments` constraint (null/empty) → public,
- *      visible to everyone within secrecy.
- *   3. If either side declares `'*'` → match.
- *   4. Otherwise → at least one user department must appear in the book's
- *      `departments` list.
- *
- * Per PRD, this function MUST NOT change when P1 ships — only the user
- * source (`getUserPermissions`) does.
  */
 export function filterBooksForUser(
   user: UserPermissions,

@@ -172,7 +172,7 @@ export async function PUT(
   // Audit is best-effort — log but do not fail the user's request.
   try {
     await writeAudit(db, {
-      userCode: user.userCode,
+      userNo: user.userNo,
       bookId: id,
       action: 'update',
       details: { kind: 'update', changes },
@@ -227,7 +227,7 @@ export async function DELETE(
   // with the live id makes the trail easier to read.
   try {
     await writeAudit(db, {
-      userCode: user.userCode,
+      userNo: user.userNo,
       bookId: id,
       action: 'delete',
       details: { kind: 'delete', snapshot: snapshotBook(existing) },

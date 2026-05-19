@@ -4,30 +4,31 @@
  * Structure (SGTP §5 layout grid + page-patterns.md):
  *
  *   ┌──────────────────────────────────────────────────────────┐
- *   │ SunReader Admin               [user dropdown] [退出]      │   <- top bar
+ *   │ SunReader Admin               [user] [退出]               │   <- top bar
  *   ├──────────┬───────────────────────────────────────────────┤
  *   │ Sidebar  │ children                                       │
  *   │  · 书库  │                                                │
  *   └──────────┴───────────────────────────────────────────────┘
  *
- * - Top bar: brand title left-aligned, `<UserSwitcher />` right-aligned.
- *   Mock user is resolved server-side via `resolveUserFromRequest` so the
- *   header text is in sync with the cookie + visibility filter.
- * - Sidebar: single entry "书库" for P1-3a; more menus arrive with P1-3b.
- *   Default icon color `#333333`, selected uses the SGTP two-color rule
- *   (`#333333` + `#FF7900`).
- * - Layout is responsive-agnostic (PRD: no mobile responsive in P1-3a). Min
- *   width on the sidebar keeps the menu legible at typical admin viewports.
+ * Top-right widgets:
  *
- * Auth fallback: when no mock user is set yet (cookie absent, header absent),
- * the layout still renders but the user dropdown defaults to `admin` — the
- * shell never blocks navigation. Pages still gate their own auth (see
- * `/books` page).
+ *   - production: SSO `userCode` label + real "退出" button (clears the
+ *     cookie pair via `/api/auth/sungrow/logout`, then routes to /auth).
+ *   - dev / test (`NODE_ENV !== 'production'`): the legacy `<UserSwitcher />`
+ *     mock-user dropdown stays so the existing 143 admin tests + local
+ *     dev workflow keep working.
+ *
+ * Sidebar: single entry "书库" for P1-3a; more menus arrive with P1-3b.
+ *
+ * Auth fallback for the SHELL is permissive: when no user is resolved
+ * (cookie absent, no mock header) the layout still renders without
+ * blocking navigation. Individual pages gate their own auth.
  */
 import { headers } from 'next/headers';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { resolveUserFromRequest } from '@/libs/auth';
+import { isDevAuthAllowed, resolveUserFromRequest } from '@/libs/auth';
+import LogoutButton from './LogoutButton';
 import UserSwitcher from './UserSwitcher';
 
 export interface AdminLayoutProps {
@@ -38,11 +39,32 @@ async function readCurrentUserCode(): Promise<string> {
   const h = await headers();
   const request = new Request('http://localhost/_layout', { headers: h });
   const user = await resolveUserFromRequest(request);
-  return user?.userCode ?? 'admin';
+  return user?.userCode ?? '';
+}
+
+/**
+ * Pages under `/auth` are the login + callback flow. They MUST render
+ * outside the AdminLayout chrome (top bar + sidebar) — otherwise we'd show
+ * "退出" / 书库 sidebar to an unauthenticated user.
+ *
+ * Source of truth: the `x-pathname` header set by our own middleware (see
+ * `middleware.ts`). We deliberately do NOT consult Next.js' internal
+ * `next-url` header — it stays pinned to the prior navigation's URL after
+ * a server-side redirect (e.g. `/auth/callback` → `/books`), which caused
+ * the post-login `/books` render to hide chrome until a hard reload.
+ */
+async function isAuthPath(): Promise<boolean> {
+  const h = await headers();
+  const pathname = h.get('x-pathname') ?? '';
+  return pathname.startsWith('/auth');
 }
 
 export default async function AdminLayout({ children }: AdminLayoutProps) {
+  if (await isAuthPath()) {
+    return <div className='bg-background min-h-screen'>{children}</div>;
+  }
   const currentUser = await readCurrentUserCode();
+  const devAuth = isDevAuthAllowed();
 
   return (
     <div className='bg-background min-h-screen'>
@@ -51,11 +73,18 @@ export default async function AdminLayout({ children }: AdminLayoutProps) {
         <Link href='/books' className='flex items-center gap-2'>
           <span className='text-heading-4 text-text-primary'>SunReader Admin</span>
         </Link>
-        <UserSwitcher currentUser={currentUser} />
+        {devAuth ? (
+          <UserSwitcher currentUser={currentUser || 'admin'} />
+        ) : (
+          <div className='inline-flex items-center gap-2'>
+            <span className='text-body-sm text-text-secondary'>当前用户</span>
+            <span className='text-body-sm text-text-primary'>{currentUser || '—'}</span>
+            <LogoutButton />
+          </div>
+        )}
       </header>
 
-      {/* Sidebar + content. The sidebar is a 200px column; content uses the
-          remaining width with SGTP page-level padding. */}
+      {/* Sidebar + content. */}
       <div className='flex'>
         <nav
           aria-label='主菜单'
@@ -67,10 +96,6 @@ export default async function AdminLayout({ children }: AdminLayoutProps) {
                 href='/books'
                 className='gap-icon-gap px-page-x text-body-sm hover:bg-table-head-background flex items-center py-2 text-[#333333]'
               >
-                {/* SGTP §6.1 line icon, 20x20 menu size (§6.2). Selected state
-                    would swap the secondary stroke to `#FF7900` per §6.3
-                    "two-color rule" — when we have route-aware highlighting,
-                    we'll set `text-primary` on the active link. */}
                 <svg
                   width='20'
                   height='20'

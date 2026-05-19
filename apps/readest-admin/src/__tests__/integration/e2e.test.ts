@@ -141,6 +141,7 @@ describeIfDb('e2e (requires DATABASE_URL)', () => {
     const all = await listAllBooks(conn.db);
     const mallory = (await getUserPermissions('mallory')) ?? {
       userCode: 'noone',
+      userNo: 'mock-noone',
       roles: [],
       departments: [],
       maxSecrecy: 0 as const,

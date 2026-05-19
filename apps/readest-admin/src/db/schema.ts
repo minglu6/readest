@@ -32,11 +32,14 @@ export const bookMetadata = pgTable('book_metadata', {
 });
 
 /**
- * `audit_log`: table built in P0-2 but business writes land in P1.
+ * `audit_log`: business actions on books (upload / update / delete) keyed by
+ * iSungrow `userNo` (machine PK, matches C-side ADR-3). Mock dev users have
+ * a `'mock-'` prefix on their `user_no` so they can't collide with real
+ * numeric iSungrow IDs.
  */
 export const auditLog = pgTable('audit_log', {
   id: uuid('id').primaryKey().defaultRandom(),
-  userCode: text('user_code').notNull(),
+  userNo: text('user_no').notNull(),
   bookId: uuid('book_id').references(() => books.id, { onDelete: 'set null' }),
   action: text('action').notNull(), // 'view' | 'download' | 'upload' | 'update' | 'delete' (see libs/audit.ts AuditAction)
   details: jsonb('details'), // free-form: ip / progress / etc.
@@ -59,7 +62,31 @@ export const conversionJobs = pgTable('conversion_jobs', {
   createdAt: timestamp('created_at', { withTimezone: false }).defaultNow().notNull(),
 });
 
+/**
+ * `admin_users`: LOCAL admin roster — single source of truth for who is allowed
+ * to use the admin console. Decoupled from iSungrow role claims (PRD Q2) so a
+ * super-admin can be added/removed with a SQL UPDATE.
+ *
+ *  - `userCode` is the iSungrow human-friendly handle (e.g. 'lightmanlu'),
+ *    used as PK because it's how humans recognise an admin.
+ *  - `userNo` is the iSungrow machine PK (ADR-3); audit rows reference it.
+ *  - `role` is locally-defined: 'super_admin' for now; more flavours later.
+ *  - `departments` mirrors the C-side identity contract: `['*']` = company-wide.
+ *  - `maxSecrecy` 0..3 mirrors the book secrecy levels.
+ */
+export const adminUsers = pgTable('admin_users', {
+  userCode: text('user_code').primaryKey(),
+  userNo: text('user_no').notNull().unique(),
+  role: text('role').notNull(), // 'super_admin' | future roles
+  departments: text('departments').array(),
+  maxSecrecy: integer('max_secrecy').notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: false }).defaultNow().notNull(),
+  createdBy: text('created_by'),
+});
+
 export type BookRow = typeof books.$inferSelect;
 export type BookInsert = typeof books.$inferInsert;
 export type BookMetadataRow = typeof bookMetadata.$inferSelect;
 export type BookMetadataInsert = typeof bookMetadata.$inferInsert;
+export type AdminUserRow = typeof adminUsers.$inferSelect;
+export type AdminUserInsert = typeof adminUsers.$inferInsert;

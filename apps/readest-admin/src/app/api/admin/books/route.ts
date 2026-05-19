@@ -128,7 +128,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   if (result.created) {
     try {
       await writeAudit(db, {
-        userCode: user.userCode,
+        userNo: user.userNo,
         bookId: result.book.id,
         action: 'upload',
         details: {

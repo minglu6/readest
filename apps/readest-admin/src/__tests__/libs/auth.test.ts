@@ -62,18 +62,21 @@ describe('getUserPermissions', () => {
 describe('filterBooksForUser', () => {
   const admin: UserPermissions = {
     userCode: 'admin',
+    userNo: 'mock-admin',
     roles: ['SUPER_ADMIN'],
     departments: ['*'],
     maxSecrecy: 3,
   };
   const alice: UserPermissions = {
     userCode: 'alice',
+    userNo: 'mock-alice',
     roles: ['NORMAL_USER'],
     departments: ['HR'],
     maxSecrecy: 1,
   };
   const bob: UserPermissions = {
     userCode: 'bob',
+    userNo: 'mock-bob',
     roles: ['NORMAL_USER'],
     departments: ['ENG'],
     maxSecrecy: 2,
