@@ -1,0 +1,12 @@
+{"file": ".trellis/spec/readest-app/frontend/type-safety.md", "reason": "grep `process.env.NEXT_PUBLIC_` 点访问 — 应为 0，必须 bracket+literal"}
+{"file": ".trellis/spec/readest-app/frontend/state-management.md", "reason": "callback page / auth page Server vs Client 边界合规"}
+{"file": ".trellis/spec/readest-admin/frontend/index.md", "reason": "全局原则合规 self-check"}
+{"file": ".trellis/spec/readest-admin/frontend/tokens.md", "reason": "auth/logout 视觉 0 hardcoded hex"}
+{"file": ".trellis/spec/readest-admin/frontend/forms.md", "reason": "登录按钮形态合规"}
+{"file": ".trellis/spec/readest-admin/frontend/workflow-rules.md", "reason": "未登录跳转 / token 失效流程合规"}
+{"file": ".trellis/spec/readest-admin/business-glossary.md", "reason": "admin_users 表 role / departments 走单一可信源"}
+{"file": "apps/readest-app/.claude/rules/test-first.md", "reason": "新增 ≥8 个 SSO 测试 + 现有 143 个不破坏"}
+{"file": "apps/readest-app/.claude/rules/typescript.md", "reason": "无 any / 无 ts-ignore / token shape 严格类型"}
+{"file": "apps/readest-app/.claude/rules/verification.md", "reason": "pnpm test/lint/build 全绿 + chrome 实测全链路"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "admin_users / audit_log user_no / SSO userNo 跨层一致检测"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "C 端代码复用度（SungrowSSOProvider / sungrow-bff / BFF routes）"}

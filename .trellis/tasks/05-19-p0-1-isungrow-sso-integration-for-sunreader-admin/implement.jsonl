@@ -1,0 +1,12 @@
+{"file": ".trellis/spec/readest-app/frontend/type-safety.md", "reason": "NEXT_PUBLIC_* 必须 bracket+literal key 才能 inline 到 client bundle，admin port 时遇到同样陷阱"}
+{"file": ".trellis/spec/readest-app/frontend/state-management.md", "reason": "Server vs Client component 分界 / hydration-safe 模式（callback page 用得着）"}
+{"file": ".trellis/spec/readest-app/frontend/hook-guidelines.md", "reason": "isMounted gate 模式（auth page 防 SSR mismatch）"}
+{"file": ".trellis/spec/readest-admin/frontend/index.md", "reason": "admin 全局原则：组件优先 / 数据驱动 / 仅用已定义规则"}
+{"file": ".trellis/spec/readest-admin/frontend/tokens.md", "reason": "auth page / logout 按钮要用 SGTP token，不能 hardcoded brand hex"}
+{"file": ".trellis/spec/readest-admin/frontend/forms.md", "reason": "登录页按钮 / 退出按钮态色规则"}
+{"file": ".trellis/spec/readest-admin/frontend/workflow-rules.md", "reason": "未登录跳 /auth / token 过期处理等流程规则"}
+{"file": ".trellis/spec/readest-admin/business-glossary.md", "reason": "admin_users 表的 role / departments 走业务术语单一可信源"}
+{"file": "apps/readest-app/.claude/rules/test-first.md", "reason": "test-first：SSO 是关键鉴权路径，每个 mutation handler 先写失败测试"}
+{"file": "apps/readest-app/.claude/rules/typescript.md", "reason": "无 any / 严格 TS：token claims / cookie 解析都要精确类型"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "admin_users 表与 audit_log user_no 跨层一致；resolveUserFromRequest 是单一可信源"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "port C 端 SungrowSSOProvider / sungrow-bff 而不是重写；BFF route handler 形态复用"}
