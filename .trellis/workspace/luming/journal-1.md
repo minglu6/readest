@@ -501,3 +501,35 @@ Session 8 rebrand 任务的 admin spillover：5 处 'Readest' → 'SunReader' �
 ### Next Steps
 
 - None - task complete
+
+## Session 16: 禁导出 + 阅读水印：UI/服务双拦截 + WatermarkOverlay
+
+**Date**: 2026-05-19
+**Task**: 禁导出 + 阅读水印：UI/服务双拦截 + WatermarkOverlay
+**Branch**: `dev`
+
+### Summary
+
+iSungrow 私有部署合规需求：禁用全部用户端导出入口 + 阅读视图叠加用户工号水印。导出侧用 isExportEnabled()/useExportEnabled() 双入口（plain fn 给 service、hook 给 React 用），hardcoded false。隐藏 5 个 UI 入口（BookMenu Export Annotations / ExportMarkdownDialog / Annotator.saveFile 调用点 / BookDetailView Export Book 图标 / BookDetailModal handler），BaseAppService.exportBook 在 service 层短路。saveFile 共享给 backupService 创建备份 zip，不在 service 内 gate，改在 caller-gate 避免误伤。AnnotationTools Copy + Copy Selection 快捷键保留。水印侧新增 WatermarkOverlay：SVG <pattern> data URI 网格平铺 / 旋转 -30° / opacity 0.08 / userNo（fallback userCode 前 8 位）/ 主题适配 / pointer-events none / z-index 15 / MutationObserver 反擦除（attribute filter + parent childList + restoreNonce 重挂载）。挂在 FoliateViewer container 内，BooksGrid 多本并列每个 viewer 各自一个 overlay。21 个新测试，4144 → 4165 全过。AC-1~9 全部通过，trellis-check 零修复。Spec 沉淀：hook-guidelines.md 新增第四个 hook pattern "Cross-boundary feature gate"，记录 plain-fn-plus-hook 对 + 共享 service 方法必须 gate 在 caller 的规则。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash       | Message       |
+| ---------- | ------------- |
+| `042773cf` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
