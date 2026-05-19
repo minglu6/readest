@@ -141,3 +141,25 @@ Browser extensions that mutate the HTML (e.g. `immersive-translate` adding `data
 | `useContext` for changing values (counter, list filter) | Provider re-renders all consumers.                         | Zustand store with selectors.                        |
 | Effects that sync state from store A to store B         | Race conditions, double renders.                           | A single derived selector or a hook that reads both. |
 | Reading `useFooStore.getState()` inside render          | Breaks subscription — component won't re-render on change. | Use the hook form `useFooStore((s) => s.foo)`.       |
+
+## Gotchas: misleading field names
+
+Some keys in `useSettingsStore.settings` read like one thing but mean another. Don't trust the name — grep the consumers before mutating.
+
+### `settings.keepLogin` — auto-redirect flag, NOT "remember login"
+
+**Reads as**: "should we remember the user's login across sessions?"
+**Actually means**: "if there's no authenticated user, auto-redirect to `/auth`."
+
+**Consumers** (`grep keepLogin apps/readest-app/src/`):
+
+- `apps/readest-app/src/app/library/page.tsx` — `else if (settings.keepLogin) { router.push('/auth'); }`
+- `apps/readest-app/src/hooks/useSync.ts` — gates two pull-from-server effects on `keepLogin === true && !user`
+
+All three sites only act when `keepLogin === true`. Setting it to `false` **disables** the route guard and the sync gating, not the other way around.
+
+**Don't**: set `keepLogin: false` during logout to "stop remembering" the user. That breaks the `/library` route guard — a logged-out user who navigates back to `/library` will see an empty shell instead of being redirected to `/auth`.
+
+**Do**: leave `keepLogin` untouched on logout. Clearing the auth token (via `AuthContext.applySession(null)`) already drops `user` to `null`, and the existing `keepLogin && !user` check then handles the redirect.
+
+**Why the name is misleading**: historical — the flag was originally written when "remember login" and "auto-redirect" were coupled. They've drifted apart in semantics but the field name didn't follow. Renaming is out of scope for any single task; the workaround is to grep before you mutate.

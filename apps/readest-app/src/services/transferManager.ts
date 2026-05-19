@@ -1,12 +1,20 @@
 import { Book } from '@/types/book';
 import { AppService, BaseDir } from '@/types/system';
-import { useTransferStore, TransferItem, ReplicaTransferFile } from '@/store/transferStore';
+import {
+  useTransferStore,
+  TransferItem,
+  ReplicaTransferFile,
+  TRANSFER_QUEUE_STORAGE_KEY,
+} from '@/store/transferStore';
 import { TranslationFunc } from '@/hooks/useTranslation';
 import { ProgressHandler, ProgressPayload } from '@/utils/transfer';
 import { eventDispatcher } from '@/utils/event';
 import { getTransferMessages } from './transferMessages';
 
-const TRANSFER_QUEUE_KEY = 'readest_transfer_queue';
+// Re-export under the original local name so existing usages in this
+// module stay one-line edits — single source of truth lives in the
+// store.
+const TRANSFER_QUEUE_KEY = TRANSFER_QUEUE_STORAGE_KEY;
 const RETRY_DELAY_BASE_MS = 2000;
 
 interface PersistedQueueData {

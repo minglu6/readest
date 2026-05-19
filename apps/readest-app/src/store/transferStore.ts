@@ -111,7 +111,27 @@ interface TransferState {
 
   // Persistence
   restoreTransfers: (transfers: Record<string, TransferItem>, isQueuePaused: boolean) => void;
+
+  /**
+   * Wipe the entire transfer queue (in-memory + persisted localStorage
+   * row at `readest_transfer_queue`) back to initial. Used by the
+   * logout flow — pending/active/completed transfers are tied to the
+   * previous user's library and must not leak across sessions.
+   *
+   * localStorage failures are swallowed: the in-memory wipe still
+   * succeeds so the UI reflects logout even on platforms that block
+   * Storage access.
+   */
+  resetTransfers: () => void;
 }
+
+/**
+ * Storage key for the persisted transfer queue. Exported so the
+ * TransferManager (writer) and `resetTransfers` (logout-time eraser)
+ * read the same literal — no second inline `'readest_transfer_queue'`
+ * lying around to drift.
+ */
+export const TRANSFER_QUEUE_STORAGE_KEY = 'readest_transfer_queue';
 
 const generateTransferId = (): string => {
   return `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
@@ -375,5 +395,21 @@ export const useTransferStore = create<TransferState>((set, get) => ({
       }
     });
     set({ transfers: restoredTransfers, isQueuePaused });
+  },
+
+  resetTransfers: () => {
+    set({
+      transfers: {},
+      isQueuePaused: false,
+      isTransferQueueOpen: false,
+      activeCount: 0,
+    });
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem(TRANSFER_QUEUE_STORAGE_KEY);
+      }
+    } catch (error) {
+      console.warn('Failed to clear persisted transfer queue:', error);
+    }
   },
 }));

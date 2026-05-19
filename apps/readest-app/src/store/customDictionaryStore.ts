@@ -123,6 +123,20 @@ interface DictionaryStoreState {
    */
   applyRemoteDictionarySettings(patch: Partial<DictionarySettings>): void;
 
+  /**
+   * Wipe the in-memory dictionaries + dictionary settings back to their
+   * initial state. Used by the logout flow — the previous user's
+   * imported dictionaries / provider order / web-search list must not
+   * survive into the next login.
+   *
+   * Note: this only owns the zustand slice. The corresponding
+   * `settings.customDictionaries` / `settings.dictionarySettings` keys
+   * are cleared by the logout caller via `useSettingsStore` so that
+   * `loadCustomDictionaries` does not immediately rehydrate the
+   * previous user's data from `settingsStore.settings`.
+   */
+  resetCustomDictionary(): void;
+
   /** Hydrate from `settings.customDictionaries` + `settings.dictionarySettings` + check on-disk availability. */
   loadCustomDictionaries(envConfig: EnvConfigType): Promise<void>;
   /**
@@ -483,6 +497,10 @@ export const useCustomDictionaryStore = create<DictionaryStoreState>((set, get) 
     set((state) => ({
       settings: { ...state.settings, ...patch },
     }));
+  },
+
+  resetCustomDictionary: () => {
+    set({ dictionaries: [], settings: { ...DEFAULT_DICTIONARY_SETTINGS } });
   },
 
   loadCustomDictionaries: async (envConfig) => {

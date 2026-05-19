@@ -192,6 +192,17 @@ export interface AppService {
   loadBookContent(book: Book): Promise<BookContent>;
   loadLibraryBooks(): Promise<Book[]>;
   saveLibraryBooks(books: Book[]): Promise<void>;
+  /**
+   * Erase the local library metadata cache (the JSON file + backup).
+   * Per-book binaries on disk are intentionally preserved so the next
+   * login of the same account can reuse them; user reading preferences
+   * (Settings base dir) are untouched. Idempotent.
+   *
+   * Web platforms that have no local persistence may noop. The
+   * abstract default in `BaseAppService` delegates to the libraryService
+   * helper, which operates against the platform `FileSystem` impl.
+   */
+  clearLocalLibraryMetadata(): Promise<void>;
   getCoverImageUrl(book: Book): string;
   getCoverImageBlobUrl(book: Book): Promise<string>;
   generateCoverImageUrl(book: Book): Promise<string>;

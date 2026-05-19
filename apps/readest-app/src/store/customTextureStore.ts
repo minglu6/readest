@@ -38,6 +38,20 @@ interface TextureStoreState {
   getAllTextures: () => CustomTexture[];
   getAvailableTextures: () => CustomTexture[];
   clearAllTextures: () => void;
+  /**
+   * Wipe the in-memory textures back to initial state. Used by the
+   * logout flow — the previous user's imported background textures
+   * must not survive into the next login. Revokes any live blob URLs
+   * so the browser can release the cached image binary, and unmounts
+   * any background texture currently rendered on the document.
+   *
+   * Note: this only owns the zustand slice. The corresponding
+   * `settings.customTextures` key is cleared by the logout caller via
+   * `useSettingsStore` so that `loadCustomTextures` does not
+   * immediately rehydrate the previous user's data from
+   * `settingsStore.settings`.
+   */
+  resetCustomTexture: () => void;
 
   /** Look up a local texture by its cross-device contentId. */
   findByContentId: (contentId: string) => CustomTexture | undefined;
@@ -233,6 +247,29 @@ export const useCustomTextureStore = create<TextureStoreState>((set, get) => ({
     });
 
     set({ textures: [] });
+  },
+
+  resetCustomTexture: () => {
+    // Mirror clearAllTextures: revoke any cached blob URLs the browser
+    // is still holding, then drop loading too.
+    const { textures } = get();
+    textures.forEach((texture) => {
+      if (texture.blobUrl) {
+        URL.revokeObjectURL(texture.blobUrl);
+      }
+    });
+    // Also unmount any background texture that is currently rendered
+    // on the document, otherwise the previous user's choice keeps
+    // showing in the auth page chrome until the next page navigation.
+    if (typeof document !== 'undefined') {
+      try {
+        unmountBackgroundTexture(document);
+      } catch {
+        // Swallow — DOM mutation errors during logout must never
+        // block the cleanup chain.
+      }
+    }
+    set({ textures: [], loading: false });
   },
 
   loadTexture: async (envConfig, textureId) => {

@@ -26,6 +26,16 @@ interface LibraryState {
   setCheckOpenWithBooks: (check: boolean) => void;
   setCheckLastOpenBooks: (check: boolean) => void;
   setLibrary: (books: Book[]) => void;
+  /**
+   * Wipe the in-memory library back to initial state. Used by the
+   * logout flow to clear the previous user's books / selections /
+   * derived caches before the next user lands on the library page.
+   *
+   * Local persisted metadata (library.json) is cleared separately by
+   * `appService.clearLocalLibraryMetadata()` — this action only owns
+   * the zustand slice.
+   */
+  resetLibrary: () => void;
   // The third parameter is required (no `?`) so a future caller cannot
   // accidentally clear `readingStatus` by omitting it. Pass the desired final
   // value explicitly: the existing `readingStatus`, `undefined` to clear, or
@@ -96,6 +106,20 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
       visibleLibrary: books.filter((b) => !b.deletedAt),
     });
     get().refreshGroups();
+  },
+
+  resetLibrary: () => {
+    set({
+      library: [],
+      libraryLoaded: false,
+      isSyncing: false,
+      syncProgress: 0,
+      currentBookshelf: [],
+      selectedBooks: new Set(),
+      groups: {},
+      hashIndex: new Map(),
+      visibleLibrary: [],
+    });
   },
 
   // Immutable lightweight progress update — skips refreshGroups (which is the

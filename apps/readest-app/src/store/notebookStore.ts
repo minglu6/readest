@@ -24,6 +24,12 @@ interface NotebookState {
   setNotebookEditAnnotation: (note: BookNote | null) => void;
   saveNotebookAnnotationDraft: (key: string, note: string) => void;
   getNotebookAnnotationDraft: (key: string) => string | undefined;
+  /**
+   * Wipe per-book annotation state + drafts back to initial. Used by
+   * the logout flow — annotation drafts are keyed by the previous
+   * user's book annotation ids and must not leak.
+   */
+  resetNotebook: () => void;
 }
 
 export const useNotebookStore = create<NotebookState>((set, get) => ({
@@ -50,4 +56,14 @@ export const useNotebookStore = create<NotebookState>((set, get) => ({
       notebookAnnotationDrafts: { ...state.notebookAnnotationDrafts, [key]: note },
     })),
   getNotebookAnnotationDraft: (key: string) => get().notebookAnnotationDrafts[key],
+  resetNotebook: () =>
+    set({
+      notebookWidth: '',
+      isNotebookVisible: false,
+      isNotebookPinned: false,
+      notebookActiveTab: 'notes',
+      notebookNewAnnotation: null,
+      notebookEditAnnotation: null,
+      notebookAnnotationDrafts: {},
+    }),
 }));

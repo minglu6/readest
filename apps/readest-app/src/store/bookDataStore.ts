@@ -28,6 +28,12 @@ interface BookDataState {
   updateBooknotes: (key: string, booknotes: BookNote[]) => BookConfig | undefined;
   getBookData: (keyOrId: string) => BookData | null;
   clearBookData: (keyOrId: string) => void;
+  /**
+   * Wipe all loaded book data (BookDoc / file / config in-memory cache).
+   * Used by the logout flow — the previous user's open-book state must
+   * not survive into the next session.
+   */
+  resetBookData: () => void;
 }
 
 export const useBookDataStore = create<BookDataState>((set, get) => ({
@@ -45,6 +51,9 @@ export const useBookDataStore = create<BookDataState>((set, get) => ({
         booksData: newBooksData,
       };
     });
+  },
+  resetBookData: () => {
+    set({ booksData: {} });
   },
   getConfig: (key: string | null) => {
     if (!key) return null;

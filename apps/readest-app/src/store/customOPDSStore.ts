@@ -81,6 +81,20 @@ interface OPDSStoreState {
   /** Mirror a server-side tombstone locally without re-publishing. */
   softDeleteByContentId(contentId: string): void;
 
+  /**
+   * Wipe the in-memory catalog list back to initial state. Used by the
+   * logout flow — the previous user's saved OPDS sources (which may
+   * include private feeds, credentials, etc.) must not survive into
+   * the next login.
+   *
+   * Note: this only owns the zustand slice. The corresponding
+   * `settings.opdsCatalogs` key is cleared by the logout caller via
+   * `useSettingsStore` so that `loadCustomOPDSCatalogs` does not
+   * immediately rehydrate the previous user's catalogs from
+   * `settingsStore.settings`.
+   */
+  resetCustomOPDS(): void;
+
   /** Hydrate from `settings.opdsCatalogs`. Backfills sync fields if needed. */
   loadCustomOPDSCatalogs(envConfig: EnvConfigType): Promise<void>;
   /** Persist current state back into settings. */
@@ -207,6 +221,10 @@ export const useCustomOPDSStore = create<OPDSStoreState>((set, get) => ({
     }));
     const env = getReplicaPersistEnv();
     if (env) void get().saveCustomOPDSCatalogs(env);
+  },
+
+  resetCustomOPDS: () => {
+    set({ catalogs: [], loading: false });
   },
 
   loadCustomOPDSCatalogs: async (_envConfig) => {

@@ -53,6 +53,12 @@ interface SidebarState {
   setBooknoteResults: (bookKey: string, results: BookNote[] | null) => void;
   setBooknoteIndex: (bookKey: string, index: number) => void;
   clearBooknotesNav: (bookKey: string) => void;
+  /**
+   * Wipe per-book sidebar nav state back to initial. Used by the
+   * logout flow — search/booknote nav maps are keyed by the previous
+   * user's open bookKeys and must not leak across sessions.
+   */
+  resetSidebar: () => void;
 }
 
 const defaultSearchNavState: SearchNavState = {
@@ -191,4 +197,14 @@ export const useSidebarStore = create<SidebarState>((set, get) => ({
         [bookKey]: { ...defaultBooknotesNavState },
       },
     })),
+  resetSidebar: () =>
+    set({
+      sideBarBookKey: null,
+      sideBarWidth: '',
+      isSideBarVisible: false,
+      isSideBarPinned: false,
+      searchNavStates: {},
+      booknotesNavStates: {},
+      searchStatuses: {},
+    }),
 }));

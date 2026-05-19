@@ -35,6 +35,18 @@ interface FontStoreState {
   getAllFonts: () => CustomFont[];
   getAvailableFonts: () => CustomFont[];
   clearAllFonts: () => void;
+  /**
+   * Wipe the in-memory fonts back to initial state. Used by the logout
+   * flow — the previous user's imported fonts must not survive into
+   * the next login. Revokes any live blob URLs so the browser can
+   * release the cached binary.
+   *
+   * Note: this only owns the zustand slice. The corresponding
+   * `settings.customFonts` key is cleared by the logout caller via
+   * `useSettingsStore` so that `loadCustomFonts` does not immediately
+   * rehydrate the previous user's data from `settingsStore.settings`.
+   */
+  resetCustomFont: () => void;
 
   /** Look up a local font by its cross-device contentId. */
   findByContentId: (contentId: string) => CustomFont | undefined;
@@ -229,6 +241,19 @@ export const useCustomFontStore = create<FontStoreState>((set, get) => ({
     });
 
     set({ fonts: [] });
+  },
+
+  resetCustomFont: () => {
+    // Mirror clearAllFonts' blob-URL revoke pass so we don't leak the
+    // binary the browser is still caching, then drop the loading flag
+    // back to its initial state too.
+    const { fonts } = get();
+    fonts.forEach((font) => {
+      if (font.blobUrl) {
+        URL.revokeObjectURL(font.blobUrl);
+      }
+    });
+    set({ fonts: [], loading: false });
   },
 
   loadFont: async (envConfig, fontId) => {

@@ -6,6 +6,11 @@ interface ParallelViewState {
   unsetParallel: (bookKeys: string[]) => void;
   areParallels: (bookKey1: string, bookKey2: string) => boolean;
   getParallels: (bookKey: string) => Set<string> | null;
+  /**
+   * Wipe all parallel-view groups back to initial. Used by the logout
+   * flow — groupings are keyed by the previous user's bookKeys.
+   */
+  resetParallelView: () => void;
 }
 
 export const useParallelViewStore = create<ParallelViewState>((set, get) => ({
@@ -75,4 +80,6 @@ export const useParallelViewStore = create<ParallelViewState>((set, get) => ({
     const { parallelViews } = get();
     return parallelViews.find((group) => group.has(bookKey)) || null;
   },
+
+  resetParallelView: () => set({ parallelViews: [] }),
 }));

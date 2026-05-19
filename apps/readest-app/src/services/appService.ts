@@ -415,4 +415,8 @@ export abstract class BaseAppService implements AppService {
   async saveLibraryBooks(books: Book[]): Promise<void> {
     return LibrarySvc.saveLibraryBooks(this.fs, books);
   }
+
+  async clearLocalLibraryMetadata(): Promise<void> {
+    return LibrarySvc.clearLocalLibraryMetadata(this.fs);
+  }
 }

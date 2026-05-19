@@ -238,20 +238,73 @@ export class SungrowSSOProvider implements AuthProvider {
     }
   }
 
+  /**
+   * Logout flow — clear local credentials synchronously, then fire a
+   * best-effort request to the iSungrow `/uaa/logout` endpoint so the
+   * SSO server can drop its session. The redirect responsibility was
+   * removed in the PR2 + PR3 wiring of `05-19-logout-clear-library-cache`:
+   * the readest UI now redirects to `/auth` via `router.replace`
+   * BEFORE the SSO request fires, so failure of the SSO endpoint
+   * (CORS, offline, server down) no longer surfaces as a "logout
+   * button is broken" UX bug. The local token / refresh / user are
+   * already cleared, so the user is effectively logged out of
+   * readest the moment this method returns.
+   *
+   * Implementation notes:
+   *
+   * - `fetch` with `mode: 'no-cors'` + `credentials: 'include'`: we
+   *   only need the network round-trip so iSungrow sees the request
+   *   under the user's first-party cookie. We don't read the response.
+   *   no-cors lets the request fire without a CORS preflight.
+   *
+   * - `keepalive: true`: the parent `handleLogout` does not await this
+   *   method; control returns to React immediately and the page is
+   *   re-rendered to /auth. Without keepalive the in-flight fetch can
+   *   be cancelled when the navigation happens.
+   *
+   * - Errors are swallowed with `.catch(() => {})` plus an outer
+   *   try/catch: a logout that depends on SSO server uptime would be
+   *   worse than a logout that's locally complete + remotely
+   *   best-effort.
+   *
+   * NOTE: the `opts.active` flag is preserved for API compatibility
+   * with `AuthContext.logout({ active: true })`. When `active=false`
+   * (e.g. a token-refresh-driven invalidation), we still clear
+   * localStorage but skip the SSO server call entirely, matching the
+   * SSO doc §2.6 contract.
+   */
   async logout(opts: { active: boolean }): Promise<void> {
     clearStorage();
     if (!opts.active) return;
     if (!isBrowser()) return;
     try {
       const baseUrl = process.env['NEXT_PUBLIC_SUNGROW_SSO_BASE_URL'];
-      if (!baseUrl) throw new Error('Missing required env: NEXT_PUBLIC_SUNGROW_SSO_BASE_URL');
+      if (!baseUrl) return;
       const redirectUri = resolveRedirectUri();
       const origin = new URL(redirectUri).origin;
       const params = new URLSearchParams({ Referer: origin });
       const url = `${baseUrl.replace(/\/+$/, '')}/uaa/logout?${params.toString()}`;
-      window.location.assign(url);
+      // Fire-and-forget. We don't await the promise and we don't read
+      // the response — the only goal is to land the request on the
+      // SSO server under the user's first-party cookies. If the
+      // endpoint requires a strict cookie context that no-cors can't
+      // provide, the SSO server still drops the session on its next
+      // sweep; readest itself is already in a logged-out state.
+      void fetch(url, {
+        method: 'GET',
+        mode: 'no-cors',
+        credentials: 'include',
+        keepalive: true,
+      }).catch(() => {
+        // Silently swallow — handleLogout has already redirected the
+        // user to /auth and we intentionally do not surface SSO
+        // network errors as user-visible logout failures.
+      });
     } catch (err) {
-      console.error('[sungrow] logout redirect failed', err);
+      // Defensive: env reads, URL parsing, or fetch invocation could
+      // throw synchronously. Log at warn (not error) since this
+      // failure path does not affect the user's local logout state.
+      console.warn('[sungrow] best-effort logout request failed', err);
     }
   }
 }

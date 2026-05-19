@@ -89,6 +89,12 @@ interface ReaderStore {
     reload?: boolean,
   ) => Promise<void>;
   clearViewState: (key: string) => void;
+  /**
+   * Wipe all reader view-state, bookKeys, and hover. Used by the
+   * logout flow — the previous user's open-book sessions must not
+   * survive into the next login.
+   */
+  resetReader: () => void;
   getViewState: (key: string) => ViewState | null;
   getGridInsets: (key: string) => Insets | null;
   setGridInsets: (key: string, insets: Insets | null) => void;
@@ -125,6 +131,9 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
       delete viewStates[key];
       return { viewStates };
     });
+  },
+  resetReader: () => {
+    set({ viewStates: {}, bookKeys: [], hoveredBookKey: null });
   },
   getViewState: (key: string) => get().viewStates[key] || null,
   initViewState: async (
