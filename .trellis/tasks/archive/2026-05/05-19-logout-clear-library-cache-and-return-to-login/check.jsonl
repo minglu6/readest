@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/readest-app/frontend/quality-guidelines.md", "reason": "整体质量基线：lint / typecheck / 测试与提交标准"}
+{"file": ".trellis/spec/readest-app/frontend/state-management.md", "reason": "校验 useLibraryStore reset 写法是否符合 store 规范（包括 persist 清理）"}
+{"file": ".trellis/spec/readest-app/frontend/hook-guidelines.md", "reason": "校验 handleLogout 的副作用顺序、router.replace 调用与依赖项"}
+{"file": ".trellis/spec/readest-app/frontend/type-safety.md", "reason": "校验新增 / 修改的接口类型签名是否严格"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "校验 store / appService / AuthContext / SSO 之间的清理执行顺序与失败语义一致"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "校验是否在写新 clear API 前盘点过既有清理方法，未重复造轮子"}

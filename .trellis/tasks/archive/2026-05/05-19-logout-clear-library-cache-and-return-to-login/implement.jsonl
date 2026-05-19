@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/readest-app/frontend/state-management.md", "reason": "登出需要 reset useLibraryStore（以及其他用户绑定 zustand store），必须遵守本仓 zustand persist key、reset action 命名与 hydration 约定"}
+{"file": ".trellis/spec/readest-app/frontend/hook-guidelines.md", "reason": "改造 useUserActions.handleLogout（hook 返回的 callback），需符合 hook 依赖、副作用顺序、router.replace 使用约定"}
+{"file": ".trellis/spec/readest-app/frontend/directory-structure.md", "reason": "新增 appService.clearLocalLibraryMetadata 时确认应放在 services 还是 context 层；clearLogout helper 放 hooks 还是 libs"}
+{"file": ".trellis/spec/readest-app/frontend/type-safety.md", "reason": "新增 appService 方法、store reset、SSO logout fetch 返回类型需要符合 TS 严格度"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "本任务跨 store / appService / AuthContext / SSO provider 多层，需按本指南串通执行顺序与失败语义（本地清理优先、SSO 异步 best-effort）"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "在新增 clearLocalLibraryMetadata 前先盘点已有相邻清理（sync __reset 系列、translator cache.clearCache 等）是否可复用或抽象"}
