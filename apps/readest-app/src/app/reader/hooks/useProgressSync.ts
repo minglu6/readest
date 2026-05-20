@@ -134,14 +134,23 @@ export const useProgressSync = (bookKey: string) => {
         const pContents = view.renderer.getContents();
         const pIdx = view.renderer.primaryIndex;
         const content = pContents.find((x) => x.index === pIdx) ?? pContents[0];
-        const candidateCFI = await getCFIFromXPointer(
-          xpointer,
-          content?.doc,
-          content?.index,
-          bookData.bookDoc,
-        );
-        if (!remoteCFILocation || CFI.compare(remoteCFILocation, candidateCFI) < 0) {
-          remoteCFILocation = candidateCFI;
+        try {
+          const candidateCFI = await getCFIFromXPointer(
+            xpointer,
+            content?.doc,
+            content?.index,
+            bookData.bookDoc,
+          );
+          if (!remoteCFILocation || CFI.compare(remoteCFILocation, candidateCFI) < 0) {
+            remoteCFILocation = candidateCFI;
+          }
+        } catch (error) {
+          // KOReader (cre-engine) writes XPointer assuming an extra <div> wrapper that
+          // foliate-js DOM doesn't have, so resolveXPointerPath can throw "Element
+          // index N out of bounds". The syncedConfig.location CFI (already assigned
+          // to remoteCFILocation above) is the safe fallback — don't let this
+          // tear down the whole sync flow.
+          console.warn('[progress-sync] XPointer conversion failed, falling back to CFI', error);
         }
       }
       const filteredSyncedConfig = Object.fromEntries(
