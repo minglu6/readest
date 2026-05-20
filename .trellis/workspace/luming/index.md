@@ -9,8 +9,8 @@
 <!-- @@@auto:current-status -->
 
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 16
-- **Last Active**: 2026-05-19
+- **Total Sessions**: 17
+- **Last Active**: 2026-05-20
 <!-- @@@/auto:current-status -->
 
 ---
@@ -21,7 +21,7 @@
 
 | File           | Lines | Status |
 | -------------- | ----- | ------ |
-| `journal-1.md` | ~536  | Active |
+| `journal-1.md` | ~568  | Active |
 
 <!-- @@@/auto:active-documents -->
 
@@ -33,6 +33,7 @@
 
 | #   | Date       | Title                                                                         | Commits                                                                            | Branch |
 | --- | ---------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------ |
+| 17  | 2026-05-20 | XPointer→CFI fail-open：修 KOReader 进度同步 dev overlay 误报                 | `84cce6b7`                                                                         | `dev`  |
 | 16  | 2026-05-19 | 禁导出 + 阅读水印：UI/服务双拦截 + WatermarkOverlay                           | `042773cf`                                                                         | `dev`  |
 | 15  | 2026-05-19 | 登出清缓存 + 回 /auth：修 library 仍可见旧用户书                              | `b250cb8b`                                                                         | `dev`  |
 | 14  | 2026-05-19 | P0-1 iSungrow SSO integration for SunReader Admin                             | `8e196d70`, `a6fbdfbb`                                                             | `dev`  |

@@ -533,3 +533,35 @@ iSungrow 私有部署合规需求：禁用全部用户端导出入口 + 阅读�
 ### Next Steps
 
 - None - task complete
+
+## Session 17: XPointer→CFI fail-open：修 KOReader 进度同步 dev overlay 误报
+
+**Date**: 2026-05-20
+**Task**: XPointer→CFI fail-open：修 KOReader 进度同步 dev overlay 误报
+**Branch**: `dev`
+
+### Summary
+
+业务展示前发现 Next.js dev overlay 报 1 Issue，定位为 KOReader (cre-engine) 写的 XPointer 路径在 foliate-js DOM 上 resolve 失败：cre-engine 的 chapter body 多包了一层 <div>，foliate-js 没有，所以 /body/DocFragment[N]/body/div[1] 抛 'Element index 0 out of bounds for tag div'（xcfi.ts:303）。错误已被 applyRemoteProgress 外层 catch 吞掉，但用 console.error 让 dev overlay 误算 issue，且整个 sync 流程中断，连可用的 native CFI fallback 也丢了。修：在 useProgressSync.applyRemoteProgress 内对 getCFIFromXPointer 包独立 try/catch，失败时 console.warn 不抛，让已赋值的 remoteCFILocation = syncedConfig.location 接管走完 view.goTo + hint；外层 console.error 保留给真未知异常（view 缺失 / CFI.compare 抛错）。+2 单测覆盖 fail path + happy path，4165 → 4167 全过。明确 out of scope：xcfi.ts cre-engine DOM 适配是后续大任务；今天本任务只解决信号噪音 + 同步降级。期间另发现两个相关问题待跟进：(1) /library 书架空白疑似 setLibrary([]) race 覆盖 sync 拉回的 books（registry 跟 PR1 audit 清单关联）；(2) settings.lastOpenBooks 残留导致直接访问 /reader 时 Book not found toast。这两个不在本次修复内。同时把 readest-app dev-web 必须 8081（SSO redirect_uri 锁死）+ 3000 端口被 nocturne_memory 占用陷阱写入 core://readest_app_dev_web_port_8081_and_3000_trap 记忆。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash       | Message       |
+| ---------- | ------------- |
+| `84cce6b7` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
