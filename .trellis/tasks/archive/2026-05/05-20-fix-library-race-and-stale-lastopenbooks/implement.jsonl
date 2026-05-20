@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/readest-app/frontend/hook-guidelines.md", "reason": "改造 useUserActions.handleLogout（hook callback）+ ReaderContent 内 useEffect 需符合本仓 hook 副作用、依赖、subscribe 约定"}
+{"file": ".trellis/spec/readest-app/frontend/state-management.md", "reason": "settings 字段扫一遍清空 + useLibraryStore.subscribe 模式校验 book id，需遵守 zustand 订阅 / 选择器规范；同时 keepLogin gotcha 节涉及登出语义"}
+{"file": ".trellis/spec/readest-app/frontend/directory-structure.md", "reason": "若新增 settings 清理 helper / library 校验 helper，需按 services / hooks / utils 分层规则放对位置"}
+{"file": ".trellis/spec/readest-app/frontend/type-safety.md", "reason": "SystemSettings 字段名扫描需类型安全（不写错字段、不用 any 强转）；router.replace 类型"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "本任务横跨 settings store / library store / hooks / reader page，cleanup 顺序与 ReaderContent 校验时机需按本指南串通"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "settings 清字段时优先复用上次任务已建立的 spread + override 模式；library 校验复用 hashIndex 而非线性 find"}
