@@ -7,6 +7,7 @@ import { Book } from '@/types/book';
 import { useEnv } from '@/context/EnvContext';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useBookDataStore } from '@/store/bookDataStore';
+import { useLibraryStore } from '@/store/libraryStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useSidebarStore } from '@/store/sidebarStore';
 import { useGamepad } from '@/hooks/useGamepad';
@@ -59,36 +60,96 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
 
   useEffect(() => {
     if (isInitiating.current) return;
-    isInitiating.current = true;
 
     const pathname = window.location.pathname;
     const bookIds = ids || searchParams?.get('ids') || pathname.split('/reader/')[1] || '';
     const initialIds = bookIds.split(BOOK_IDS_SEPARATOR).filter(Boolean);
-    const initialBookKeys = initialIds.map((id) => `${id}-${uniqueId()}`);
-    setBookKeys(initialBookKeys);
-    const uniqueIds = new Set<string>();
-    console.log('Initialize books', initialBookKeys);
-    initialBookKeys.forEach((key, index) => {
-      const id = key.split('-')[0]!;
-      const isPrimary = !uniqueIds.has(id);
-      uniqueIds.add(id);
-      if (!getViewState(key)) {
-        initViewState(envConfig, id, key, isPrimary).catch((error) => {
-          console.log('Error initializing book', key, error);
-          setErrorLoading(true);
-          eventDispatcher.dispatch('toast', {
-            message: _('Unable to open book'),
-            callback: async () => {
-              const service = await envConfig.getAppService();
-              await closeReaderWindowOrGoToLibrary(service, router);
-            },
-            timeout: 2000,
-            type: 'error',
-          });
-        });
-        if (index === 0) setSideBarBookKey(key);
+
+    // Library guard for /reader/<id>:
+    //   The URL is parsed without going through library/page's
+    //   `handleOpenLastBooks` filter, so stale ids (from `lastOpenBooks`
+    //   residue, bookmarks, shared links pointing at a book the current
+    //   account doesn't own, or typos) reached `initViewState` and
+    //   surfaced as a "Unable to open book" toast in error-loading state.
+    //
+    //   Bug 2 (b) of `05-20-fix-library-race-and-stale-lastopenbooks`:
+    //   validate every id against `useLibraryStore.hashIndex` (O(1)
+    //   per id) before touching reader state. If any id is missing we
+    //   silently `router.replace('/library')` — "input an invalid URL,
+    //   land on the home page" is standard web behaviour and avoids the
+    //   confusing toast on a hard-refresh / external link.
+    //
+    //   `libraryLoaded === false` at mount is normal (library hydrates
+    //   asynchronously from disk + server pull). We subscribe and re-run
+    //   validation when it flips. `isInitiating.current` is set to true
+    //   inside `runInit` AFTER the validation passes so that:
+    //     • re-renders of this mount effect re-enter and early-return
+    //       only after we've committed to a single init pass,
+    //     • a `libraryLoaded` flip cannot race a second subscribe.
+    let cancelled = false;
+    let unsubscribe: (() => void) | null = null;
+
+    const runInit = (): void => {
+      if (cancelled || isInitiating.current) return;
+      const { hashIndex } = useLibraryStore.getState();
+      const allValid = initialIds.length > 0 && initialIds.every((id) => hashIndex.has(id));
+      if (!allValid) {
+        // Don't dispatch a toast — silent redirect matches the PRD's
+        // "AC-4 silent" decision and the standard web convention of
+        // "URL fell through → bounce to home".
+        router.replace('/library');
+        return;
       }
-    });
+
+      isInitiating.current = true;
+
+      const initialBookKeys = initialIds.map((id) => `${id}-${uniqueId()}`);
+      setBookKeys(initialBookKeys);
+      const uniqueIds = new Set<string>();
+      console.log('Initialize books', initialBookKeys);
+      initialBookKeys.forEach((key, index) => {
+        const id = key.split('-')[0]!;
+        const isPrimary = !uniqueIds.has(id);
+        uniqueIds.add(id);
+        if (!getViewState(key)) {
+          initViewState(envConfig, id, key, isPrimary).catch((error) => {
+            console.log('Error initializing book', key, error);
+            setErrorLoading(true);
+            eventDispatcher.dispatch('toast', {
+              message: _('Unable to open book'),
+              callback: async () => {
+                const service = await envConfig.getAppService();
+                await closeReaderWindowOrGoToLibrary(service, router);
+              },
+              timeout: 2000,
+              type: 'error',
+            });
+          });
+          if (index === 0) setSideBarBookKey(key);
+        }
+      });
+    };
+
+    const { libraryLoaded: initialLoaded } = useLibraryStore.getState();
+    if (initialLoaded) {
+      runInit();
+    } else {
+      unsubscribe = useLibraryStore.subscribe((state, prev) => {
+        if (state.libraryLoaded && !prev.libraryLoaded) {
+          // Unsubscribe before running init so the validation runs
+          // exactly once — even if `runInit` triggers another store
+          // update that would re-fire this callback.
+          unsubscribe?.();
+          unsubscribe = null;
+          runInit();
+        }
+      });
+    }
+
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

@@ -18,7 +18,17 @@ const resetCustomTextureSpy = vi.fn();
 const setSettingsSpy = vi.fn();
 const saveSettingsSpy = vi.fn();
 const settingsState = {
-  settings: { keepLogin: true, customFonts: ['preload'] } as Record<string, unknown>,
+  settings: {
+    keepLogin: true,
+    customFonts: ['preload'],
+    // Session-state fields that the new logout cleanup should reset.
+    // Seeded with non-default values so the test can assert they were wiped.
+    lastSyncedAtBooks: 1700000000000,
+    lastSyncedAtConfigs: 1700000000001,
+    lastSyncedAtNotes: 1700000000002,
+    lastSyncedAtReplicas: { dictionary: 'cur-dict', font: 'cur-font' },
+    lastOpenBooks: ['stale-id-1', 'stale-id-2'],
+  } as Record<string, unknown>,
   setSettings: setSettingsSpy,
   saveSettings: saveSettingsSpy,
 };
@@ -150,7 +160,15 @@ beforeEach(() => {
   routerReplaceSpy.mockClear();
   (saveSysSettingsMock as unknown as ReturnType<typeof vi.fn>).mockClear();
   envValue = { envConfig: { name: 'env' }, appService: appServiceShape };
-  settingsState.settings = { keepLogin: true, customFonts: ['preload'] };
+  settingsState.settings = {
+    keepLogin: true,
+    customFonts: ['preload'],
+    lastSyncedAtBooks: 1700000000000,
+    lastSyncedAtConfigs: 1700000000001,
+    lastSyncedAtNotes: 1700000000002,
+    lastSyncedAtReplicas: { dictionary: 'cur-dict', font: 'cur-font' },
+    lastOpenBooks: ['stale-id-1', 'stale-id-2'],
+  };
 });
 
 afterEach(() => {
@@ -198,6 +216,40 @@ describe('useUserActions.handleLogout', () => {
     // must stay true so the /library page guard keeps redirecting
     // unauthenticated users to /auth (AC-2).
     expect(newSettings['keepLogin']).toBe(true);
+  });
+
+  test('clears user-bound session state (lastSyncedAt* + lastOpenBooks) so re-login pulls a fresh library', async () => {
+    // Regression for `05-20-fix-library-race-and-stale-lastopenbooks` Bug 1
+    // and Bug 2 (a): without this, a logout → login (same account or
+    // different) would leave the prior session's sync cursors in place.
+    // pullLibrary would ask the server for "changes since cursor" and get
+    // an empty delta, so the locally-wiped library.json would never refill
+    // and the bookshelf would stay blank. Stale `lastOpenBooks` also
+    // triggered "Book not found" toasts when ReaderContent tried to auto-
+    // open a book id from the previous account.
+    const { result } = renderHook(() => useUserActions());
+    await act(async () => {
+      await result.current.handleLogout();
+    });
+
+    expect(setSettingsSpy).toHaveBeenCalledTimes(1);
+    const newSettings = setSettingsSpy.mock.calls[0]?.[0] as Record<string, unknown>;
+
+    // All `*lastSyncedAt*` cursors on the root SystemSettings shape are
+    // reset. `0` means "no prior sync" — the next pullLibrary uses it as
+    // `since` and fetches the full snapshot.
+    expect(newSettings['lastSyncedAtBooks']).toBe(0);
+    expect(newSettings['lastSyncedAtConfigs']).toBe(0);
+    expect(newSettings['lastSyncedAtNotes']).toBe(0);
+    // Per-kind HLC cursors for replica sync (dictionary / font / texture /
+    // opds_catalog) live as a Record<string, string>. Empty record = pull
+    // every kind from the beginning on next sync.
+    expect(newSettings['lastSyncedAtReplicas']).toEqual({});
+
+    // Stale `lastOpenBooks` from the previous session is wiped so neither
+    // ReaderContent's URL fallback nor library/page's `handleOpenLastBooks`
+    // can auto-open a book that no longer belongs to the current library.
+    expect(newSettings['lastOpenBooks']).toEqual([]);
   });
 
   test('awaits appService.clearLocalLibraryMetadata BEFORE redirect commits', async () => {

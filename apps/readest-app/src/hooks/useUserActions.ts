@@ -89,6 +89,25 @@ export const useUserActions = () => {
     //    Reading preferences (font face, theme, layout) stay untouched
     //    per the PRD ("保留阅读偏好") — only the user-content fields are
     //    wiped here.
+    //
+    //    The follow-up task `05-20-fix-library-race-and-stale-lastopenbooks`
+    //    also wipes two classes of *session state* that read like
+    //    preferences but are actually user-bound:
+    //
+    //      • `lastSyncedAt*` — sync cursors used as `since=` when pulling
+    //        from the server. If they survive logout, the next login (even
+    //        as the same user) asks for "changes since the old cursor",
+    //        the server returns an empty delta, and `updateLibrary` early-
+    //        returns without ever filling the now-empty `library.json`.
+    //        The user sees a blank bookshelf. Reset to `0` = "no prior
+    //        sync" = full snapshot on next pull. `lastSyncedAtReplicas`
+    //        carries per-kind HLC cursors (dictionary / font / texture /
+    //        opds_catalog) — reset to `{}` for the same reason.
+    //
+    //      • `lastOpenBooks` — last opened book ids. After logout +
+    //        re-login, these ids may not exist in the (refreshed)
+    //        library, which triggered "Unable to open book" toasts in
+    //        ReaderContent. Reset to `[]`.
     try {
       const { settings, setSettings } = useSettingsStore.getState();
       setSettings({
@@ -108,6 +127,13 @@ export const useUserActions = () => {
           providerEnabled: {},
           webSearches: [],
         },
+        // Sync cursors — reset to "no prior sync".
+        lastSyncedAtBooks: 0,
+        lastSyncedAtConfigs: 0,
+        lastSyncedAtNotes: 0,
+        lastSyncedAtReplicas: {},
+        // Session state — last opened book ids belong to the prior user.
+        lastOpenBooks: [],
       });
     } catch (err) {
       console.warn('[logout] settings clear partially failed', err);

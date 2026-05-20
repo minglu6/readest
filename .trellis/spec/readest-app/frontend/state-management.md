@@ -163,3 +163,64 @@ All three sites only act when `keepLogin === true`. Setting it to `false` **disa
 **Do**: leave `keepLogin` untouched on logout. Clearing the auth token (via `AuthContext.applySession(null)`) already drops `user` to `null`, and the existing `keepLogin && !user` check then handles the redirect.
 
 **Why the name is misleading**: historical — the flag was originally written when "remember login" and "auto-redirect" were coupled. They've drifted apart in semantics but the field name didn't follow. Renaming is out of scope for any single task; the workaround is to grep before you mutate.
+
+## Settings field classification: what gets cleared on logout
+
+`useSettingsStore.settings` (typed as `SystemSettings`, `src/types/settings.ts`) is NOT a uniform bag of "reading preferences." Every field falls into one of three categories with different lifecycle rules. When adding a new settings field, decide which category it belongs to and wire `handleLogout` (`src/hooks/useUserActions.ts`) accordingly.
+
+### The three categories
+
+| Category                                                                                                | Logout behavior | Examples                                                                                                                                                                                                            |
+| ------------------------------------------------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Reading preference** — describes how the user wants to read, independent of identity                  | **Keep**        | `globalViewSettings`, `defaultFontSize`, `lastFont*`, `theme*`, `keepLogin`                                                                                                                                         |
+| **User-bound session state** — derived from "who I am" / "what cloud state was visible to me last time" | **Clear**       | `lastSyncedAtBooks` / `lastSyncedAtConfigs` / `lastSyncedAtNotes` / `lastSyncedAtReplicas`, `lastOpenBooks`, `customFonts` / `customTextures` / `customDictionaries` / `opdsCatalogs` (replica-synced user content) |
+| **3rd-party integration state** — paired with a user-managed access token for an external service       | **Keep**        | `readwise.lastSyncedAt`, `hardcover.lastSyncedAt` (cleared by the user disabling the integration, not by Readest logout)                                                                                            |
+
+### Why this matters
+
+Treating the whole `settings` object as a "preferences" bag during logout is **wrong** and breaks two things in production:
+
+- **Stale sync cursors** → `lastSyncedAtBooks` etc. are passed to the sync server as `since=<timestamp>`. If they survive logout, the next user (or the same user after a clean re-login) gets "no changes since then" and `useBooksSync.updateLibrary` early-returns at `useBooksSync.ts:99` — local library stays empty, `<main>` doesn't render the bookshelf at all.
+- **Stale session state** → `lastOpenBooks` triggers auto-opening of book ids that may no longer exist in the current account's library, surfacing "Unable to open book" toasts.
+
+### Don't
+
+```ts
+// handleLogout — incomplete (this was the v1 bug)
+setSettings({
+  ...settings,
+  customFonts: [],
+  customTextures: [],
+  customDictionaries: [],
+  opdsCatalogs: [],
+  // ❌ Forgot lastSyncedAt* (sync cursors) and lastOpenBooks (session history)
+});
+```
+
+### Do
+
+```ts
+// handleLogout — clear ALL user-bound session state in one spread
+setSettings({
+  ...settings,
+  // Replica-synced user content (cleared together with library.json)
+  customFonts: [],
+  customTextures: [],
+  customDictionaries: [],
+  opdsCatalogs: [],
+  // Sync cursors — must reset to 0 so the next pull asks for the full snapshot
+  lastSyncedAtBooks: 0,
+  lastSyncedAtConfigs: 0,
+  lastSyncedAtNotes: 0,
+  lastSyncedAtReplicas: {},
+  // Session history
+  lastOpenBooks: [],
+});
+```
+
+### Checklist when adding a new settings field
+
+1. Ask: does the value depend on "who is logged in" or "what cloud state I last saw"? If yes → it's user-bound session state → add to the logout spread.
+2. Sync cursors are always user-bound — if you add `lastSyncedAtX`, also add it to the spread (and reset to the same type's zero value: `0` for numbers, `{}` for `Record`, `[]` for arrays).
+3. If the field is a 3rd-party integration cursor (paired with an integration token the user manages), it belongs to the integration's own lifecycle (disable/re-enable), not to Readest logout.
+4. Don't trust the field name alone. `keepLogin` looks user-bound but is actually a reading preference (see gotcha above). Grep the consumers when in doubt.
