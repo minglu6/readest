@@ -100,6 +100,47 @@ Component code calls `useExportEnabled()`. Service / non-React code calls `isExp
 - **Cleanup is mandatory** for subscriptions, intervals, timeouts, event listeners.
 - **Avoid `useEffect` with empty deps for "run once on mount"** when it does I/O — prefer a server-component, a route loader, or a clear hook entrypoint. The empty-deps pattern hides startup work that should be explicit.
 
+### Gotcha: long-lived side effects + inline callback deps
+
+When a hook registers a long-lived side effect (`setInterval`, `addEventListener`, store `subscribe`) keyed on a callback dep, an **inline-created callback** at the call site tears the effect down on every parent render. The interval / listener resets, never reaches its cadence, and the "long-lived" promise quietly breaks.
+
+**Don't**:
+
+```tsx
+// caller — `() => pullLibrary()` is a fresh function every render
+useScheduledSync(user ? () => pullLibrary() : null);
+
+// hook — re-registers on every callback identity change
+export function useScheduledSync(cb: (() => void) | null) {
+  useEffect(() => {
+    if (!cb) return;
+    const id = setInterval(cb, 10 * 60 * 1000);
+    return () => clearInterval(id);
+  }, [cb]); // ← rebuilt every render → setInterval never fires
+}
+```
+
+**Do**: stabilise the callback inside the hook via a ref, and key the effect on a stable boolean (or other primitive) instead:
+
+```tsx
+export function useScheduledSync(cb: (() => void) | null) {
+  const cbRef = useRef(cb);
+  useEffect(() => {
+    cbRef.current = cb;
+  }, [cb]);
+
+  const enabled = cb !== null;
+  useEffect(() => {
+    if (!enabled) return;
+    const trigger = () => cbRef.current?.();
+    const id = setInterval(trigger, 10 * 60 * 1000);
+    return () => clearInterval(id);
+  }, [enabled]); // ← effect only re-runs when on/off flips
+}
+```
+
+This pattern frees callers from needing `useCallback` and keeps the contract simple. Apply to any hook that owns long-lived side effects: schedulers, websocket subscriptions, event-bus listeners, debouncers.
+
 ---
 
 ## Hydration-safe hooks

@@ -11,6 +11,14 @@ vi.mock('@/utils/event', () => ({
   },
 }));
 
+// Production `isImportEnabled()` returns `false` for the iSungrow
+// readonly deployment, which makes `queueUpload` short-circuit. The
+// transfer-manager unit tests exercise the queue mechanics themselves,
+// so we re-enable the gate for the duration of these tests.
+vi.mock('@/helpers/import', () => ({
+  isImportEnabled: () => true,
+}));
+
 // After the module-level mock declarations, import the SUT
 import { transferManager } from '@/services/transferManager';
 import { eventDispatcher } from '@/utils/event';

@@ -27,6 +27,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
+import { useImportEnabled } from '@/hooks/useImportEnabled';
 import { navigateToLibrary, navigateToReader, showReaderWindow } from '@/utils/nav';
 import {
   createBookFilter,
@@ -148,6 +149,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   const { envConfig, appService } = useEnv();
   const { settings } = useSettingsStore();
   const { safeAreaInsets } = useThemeStore();
+  const importEnabled = useImportEnabled();
 
   const groupId = searchParams?.get('group') || '';
   const queryTerm = searchParams?.get('q') || null;
@@ -502,7 +504,11 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   // In grid mode the Import-Books "+" tile is rendered as an extra grid cell
   // after all books. We represent it to Virtuoso as an extra index past the
   // last book; list mode doesn't have an import tile.
-  const gridTotalCount = hasItems ? sortedBookshelfItems.length + 1 : 0;
+  //
+  // When import is disabled (iSungrow readonly mode), the "+" tile is
+  // hidden and the grid totals only the books.
+  const showImportTile = isGridMode && importEnabled;
+  const gridTotalCount = hasItems ? sortedBookshelfItems.length + (showImportTile ? 1 : 0) : 0;
 
   const listContext = useMemo<BookshelfListContext>(
     () => ({
@@ -514,7 +520,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
 
   const renderBookshelfItem = useCallback(
     (index: number) => {
-      if (isGridMode && index === sortedBookshelfItems.length) {
+      if (showImportTile && index === sortedBookshelfItems.length) {
         return (
           <div
             className={clsx('bookshelf-import-item mx-0 my-2 sm:mx-4 sm:my-4')}
@@ -572,6 +578,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       sortedBookshelfItems,
       selectedBooks,
       isGridMode,
+      showImportTile,
       viewMode,
       coverFit,
       isSelectMode,
@@ -591,14 +598,14 @@ const Bookshelf: React.FC<BookshelfProps> = ({
 
   const computeItemKey = useCallback(
     (index: number) => {
-      if (isGridMode && index === sortedBookshelfItems.length) {
+      if (showImportTile && index === sortedBookshelfItems.length) {
         return 'library-import-tile';
       }
       const item = sortedBookshelfItems[index];
       if (!item) return `library-item-${index}`;
       return `library-item-${'hash' in item ? item.hash : item.id}`;
     },
-    [sortedBookshelfItems, isGridMode],
+    [sortedBookshelfItems, showImportTile],
   );
 
   return (

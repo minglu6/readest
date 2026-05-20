@@ -1,6 +1,15 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
+
+// Production `isImportEnabled()` is `false` for the iSungrow readonly
+// deployment, which makes `BaseAppService.importBook` short-circuit.
+// The book / library / fs suite below depends on real imports, so we
+// re-enable the gate before the module under test is loaded.
+vi.mock('@/helpers/import', () => ({
+  isImportEnabled: () => true,
+}));
+
 import { NodeAppService } from '@/services/nodeAppService';
 import { fsTests } from './suites/fs-tests';
 import { libraryTests } from './suites/library-tests';

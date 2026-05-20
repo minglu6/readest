@@ -18,6 +18,7 @@ import { throttle } from '@/utils/throttle';
 import { transferManager } from '@/services/transferManager';
 import { getDirPath, getFilename, joinPaths } from '@/utils/path';
 import { parseOpenWithFiles } from '@/helpers/openWith';
+import { isImportEnabled } from '@/helpers/import';
 import { isTauriAppPlatform, isWebAppPlatform } from '@/services/environment';
 import { checkForAppUpdates, checkAppReleaseNotes } from '@/helpers/updater';
 import { ENABLE_NATIVE_DOWNLOADS } from '@/services/featureFlags';
@@ -36,6 +37,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { useUICSS } from '@/hooks/useUICSS';
 import { useDemoBooks } from './hooks/useDemoBooks';
 import { useBooksSync } from './hooks/useBooksSync';
+import { useScheduledSync } from './hooks/useScheduledSync';
 import { useOPDSSubscriptions } from '@/hooks/useOPDSSubscriptions';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useTransferStore } from '@/store/transferStore';
@@ -180,6 +182,10 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   const { pullLibrary, pushLibrary } = useBooksSync();
   const { checkOPDSSubscriptions } = useOPDSSubscriptions();
   const { isDragging } = useDragDropImport();
+
+  // Periodic + on-visibility sync. Pass `null` when no user is signed in
+  // so the listener / interval are not registered at all.
+  useScheduledSync(user ? () => pullLibrary() : null);
 
   usePullToRefresh(
     scrollRef,
@@ -374,6 +380,11 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
 
   const processOpenWithFiles = useCallback(
     async (appService: AppService, openWithFiles: string[], libraryBooks: Book[]) => {
+      // Readonly deployment short-circuit: in iSungrow private mode the
+      // Tauri "open-with" deep-link must not auto-import books.
+      if (!isImportEnabled()) {
+        return false;
+      }
       const settings = await appService.loadSettings();
       const bookIds: string[] = [];
       for (const file of openWithFiles) {
@@ -494,6 +505,9 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     };
 
     const handleOpenWithBooks = async (appService: AppService, library: Book[]) => {
+      // Skip parseOpenWithFiles entirely in readonly mode so the deep-link
+      // file list isn't even read on disk.
+      if (!isImportEnabled()) return false;
       const openWithFiles = (await parseOpenWithFiles(appService)) || [];
 
       if (openWithFiles.length > 0) {

@@ -25,6 +25,7 @@ import type { ImportedDictionary } from './dictionaries/types';
 import type { SelectedFile } from '@/hooks/useFileSelector';
 
 import { isExportEnabled } from '@/helpers/export';
+import { isImportEnabled } from '@/helpers/import';
 import * as BookSvc from './bookService';
 import * as CloudSvc from './cloudService';
 import * as DictSvc from './dictionaries/dictionaryService';
@@ -258,6 +259,15 @@ export abstract class BaseAppService implements AppService {
     books: Book[],
     options: ImportBookOptions = {},
   ): Promise<Book | null> {
+    // Service-layer safety net. UI entry points (LibraryHeader ImportMenu,
+    // LibraryEmptyState button, Bookshelf "+" tile, drag-drop, Tauri
+    // open-with deep-link, BookshelfItem context menu Upload Book) are
+    // already hidden / gated, but if any future caller (CLI, automation,
+    // dev-tools) reaches this method we still refuse to write to disk.
+    if (!isImportEnabled()) {
+      console.warn('[import] disabled — importBook ignored');
+      return null;
+    }
     return BookSvc.importBook(this.fs, file, books, {
       saveBookConfig: this.saveBookConfig.bind(this),
       generateCoverImageUrl: this.generateCoverImageUrl.bind(this),

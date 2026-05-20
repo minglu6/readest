@@ -6,6 +6,7 @@ import { SelectedFile } from '@/hooks/useFileSelector';
 import { isTauriAppPlatform } from '@/services/environment';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { useTranslation } from '@/hooks/useTranslation';
+import { isImportEnabled } from '@/helpers/import';
 import { BOOK_ACCEPT_FORMATS, SUPPORTED_BOOK_EXTS } from '@/services/constants';
 import { useSearchParams } from 'next/navigation';
 
@@ -91,6 +92,11 @@ export const useDragDropImport = () => {
   };
 
   useEffect(() => {
+    // In readonly deployments (iSungrow private mode), do not wire any
+    // drag-drop or Tauri drop listener at all. The user must never be
+    // able to bring a local file into the library by drop.
+    if (!isImportEnabled()) return;
+
     const libraryPage = document.querySelector('.library-page');
     if (!appService?.isMobile) {
       libraryPage?.addEventListener('dragover', handleDragOver as unknown as EventListener);

@@ -13,6 +13,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
+import { useImportEnabled } from '@/hooks/useImportEnabled';
 import { LibraryCoverFitType, LibraryViewModeType } from '@/types/settings';
 import { navigateToLogin } from '@/utils/nav';
 import { formatAuthors, formatDescription } from '@/utils/book';
@@ -48,6 +49,13 @@ const BookItem: React.FC<BookItemProps> = ({
   const { appService } = useEnv();
   const { settings } = useSettingsStore();
   const iconSize15 = useResponsiveSize(15);
+  const importEnabled = useImportEnabled();
+
+  // In the iSungrow readonly deployment a book that has been uploaded by
+  // admin but not yet downloaded locally needs to read as "metadata-only
+  // card, click to download". We desaturate the cover and badge it so
+  // the difference is visible at a glance.
+  const isNotDownloaded = !!book.uploadedAt && !book.downloadedAt;
 
   return (
     <div
@@ -67,6 +75,7 @@ const BookItem: React.FC<BookItemProps> = ({
           coverFit === 'crop' && 'shadow-md',
           mode === 'grid' && 'items-end',
           mode === 'list' && 'min-w-20 items-center',
+          isNotDownloaded && 'opacity-70 grayscale',
         )}
       >
         <BookCover
@@ -86,6 +95,20 @@ const BookItem: React.FC<BookItemProps> = ({
             ) : (
               <MdCheckCircleOutline className='fill-gray-300 drop-shadow-sm' />
             )}
+          </div>
+        )}
+        {isNotDownloaded && !isSelectMode && (
+          <div
+            className={clsx(
+              'absolute end-1 top-1',
+              'rounded-sm px-1.5 py-0.5',
+              'bg-base-content/70 text-base-100',
+              'text-[0.6em] font-medium uppercase tracking-wide',
+              'pointer-events-none',
+            )}
+            aria-label={_('Not Downloaded')}
+          >
+            {_('Not Downloaded')}
           </div>
         )}
       </div>
@@ -158,7 +181,10 @@ const BookItem: React.FC<BookItemProps> = ({
                 ></div>
               )
             ) : (
-              (!book.uploadedAt || (book.uploadedAt && !book.downloadedAt)) && (
+              // Upload icon only renders in import-enabled deployments.
+              // The download icon stays available in readonly mode — it's
+              // how the user selectively pulls a metadata-only card.
+              ((!book.uploadedAt && importEnabled) || (book.uploadedAt && !book.downloadedAt)) && (
                 <button
                   aria-label={!book.uploadedAt ? _('Upload Book') : _('Download Book')}
                   className='show-cloud-button -m-2 p-2'
@@ -175,7 +201,7 @@ const BookItem: React.FC<BookItemProps> = ({
                     }
                   }}
                 >
-                  {!book.uploadedAt && settings.autoUpload && (
+                  {!book.uploadedAt && settings.autoUpload && importEnabled && (
                     <LiaCloudUploadAltSolid size={iconSize15} />
                   )}
                   {book.uploadedAt && !book.downloadedAt && (

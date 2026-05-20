@@ -9,6 +9,7 @@ import {
 import { TranslationFunc } from '@/hooks/useTranslation';
 import { ProgressHandler, ProgressPayload } from '@/utils/transfer';
 import { eventDispatcher } from '@/utils/event';
+import { isImportEnabled } from '@/helpers/import';
 import { getTransferMessages } from './transferMessages';
 
 // Re-export under the original local name so existing usages in this
@@ -80,6 +81,14 @@ class TransferManager {
   }
 
   queueUpload(book: Book, priority: number = 10): string | null {
+    // Service-layer safety net for readonly deployments. UI vectors that
+    // queue uploads (import flows, auto-upload after import) are already
+    // dead-code-pathed; any future dev-tools / API caller must still be
+    // refused so corporate books cannot be pushed to the cloud.
+    if (!isImportEnabled()) {
+      console.warn('[import] disabled — queueUpload ignored');
+      return null;
+    }
     if (!this.isReady()) {
       console.warn('TransferManager not initialized');
       return null;

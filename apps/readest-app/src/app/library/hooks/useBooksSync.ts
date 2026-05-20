@@ -9,6 +9,7 @@ import { SYNC_BOOKS_INTERVAL_SEC } from '@/services/constants';
 import { throttle } from '@/utils/throttle';
 import { debounce } from '@/utils/debounce';
 import { eventDispatcher } from '@/utils/event';
+import { isImportEnabled } from '@/helpers/import';
 
 export const useBooksSync = () => {
   const _ = useTranslation();
@@ -84,6 +85,14 @@ export const useBooksSync = () => {
 
   const pushLibrary = useCallback(async () => {
     if (!user) return;
+    // Service-layer safety net for readonly deployments. The auto-push
+    // call sites in `library/page.tsx` are dead-code-pathed once import
+    // is disabled (no books reach `pushLibrary` from upload flows), but
+    // dev-tools / future callers must not reopen the door.
+    if (!isImportEnabled()) {
+      console.warn('[import] disabled — pushLibrary ignored');
+      return;
+    }
     const newBooks = getNewBooks();
     if (newBooks.lastSyncedAt) {
       await syncBooks(newBooks?.books, 'push');

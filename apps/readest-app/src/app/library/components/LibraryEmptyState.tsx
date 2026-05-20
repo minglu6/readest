@@ -6,6 +6,7 @@ import { useEnv } from '@/context/EnvContext';
 import { useAuth } from '@/context/AuthContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useAppRouter } from '@/hooks/useAppRouter';
+import { useImportEnabled } from '@/hooks/useImportEnabled';
 import { navigateToLogin } from '@/utils/nav';
 
 interface LibraryEmptyStateProps {
@@ -18,6 +19,7 @@ const LibraryEmptyState: React.FC<LibraryEmptyStateProps> = ({ onImport }) => {
   const { user } = useAuth();
   const router = useAppRouter();
   const isMobile = appService?.isMobile ?? false;
+  const importEnabled = useImportEnabled();
 
   return (
     <div className='hero-content text-neutral-content text-center'>
@@ -27,18 +29,22 @@ const LibraryEmptyState: React.FC<LibraryEmptyStateProps> = ({ onImport }) => {
           {_('Start your library')}
         </h1>
         <p className='text-base-content/70 mb-12 text-pretty text-base leading-relaxed'>
-          {isMobile
-            ? _('Pick a book from your device to add it to your library.')
-            : _('Drop a book anywhere on this window, or pick one from your computer.')}
+          {importEnabled
+            ? isMobile
+              ? _('Pick a book from your device to add it to your library.')
+              : _('Drop a book anywhere on this window, or pick one from your computer.')
+            : _('Waiting for admin to upload books')}
         </p>
         <div className='flex w-full max-w-xs flex-col gap-3'>
-          <button
-            type='button'
-            className='btn btn-primary h-11 min-h-11 rounded-lg'
-            onClick={onImport}
-          >
-            {_('Import Books')}
-          </button>
+          {importEnabled && (
+            <button
+              type='button'
+              className='btn btn-primary h-11 min-h-11 rounded-lg'
+              onClick={onImport}
+            >
+              {_('Import Books')}
+            </button>
+          )}
           {/* TODO: add a 'Browse free catalogs' secondary action that opens the
               OPDS dialog (handleShowOPDSDialog) once we settle on placement. */}
           {!user && (

@@ -31,6 +31,14 @@ vi.mock('@/libs/storage', () => ({
   batchGetDownloadUrls: vi.fn(),
 }));
 
+// Production `isImportEnabled()` is `false` for the iSungrow readonly
+// deployment, which makes `BaseAppService.importBook` short-circuit.
+// These tests exercise BookSvc.importBook logic via the service, so we
+// re-enable the gate here.
+vi.mock('@/helpers/import', () => ({
+  isImportEnabled: () => true,
+}));
+
 import { BaseAppService } from '@/services/appService';
 import { buildBookLookupIndex } from '@/services/bookService';
 

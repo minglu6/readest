@@ -6,6 +6,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { useLongPress } from '@/hooks/useLongPress';
+import { useImportEnabled } from '@/hooks/useImportEnabled';
 import { Menu, MenuItem } from '@tauri-apps/api/menu';
 import { revealItemInDir } from '@tauri-apps/plugin-opener';
 import { eventDispatcher } from '@/utils/event';
@@ -125,6 +126,7 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
   const { envConfig, appService } = useEnv();
   const { settings } = useSettingsStore();
   const { updateBook } = useLibraryStore();
+  const importEnabled = useImportEnabled();
 
   const showBookDetailsModal = useCallback(async (book: Book) => {
     handleShowDetailsBook(book);
@@ -275,7 +277,7 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
     if (book.uploadedAt && !book.downloadedAt) {
       menu.append(downloadBookMenuItem);
     }
-    if (!book.uploadedAt && book.downloadedAt) {
+    if (!book.uploadedAt && book.downloadedAt && importEnabled) {
       menu.append(uploadBookMenuItem);
     }
     menu.append(deleteBookMenuItem);
@@ -354,7 +356,7 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
         groupContextMenuHandler(item as BooksGroup);
       }
     }, 100),
-    [itemSelected, settings.localBooksDir],
+    [itemSelected, settings.localBooksDir, importEnabled],
   );
 
   const { pressing, handlers } = useLongPress(

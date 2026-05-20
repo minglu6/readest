@@ -3,6 +3,7 @@ import { MdRssFeed } from 'react-icons/md';
 import { IoFileTray } from 'react-icons/io5';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
+import { useImportEnabled } from '@/hooks/useImportEnabled';
 import MenuItem from '@/components/MenuItem';
 import Menu from '@/components/Menu';
 
@@ -21,6 +22,12 @@ const ImportMenu: React.FC<ImportMenuProps> = ({
 }) => {
   const _ = useTranslation();
   const { appService } = useEnv();
+  const importEnabled = useImportEnabled();
+
+  // Defense in depth: the parent (`LibraryHeader`) already hides the
+  // dropdown trigger when import is disabled. If a future caller mounts
+  // this menu another way, the empty render keeps the guarantee.
+  if (!importEnabled) return null;
 
   const handleImportFromFiles = () => {
     onImportBooksFromFiles();
