@@ -597,3 +597,35 @@ iSungrow 私有部署合规需求：禁用全部用户端导出入口 + 阅读�
 ### Next Steps
 
 - None - task complete
+
+## Session 19: 用户端 readonly 模式：sync toolbar 按钮 + on-demand download + 屏蔽全部上传入口
+
+**Date**: 2026-05-20
+**Task**: 用户端 readonly 模式：sync toolbar 按钮 + on-demand download + 屏蔽全部上传入口
+**Branch**: `dev`
+
+### Summary
+
+把 readest-app 改造成 iSungrow 私有部署的'只读 + 选择性下载'语义。新增 isImportEnabled/useImportEnabled 双入口（复用 export 双入口模式，hardcoded false）。UI 屏蔽 8 个 vector：LibraryHeader Import Books 下拉（被 SyncButton 替换）、ImportMenu null-return、LibraryEmptyState 改成'等待管理员上传图书'消息、Bookshelf '+' grid tile、BookshelfItem '上传'右键菜单、BookItem 上传图标、useDragDropImport 不注册 listener、library/page.tsx 的 Tauri open-with deep-link 短路。服务层短路三处：BaseAppService.importBook / pushLibrary / transferManager.queueUpload。SyncButton 新组件：MdSync 占据 import 按钮位置、tooltip 显示 Synced X ago/Never synced、syncing 时 spin、点击 pullLibrary(true,true)，narrow selector 订阅 isSyncing 和 lastSyncedAtBooks。未下载书卡片视觉提示：grayscale opacity-70 + '未下载'角标；点击书的 inline 自动下载行为保留。useScheduledSync hook 新增：visibilitychange + setInterval 10 分钟 + 60s debounce，关键修复：用 cbRef 稳定 callback、effect key 在 enabled boolean 上，避免 caller 每 render 传 inline arrow 导致 setInterval 永远不触发的 identity-stability bug（trellis-check 抓到并修了）。+18 测试（4172→4190），lint/typecheck/prettier 干净，AC-1~10 全过，trellis-check 自修 3 处。i18n 新增 Not Downloaded + Waiting for admin to upload books 两个 key，zh-CN 已翻；i18n:extract 清理了一批孤儿 key。Spec 沉淀：hook-guidelines.md Effect dependency rules 节新增'long-lived side effects + inline callback deps' gotcha，给出 cbRef + enabled boolean 的修法。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash       | Message       |
+| ---------- | ------------- |
+| `66107440` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
