@@ -1,0 +1,7 @@
+{"file": ".trellis/spec/readest-app/frontend/hook-guidelines.md", "reason": "新增 useImportEnabled hook + useScheduledSync hook，需符合本仓 hook 命名、副作用、debounce 模式；尤其 'Cross-boundary feature gate' pattern（plain fn + hook 双入口 + caller-gating shared service methods）必须复用"}
+{"file": ".trellis/spec/readest-app/frontend/component-guidelines.md", "reason": "新增 SyncButton 组件 + 修改 LibraryHeader / Bookshelf / LibraryEmptyState / BookItem / BookshelfItem，需符合本仓组件分层 / props / 命名约定"}
+{"file": ".trellis/spec/readest-app/frontend/state-management.md", "reason": "SyncButton 读 useLibraryStore (isSyncing) + useSettingsStore (lastSyncedAtBooks)；useScheduledSync 不动 store；需遵守订阅/读取规范；settings 字段分类 spec 已沉淀"}
+{"file": ".trellis/spec/readest-app/frontend/directory-structure.md", "reason": "SyncButton 放 app/library/components/、useScheduledSync 放 app/library/hooks/、helpers/import.ts、hooks/useImportEnabled.ts 需按目录约定放对"}
+{"file": ".trellis/spec/readest-app/frontend/type-safety.md", "reason": "新增 hook 签名、SyncButton props、visibilitychange listener / setInterval cleanup 类型严格"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "本任务跨 UI / hooks / services / appService 多层屏蔽 + 双入口 feature gate，需按本指南串通"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "复用 useExportEnabled 双入口模式 / 复用 SettingsMenu 既有 'Synced X ago' i18n + animate-reverse-spin class，不重复造轮子"}

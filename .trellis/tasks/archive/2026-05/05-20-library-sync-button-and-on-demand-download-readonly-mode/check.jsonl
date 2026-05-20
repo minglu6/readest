@@ -1,0 +1,7 @@
+{"file": ".trellis/spec/readest-app/frontend/quality-guidelines.md", "reason": "校验 lint/typecheck/测试 / 提交规范"}
+{"file": ".trellis/spec/readest-app/frontend/hook-guidelines.md", "reason": "校验 useImportEnabled / useScheduledSync 的 hook 副作用、cleanup、debounce 写法符合规范，cross-boundary feature gate 双入口配齐"}
+{"file": ".trellis/spec/readest-app/frontend/component-guidelines.md", "reason": "校验 SyncButton 组件结构、UI 屏蔽点的写法（隐藏 vs 灰显）一致"}
+{"file": ".trellis/spec/readest-app/frontend/state-management.md", "reason": "校验 store 订阅选择器和 settings 字段使用正确"}
+{"file": ".trellis/spec/readest-app/frontend/type-safety.md", "reason": "校验新增类型签名严格、无 any/as"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "校验 UI / appService / hooks 三层屏蔽一致，没有漏拦的 vector"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "校验复用了 useExportEnabled / SettingsMenu 既有 i18n / animate-reverse-spin / hashIndex 等"}
