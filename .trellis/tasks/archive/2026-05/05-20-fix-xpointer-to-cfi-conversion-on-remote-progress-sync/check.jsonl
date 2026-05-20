@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/readest-app/frontend/quality-guidelines.md", "reason": "校验 lint/typecheck/测试全过 + 提交规范"}
+{"file": ".trellis/spec/readest-app/frontend/hook-guidelines.md", "reason": "校验 hook 副作用 / try-catch / console 日志使用方式符合规范"}
+{"file": ".trellis/spec/readest-app/frontend/type-safety.md", "reason": "校验 catch 块 error 类型处理（unknown narrow）"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "校验 koplugin → readest-app 跨源 fail-open 语义合理 + 不破坏 happy path"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "校验未在 catch 内重复造 fallback 轮子（remoteCFILocation 已经预先赋值，复用即可）"}

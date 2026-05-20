@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/readest-app/frontend/hook-guidelines.md", "reason": "改造 useProgressSync hook 内 applyRemoteProgress callback；try/catch + console.warn 需符合本仓 hook 副作用与日志约定"}
+{"file": ".trellis/spec/readest-app/frontend/quality-guidelines.md", "reason": "整体质量基线：lint/typecheck/测试标准；新增 hook 单测需符合本仓测试风格"}
+{"file": ".trellis/spec/readest-app/frontend/type-safety.md", "reason": "catch (error) 的类型处理（unknown vs Error）需要遵守类型严格约定"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "本修复涉及 KOReader (koplugin) 写源 + readest-app 读端的 fail-open 兼容性边界，需按本指南考虑跨子项目语义"}
