@@ -629,3 +629,35 @@ iSungrow 私有部署合规需求：禁用全部用户端导出入口 + 阅读�
 ### Next Steps
 
 - None - task complete
+
+## Session 20: 修 SyncButton 视觉可识别度 + 补齐 28 个 zh-CN 翻译
+
+**Date**: 2026-05-20
+**Task**: 修 SyncButton 视觉可识别度 + 补齐 28 个 zh-CN 翻译
+**Branch**: `dev`
+
+### Summary
+
+用户实测反馈'没看到 sync 按钮' + dialog 显示 **STRING_NOT_TRANSLATED** 字面。Browser 实测确认：上次任务的 SyncButton 是渲染了（aria-label='从未同步'）但只有 24x24 纯图标跟旁边 3 个 toolbar 图标按钮无视觉差，用户找不到合理；zh-CN 漏翻 28 个 SunReader 品牌词相关 key（About SunReader 等以 dialog title 形式裸露）。修：(1) SyncButton chassis 改为 auto-width，加 hidden sm:inline whitespace-nowrap 的 span 显示 dayjs fromNow 相对时间（'从未同步' / 'X 分钟前'），desktop 宽度 24→102px、文字直接可见；mobile 仍是 icon-only 加 tooltip 兜底；spin / disabled / 窄 selectors 不变。(2) zh-CN.json 28 个 placeholder 全补自然中文，品牌名 SunReader/iSungrow/SUNGROW 保留英文，{{newVersion}}/{{currentVersion}} interpolation 保留。+1 单测，4190→4191 全过。主 session 强制做了 chrome 浏览器实测验证 AC：SyncButton 视觉宽度从 24→102px / button.innerText='从未同步' / 点击触发 GET /api/sync 200 / DOM 零 **STRING_NOT_TRANSLATED** / About dialog 显示'关于 SunReader'。重要教训：上次任务跳过浏览器实测就报告完成，被用户当场抓包；本次写入记忆 core://agent/my_user/claim_ui_done_only_after_visual_browser_verification 作为铁律约束。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash       | Message       |
+| ---------- | ------------- |
+| `f45ebb2d` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
