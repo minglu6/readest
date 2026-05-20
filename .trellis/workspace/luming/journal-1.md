@@ -565,3 +565,35 @@ iSungrow 私有部署合规需求：禁用全部用户端导出入口 + 阅读�
 ### Next Steps
 
 - None - task complete
+
+## Session 18: 补齐 logout 清理：sync cursors + lastOpenBooks + reader URL guard
+
+**Date**: 2026-05-20
+**Task**: 补齐 logout 清理：sync cursors + lastOpenBooks + reader URL guard
+**Branch**: `dev`
+
+### Summary
+
+修两个上次 logout 任务遗留 regression。Bug 1（library 空白死锁）：clearLocalLibraryMetadata 只清 library.json，但 settings.lastSyncedAtBooks/Configs/Notes/Replicas 没清，登录后 useSync 用旧时间戳问云端 since N 之后有什么新东西，云端答 nothing，updateLibrary early-return 不调 setLibrary，本地永远空。修：handleLogout 扩展 settings spread 把 4 个内部 sync cursors 全清成 0/{}。第三方 readwise.lastSyncedAt / hardcover.lastSyncedAt 故意保留（独立于 Readest session，由 user 管 token）。Bug 2（残留 + invalid URL）：(a) 同步清 settings.lastOpenBooks = []，避免自动跳到不存在的旧书；(b) ReaderContent mount 后等 useLibraryStore.libraryLoaded，subscribe 模式 + cancelled flag + unsubscribe cleanup 处理 unmount race，用 hashIndex.has(id) O(1) 校验 URL book id，任一无效 → silent router.replace('/library')，不调 initViewState 不弹 toast。isInitiating.current = true 放在 runInit 内验证通过后，rationale 是只在真正进入 init 路径时锁；redirect 路径不锁。+5 测试（4167 → 4172），lint/typecheck/prettier 干净，AC-1~6 全过，trellis-check 零修复。Spec 沉淀：state-management.md 新增 "Settings field classification on logout" 一节，明确 SystemSettings 三类字段（reading preference / user-bound session state / 3rd-party integration state）的登出处理差异 + 新增字段时的 checklist；这是对上次任务 keepLogin gotcha 的补充。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash       | Message       |
+| ---------- | ------------- |
+| `544ddda2` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
