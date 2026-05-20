@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/readest-app/frontend/component-guidelines.md", "reason": "改造 SyncButton 视觉（加文字 + dayjs fromNow），需符合本仓组件 props / 响应式 / className 约定"}
+{"file": ".trellis/spec/readest-app/frontend/state-management.md", "reason": "SyncButton 已用 narrow selector 订阅 store，继续遵守规范"}
+{"file": ".trellis/spec/readest-app/frontend/quality-guidelines.md", "reason": "翻译补齐需符合 i18n 流程；测试与提交质量基线"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "Synced {{time}} / Never synced i18n key 已存在不重造；dayjs import 与 SettingsMenu 一致"}
