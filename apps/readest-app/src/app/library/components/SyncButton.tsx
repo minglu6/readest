@@ -31,28 +31,29 @@ export const SyncButton: React.FC<SyncButtonProps> = ({ onPullLibrary }) => {
   // "Selectors are inline at call sites... Pull only what you need".
   const isSyncing = useLibraryStore((s) => s.isSyncing);
   const lastSyncedAt = useSettingsStore((s) => s.settings.lastSyncedAtBooks);
-  const tooltip = lastSyncedAt
+  const label = lastSyncedAt
     ? _('Synced {{time}}', { time: dayjs(lastSyncedAt).fromNow() })
     : _('Never synced');
 
   return (
     <button
       type='button'
-      title={tooltip}
-      aria-label={tooltip}
+      title={label}
+      aria-label={label}
       onClick={() => onPullLibrary(true, true)}
       disabled={isSyncing}
       className={clsx(
         'exclude-title-bar-mousedown',
-        'touch-target flex h-6 min-h-6 w-6 items-center justify-center',
-        '!bg-transparent p-0',
-        'cursor-pointer',
+        'touch-target flex h-6 min-h-6 items-center justify-center gap-1.5 px-2',
+        '!bg-transparent',
+        'cursor-pointer text-sm',
       )}
     >
       <MdSync
         role='none'
         className={clsx('m-0.5 h-5 w-5', isSyncing ? 'animate-reverse-spin' : '')}
       />
+      <span className='hidden whitespace-nowrap sm:inline'>{label}</span>
     </button>
   );
 };

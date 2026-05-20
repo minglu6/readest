@@ -86,4 +86,16 @@ describe('SyncButton', () => {
     const icon = btn.querySelector('svg');
     expect(icon?.getAttribute('class') ?? '').not.toContain('animate-reverse-spin');
   });
+
+  it('renders an inline label so the button is visually identifiable', async () => {
+    // Bug 1 fix: SyncButton was a 24×24 icon-only button users could not
+    // distinguish from sibling toolbar icons. Now it renders a textual
+    // label inside a <span> (hidden on mobile via `sm:` breakpoint, but
+    // present in the DOM with the expected text).
+    await renderSyncButton(vi.fn(), { lastSyncedAtBooks: Date.now() - 5 * 60 * 1000 });
+    const btn = screen.getByRole('button');
+    const span = btn.querySelector('span');
+    expect(span).not.toBeNull();
+    expect(span?.textContent).toBe('Synced 5 minutes ago');
+  });
 });
