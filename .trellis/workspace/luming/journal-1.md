@@ -691,3 +691,35 @@ iSungrow 私有部署合规需求：禁用全部用户端导出入口 + 阅读�
 ### Next Steps
 
 - None - task complete
+
+## Session 22: 修 VirtuosoGrid 不渲染：升级 4.18.7 + initialItemCount 绕过 React 19 + Turbopack measurement deadlock
+
+**Date**: 2026-05-21
+**Task**: 修 VirtuosoGrid 不渲染：升级 4.18.7 + initialItemCount 绕过 React 19 + Turbopack measurement deadlock
+**Branch**: `dev`
+
+### Summary
+
+上次诊断任务遗留的 Bug A 终于修好。Browser 实测 + window-side debug counter 证实：VirtuosoGrid 在 React 19.2.5 + Next 16 Turbopack 下 ResizeObserver 测量 deadlock 导致 itemContent 永远不被调用（renderBookshelfItem 0 次 calls 即使 totalCount=2）。尝试过升级 react-virtuoso 4.17.0 → 4.18.7（仅升级无效）/ React 19 prop-ref 改 forwardRef（无效）/ 移除 OverlayScrollbars scrollerRef（无效）/ 全新重启 dev server 清 Turbopack cache（无效）。真正修法：给 VirtuosoGrid 加 initialItemCount={Math.min(gridTotalCount, 24)} —— react-virtuoso 用此 prop seed 第一次 paint 不等 measurement，绕过 deadlock。后续 ResizeObserver 接管正常 virtualize。24 覆盖 6 列 × 4 行首屏。主 session 完整浏览器实测验证：DOM itemListChildCount=2 height=269px / 2 imgs alt='西游记'/'四大名著评注本' / renderBookshelfItem 16 次 calls / lint clean / 4190→4191 tests pass。同步升级 react-virtuoso peer-dep declaration to React 19。Bug B（admin 上传未关联到 user → lastSyncedAtBooks=0）独立未修，需 admin 域调查 user_books 关联表。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash       | Message       |
+| ---------- | ------------- |
+| `1ea1daca` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
