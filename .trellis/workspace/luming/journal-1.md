@@ -753,3 +753,33 @@ iSungrow 私有部署合规需求：禁用全部用户端导出入口 + 阅读�
 ### Next Steps
 
 - None - task complete
+
+## Session 24: Architecture proposal: admin → Supabase books sync worker (方案 B + 决策拍板)
+
+**Date**: 2026-05-21
+**Task**: Architecture proposal: admin → Supabase books sync worker (方案 B + 决策拍板)
+**Branch**: `dev`
+
+### Summary
+
+起 architecture proposal task 设计方案 B（admin Postgres books → Supabase books fan-out worker）。Auto-context 阶段拿到关键架构洞察：(1) Supabase books.user_id 是 text 列直接存 iSungrow userNo 字符串（不是 UUID），无需 SSO ↔ Supabase auth UUID 映射 — 极大简化设计；(2) SUPABASE_SERVICE_ROLE_KEY 已在 admin app env 配好（supabaseAdmin.ts），worker 写入凭证基础具备；(3) admin DB 只有 admin_users 管理员名单（~5 人），没有'全员工'表 — 必须先建 user_registry；(4) iSungrow 通讯录 API 未集成，mock-users.ts 是 demo 假数据。PRD 列 10 个独立设计决策 + 推荐 + 5 phase implementation plan（6-10 天工时），3 个 BLOCKING 决策给 user 拍板：Q1 worker 部署形态 = D（admin API fire-and-forget + cron 60s 兜底），Q2 user-book mapping 数据源 = B（user_registry 自报模式），Q3 MVP scope = Phase 1-3 核心链路通（5 天工时，P4 delete/backfill + P5 监控后续独立 task）。本 task 无代码 commit（proposal-only），PRD 留作后续 P1-P3 implementation 子任务的 reference。下一步：起 P1 task（user_registry table + register endpoint）。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+(No commits - planning session)
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
