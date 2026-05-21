@@ -9,7 +9,7 @@
 <!-- @@@auto:current-status -->
 
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 26
+- **Total Sessions**: 27
 - **Last Active**: 2026-05-21
 <!-- @@@/auto:current-status -->
 
@@ -21,7 +21,7 @@
 
 | File           | Lines | Status |
 | -------------- | ----- | ------ |
-| `journal-1.md` | ~850  | Active |
+| `journal-1.md` | ~882  | Active |
 
 <!-- @@@/auto:active-documents -->
 
@@ -33,6 +33,7 @@
 
 | #   | Date       | Title                                                                                                 | Commits                                                                            | Branch |
 | --- | ---------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------ |
+| 27  | 2026-05-21 | P3 admin books fire-and-forget sync trigger（方案 B MVP 完成）                                        | `f13d6d9d`                                                                         | `dev`  |
 | 26  | 2026-05-21 | P2 sync worker core: fan-out admin→Supabase + sync_log + DLQ + cron                                   | `82b26cad`                                                                         | `dev`  |
 | 25  | 2026-05-21 | P1 user_registry: table + self-report endpoint（方案 B Phase 1）                                      | `b50c20f2`                                                                         | `dev`  |
 | 24  | 2026-05-21 | Architecture proposal: admin → Supabase books sync worker (方案 B + 决策拍板)                         | -                                                                                  | `dev`  |

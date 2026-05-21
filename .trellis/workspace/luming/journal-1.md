@@ -847,3 +847,35 @@ iSungrow 私有部署合规需求：禁用全部用户端导出入口 + 阅读�
 ### Next Steps
 
 - None - task complete
+
+## Session 27: P3 admin books fire-and-forget sync trigger（方案 B MVP 完成）
+
+**Date**: 2026-05-21
+**Task**: P3 admin books fire-and-forget sync trigger（方案 B MVP 完成）
+**Branch**: `dev`
+
+### Summary
+
+Phase 3 落地：admin POST/PUT /api/admin/books 完成后 fire-and-forget runSyncTick({bookId})，用户上传/更新书后秒级同步给目标用户（不等 cron 60s 兜底）。新 libs/syncTrigger.ts 单一入口（void + .catch + console.error），POST route 在 audit 块后无条件 trigger（含 dedupe 200 path），PUT route 同样模式。Audit 写失败仍 trigger：书已在 admin Postgres committed，withhold sync 等于隐藏可见状态。+10 admin tests（203→213）：3 个 syncTrigger 单测（forwards bookId / 同步 void / rejection logged 不传播）+ 5 个新 books-route 测（401/403/400 不 trigger + 201 created 触发 + 200 dedupe 触发；pinned //@vitest-environment node 因 undici multipart 跟 jsdom File shim 冲突）+ 2 个 PUT 测（happy path 触发 + validation error 不触发）。trellis-check 零修复 2 flags（PUT vs PATCH 命名 + audit 失败仍 trigger 故意行为）。lint/typecheck/prettier 干净。⚡ 方案 B MVP（P1+P2+P3）完成 — proposal session 24 拍板的 5 天核心链路 ship 完毕。剩余 P4（delete/update propagation + 新 user backfill）+ P5（cron 部署调度 + 监控告警）独立后续 task 按需。⚠️ E2E 测试 prerequisites：(1) admin migration 0003，(2) readest-app supabase migration 0001，(3) admin .env SUPABASE_URL/SERVICE_ROLE_KEY/CRON_SECRET，(4) user 登录填 user_registry，(5) admin 上传书。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash       | Message       |
+| ---------- | ------------- |
+| `f13d6d9d` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
