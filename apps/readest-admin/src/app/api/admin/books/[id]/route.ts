@@ -10,6 +10,7 @@ import {
   notFoundResponse,
   unauthorizedResponse,
 } from '@/libs/responses';
+import { triggerSyncTickAsync } from '@/libs/syncTrigger';
 
 export const runtime = 'nodejs';
 
@@ -180,6 +181,11 @@ export async function PUT(
   } catch (err) {
     console.error('Failed to write update audit row', err);
   }
+
+  // P3 fan-out push trigger — fire-and-forget. The worker is idempotent so a
+  // no-op edit (e.g. re-applying the same metadata) safely re-runs the
+  // existing-pair skip logic without re-upserting Supabase rows.
+  triggerSyncTickAsync(id);
 
   return NextResponse.json({
     id: updated.id,

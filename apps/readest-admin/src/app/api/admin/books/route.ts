@@ -7,6 +7,7 @@ import { createBookIfNew, listAllBooks } from '@/libs/books';
 import { sha256Hex } from '@/libs/hash';
 import { badRequestResponse, forbiddenResponse, unauthorizedResponse } from '@/libs/responses';
 import { objectExists, putObject, rawObjectKey } from '@/libs/storage';
+import { triggerSyncTickAsync } from '@/libs/syncTrigger';
 
 export const runtime = 'nodejs';
 
@@ -143,6 +144,12 @@ export async function POST(request: Request): Promise<NextResponse> {
       console.error('Failed to write upload audit row', err);
     }
   }
+
+  // P3 fan-out push trigger — fire-and-forget; the response below MUST NOT
+  // wait on Supabase latency. We trigger on BOTH first-time creates and
+  // dedupe hits (a previous tick may have failed to reach every user, and
+  // `runSyncTick` is idempotent + cheap when there's nothing to do).
+  triggerSyncTickAsync(result.book.id);
 
   return NextResponse.json(
     {

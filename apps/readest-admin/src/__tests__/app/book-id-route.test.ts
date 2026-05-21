@@ -49,9 +49,14 @@ vi.mock('../../libs/storage', () => ({
   deleteObject: vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock('../../libs/syncTrigger', () => ({
+  triggerSyncTickAsync: vi.fn(),
+}));
+
 import { findBookById, updateBookMetadata, deleteBook } from '../../libs/books';
 import { writeAudit } from '../../libs/audit';
 import { deleteObject } from '../../libs/storage';
+import { triggerSyncTickAsync } from '../../libs/syncTrigger';
 import { DELETE, PUT } from '../../app/api/admin/books/[id]/route';
 
 const findBookByIdMock = vi.mocked(findBookById);
@@ -59,6 +64,7 @@ const updateBookMetadataMock = vi.mocked(updateBookMetadata);
 const deleteBookMock = vi.mocked(deleteBook);
 const writeAuditMock = vi.mocked(writeAudit);
 const deleteObjectMock = vi.mocked(deleteObject);
+const triggerSyncTickAsyncMock = vi.mocked(triggerSyncTickAsync);
 
 const sampleBook: BookWithMetadata = {
   id: 'book-1',
@@ -202,6 +208,35 @@ describe('PUT /api/admin/books/:id', () => {
     // carry the `'mock-'` prefix so they cannot collide with real numeric IDs.
     expect(writeArg.userNo).toBe('mock-admin');
     expect(writeArg.details).toMatchObject({ kind: 'update' });
+  });
+
+  it('fires the P3 sync trigger with the URL bookId after a successful update', async () => {
+    const res = await PUT(
+      makeReq('http://localhost/api/admin/books/book-1', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ title: '改名了' }),
+        user: 'admin',
+      }),
+      ctx,
+    );
+    expect(res.status).toBe(200);
+    expect(triggerSyncTickAsyncMock).toHaveBeenCalledTimes(1);
+    expect(triggerSyncTickAsyncMock).toHaveBeenCalledWith('book-1');
+  });
+
+  it('does not call the sync trigger when validation fails (no DB write happened)', async () => {
+    const res = await PUT(
+      makeReq('http://localhost/api/admin/books/book-1', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ secrecyLevel: 9 }),
+        user: 'admin',
+      }),
+      ctx,
+    );
+    expect(res.status).toBe(400);
+    expect(triggerSyncTickAsyncMock).not.toHaveBeenCalled();
   });
 });
 
