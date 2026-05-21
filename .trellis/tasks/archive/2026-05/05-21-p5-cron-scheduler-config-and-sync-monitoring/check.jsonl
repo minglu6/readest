@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/Readest/backend/quality-guidelines.md", "reason": "校验 lint / typecheck / 测试 / 提交规范"}
+{"file": ".trellis/spec/Readest/backend/error-handling.md", "reason": "校验 sync-stats endpoint 401/500"}
+{"file": ".trellis/spec/Readest/backend/logging-guidelines.md", "reason": "校验 logSyncEvent JSON line + level 合规"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "校验 logSyncEvent / CRON_SECRET auth 复用"}

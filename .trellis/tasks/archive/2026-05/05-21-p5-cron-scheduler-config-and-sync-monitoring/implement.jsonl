@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/Readest/backend/quality-guidelines.md", "reason": "lint/typecheck/测试基线 + 提交规范"}
+{"file": ".trellis/spec/Readest/backend/error-handling.md", "reason": "sync-stats endpoint 401/500 错误返回符合规范"}
+{"file": ".trellis/spec/Readest/backend/logging-guidelines.md", "reason": "结构化 JSON log + level 路由要符合 backend 日志规范"}
+{"file": ".trellis/spec/Readest/backend/directory-structure.md", "reason": "syncLogger libs/, sync-stats app/api/admin/sync-stats/, docs apps/readest-admin/docs/"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "cron → endpoint → worker + monitoring pull-based 数据流"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "logSyncEvent 取代分散 console；sync-stats Bearer auth 复用 CRON_SECRET"}
