@@ -879,3 +879,35 @@ Phase 3 落地：admin POST/PUT /api/admin/books 完成后 fire-and-forget runSy
 ### Next Steps
 
 - None - task complete
+
+## Session 28: P4 sync 完整生命周期：delete/update propagation + 新 user backfill
+
+**Date**: 2026-05-21
+**Task**: P4 sync 完整生命周期：delete/update propagation + 新 user backfill
+**Branch**: `dev`
+
+### Summary
+
+方案 B Phase 4 落地（生命周期闭环）。3 个新 worker function：(1) runBookDeletionSync 按 book_hash 删 Supabase books 跨所有 user_id；(2) runDepartmentsChangeSync diff old vs new dept user list → added 走 fan-out / removed 走 supabase delete + admin sync_log + sync_dlq 清；(3) runUserBackfillSync 新 user 登录后遍历所有可见 books 补 fan-out（跳 sync_log 已记 + sync_dlq 已 terminal）。2 个新 syncTrigger helpers (triggerSyncDeleteAsync / triggerDepartmentsChangeAsync) fire-and-forget。Admin DELETE handler 改造：findBookById 之前捕 hash → deleteBook → trigger；PUT handler：findBookById 捕 oldDepartments → updateBookMetadata → audit → 'departments' in patch 时额外 triggerDepartmentsChangeAsync（与 P3 syncTrigger 双 trigger，idempotent 安全）。新 admin endpoint POST /api/admin/sync-user-backfill（Bearer CRON_SECRET，body {userNo}）。readest-app registry endpoint 改造：upsert 完成后 fire-and-forget 跨 app POST 到 admin endpoint（缺 env 静默 skip 保 P1 fail-open）；readest-app .env.local.example 加 ADMIN_API_BASE_URL + CRON_SECRET。+34 tests（admin 211→241 / readest-app 4196→4200）。trellis-check 零修复 + 5 acceptable flags（double-fan-out idempotent / departments-change add 不写 DLQ 因 cron 兜底）。主 session curl 实测 backfill endpoint：no auth → 401 / 错误 bearer → 401 / 有效 bearer 无 body → 400 全过。⚠️ user 需在 readest-app .env 配 ADMIN_API_BASE_URL + CRON_SECRET（与 admin 同值）；无新 migration（复用 P2 sync_log/sync_dlq）。下一步 P5：cron 部署调度 + 监控告警。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash       | Message       |
+| ---------- | ------------- |
+| `9e676ce1` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
