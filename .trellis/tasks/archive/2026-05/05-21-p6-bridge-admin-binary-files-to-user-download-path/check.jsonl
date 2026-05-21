@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/Readest/backend/quality-guidelines.md", "reason": "校验 lint / typecheck / 测试 / 提交规范"}
+{"file": ".trellis/spec/Readest/backend/error-handling.md", "reason": "校验 stream fail / admin 502 / user-app 403 处理"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "校验权限校验在 stream 之前 + 跨服务 stream pipe 不破"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "校验 admin S3 client / Bearer auth 复用"}
