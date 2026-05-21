@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/readest-app/frontend/quality-guidelines.md", "reason": "lint/typecheck/测试基线 + commit 规范"}
+{"file": ".trellis/spec/readest-app/frontend/hook-guidelines.md", "reason": "client-side auto-trigger 写在 hooks/useBooksSync.ts 内，需符合 hook 副作用规范"}
+{"file": ".trellis/spec/readest-app/frontend/type-safety.md", "reason": "新增 endpoint 类型签名 + Identity 类型扩展严格"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "本任务跨 Supabase migration / API route / client hook 多层，需按本指南串通"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "复用 getSupabaseAdmin / verifySsoAccessToken / .eq pattern，不重复造轮子"}
