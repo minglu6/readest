@@ -621,6 +621,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
           <VirtuosoGrid<unknown, BookshelfListContext>
             overscan={200}
             totalCount={gridTotalCount}
+            initialItemCount={Math.min(gridTotalCount, 24)}
             components={GRID_VIRTUOSO_COMPONENTS}
             context={listContext}
             computeItemKey={computeItemKey}
