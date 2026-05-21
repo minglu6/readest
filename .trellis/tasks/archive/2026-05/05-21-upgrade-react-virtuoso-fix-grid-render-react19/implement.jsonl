@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/readest-app/frontend/quality-guidelines.md", "reason": "升级依赖需符合本仓 lint / typecheck / 测试 / 提交规范"}
+{"file": ".trellis/spec/readest-app/frontend/component-guidelines.md", "reason": "如果 react-virtuoso 4.18 breaking change 需调整 BookshelfGridList ref/props 形态"}

@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/readest-app/frontend/quality-guidelines.md", "reason": "校验 lint / typecheck / 测试全过"}
+{"file": ".trellis/spec/readest-app/frontend/component-guidelines.md", "reason": "校验 BookshelfGridList / BookshelfLinearList 仍符合组件 ref 约定"}
