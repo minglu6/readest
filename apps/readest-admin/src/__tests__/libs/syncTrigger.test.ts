@@ -78,12 +78,18 @@ describe('triggerSyncTickAsync', () => {
     await Promise.resolve();
     await Promise.resolve();
 
+    // P5: logSyncEvent emits a single JSON-serialised string with level=error,
+    // action=triggerSyncTickFailed, plus bookId + error fields.
     expect(errorSpy).toHaveBeenCalledTimes(1);
-    const [prefix, bookId, errArg] = errorSpy.mock.calls[0]!;
-    expect(prefix).toContain('[syncTrigger]');
-    expect(prefix).toContain('bookId=');
-    expect(bookId).toBe('book-7');
-    expect(errArg).toBe(boom);
+    const [line] = errorSpy.mock.calls[0]!;
+    expect(typeof line).toBe('string');
+    const parsed = JSON.parse(line as string) as Record<string, unknown>;
+    expect(parsed['level']).toBe('error');
+    expect(parsed['action']).toBe('triggerSyncTickFailed');
+    expect(parsed['module']).toBe('syncWorker');
+    expect(parsed['bookId']).toBe('book-7');
+    expect(parsed['error']).toBe(boom.message);
+    expect(typeof parsed['ts']).toBe('string');
   });
 });
 
@@ -120,11 +126,14 @@ describe('triggerSyncDeleteAsync', () => {
     await Promise.resolve();
 
     expect(errorSpy).toHaveBeenCalledTimes(1);
-    const [prefix, hashArg, errArg] = errorSpy.mock.calls[0]!;
-    expect(prefix).toContain('[syncTrigger]');
-    expect(prefix).toContain('bookHash=');
-    expect(hashArg).toBe('hash-fail');
-    expect(errArg).toBe(boom);
+    const [line] = errorSpy.mock.calls[0]!;
+    expect(typeof line).toBe('string');
+    const parsed = JSON.parse(line as string) as Record<string, unknown>;
+    expect(parsed['level']).toBe('error');
+    expect(parsed['action']).toBe('triggerDeleteFailed');
+    expect(parsed['module']).toBe('syncWorker');
+    expect(parsed['bookHash']).toBe('hash-fail');
+    expect(parsed['error']).toBe(boom.message);
   });
 });
 
@@ -177,10 +186,13 @@ describe('triggerDepartmentsChangeAsync', () => {
     await Promise.resolve();
 
     expect(errorSpy).toHaveBeenCalledTimes(1);
-    const [prefix, bookId, errArg] = errorSpy.mock.calls[0]!;
-    expect(prefix).toContain('[syncTrigger]');
-    expect(prefix).toContain('bookId=');
-    expect(bookId).toBe('book-fail');
-    expect(errArg).toBe(boom);
+    const [line] = errorSpy.mock.calls[0]!;
+    expect(typeof line).toBe('string');
+    const parsed = JSON.parse(line as string) as Record<string, unknown>;
+    expect(parsed['level']).toBe('error');
+    expect(parsed['action']).toBe('triggerDepartmentsChangeFailed');
+    expect(parsed['module']).toBe('syncWorker');
+    expect(parsed['bookId']).toBe('book-fail');
+    expect(parsed['error']).toBe(boom.message);
   });
 });

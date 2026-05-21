@@ -28,6 +28,7 @@
 import { and, eq, inArray, isNull, lt, or } from 'drizzle-orm';
 import { getDb } from '@/db/client';
 import { books as booksTable, bookMetadata, syncDlq, syncLog, type SyncDlqRow } from '@/db/schema';
+import { logSyncEvent } from '@/libs/syncLogger';
 import { getSupabaseAdmin } from '@/libs/supabaseAdmin';
 
 /** Metrics returned by `runSyncTick` so callers (cron, future UI) can log them. */
@@ -289,7 +290,7 @@ export async function runSyncTick(opts: { bookId?: string } = {}): Promise<TickM
   // --- 1. Load admin books ------------------------------------------------
   const adminBooks = await loadAdminBooks(db, opts.bookId);
   if (adminBooks.length === 0) {
-    console.log('[syncWorker] tick', metrics);
+    logSyncEvent('info', 'tick', { metrics });
     return metrics;
   }
 
@@ -341,7 +342,7 @@ export async function runSyncTick(opts: { bookId?: string } = {}): Promise<TickM
     }
   }
 
-  console.log('[syncWorker] tick', metrics);
+  logSyncEvent('info', 'tick', { metrics });
   return metrics;
 }
 
@@ -507,11 +508,14 @@ export async function runBookDeletionSync(bookHash: string): Promise<DeletionMet
     .eq('book_hash', bookHash)
     .select('user_id');
   if (error) {
-    console.error('[syncWorker] runBookDeletionSync supabase delete failed', bookHash, error);
+    logSyncEvent('error', 'deletionSyncSupabaseDeleteFailed', {
+      bookHash,
+      error: error.message,
+    });
     return metrics;
   }
   metrics.booksDeleted = Array.isArray(data) ? data.length : 0;
-  console.log('[syncWorker] runBookDeletionSync', bookHash, metrics);
+  logSyncEvent('info', 'deletionSync', { bookHash, metrics });
   return metrics;
 }
 
@@ -553,7 +557,7 @@ export async function runDepartmentsChangeSync(
     // Book was deleted between the PUT response + this trigger firing. The
     // DELETE handler's `runBookDeletionSync` will clear Supabase rows; we
     // have nothing useful to do here.
-    console.warn('[syncWorker] runDepartmentsChangeSync book missing', bookId);
+    logSyncEvent('warn', 'departmentsChangeBookMissing', { bookId });
     return metrics;
   }
 
@@ -562,11 +566,10 @@ export async function runDepartmentsChangeSync(
     .from('user_registry')
     .select('user_no, departments');
   if (usersErr) {
-    console.error(
-      '[syncWorker] runDepartmentsChangeSync user_registry fetch failed',
+    logSyncEvent('error', 'departmentsChangeUserRegistryFetchFailed', {
       bookId,
-      usersErr,
-    );
+      error: usersErr.message,
+    });
     return metrics;
   }
   const users: UserRegistryRow[] = (usersData ?? []) as UserRegistryRow[];
@@ -587,16 +590,19 @@ export async function runDepartmentsChangeSync(
         await db.insert(syncLog).values({ bookId: book.id, userNo }).onConflictDoNothing();
         metrics.added++;
       } catch (err) {
-        console.error('[syncWorker] runDepartmentsChangeSync sync_log insert failed', err);
+        logSyncEvent('error', 'departmentsChangeSyncLogInsertFailed', {
+          bookId,
+          userNo,
+          error: err instanceof Error ? err.message : String(err),
+        });
         metrics.addedFailed++;
       }
     } else {
-      console.error(
-        '[syncWorker] runDepartmentsChangeSync upsert failed',
+      logSyncEvent('error', 'departmentsChangeUpsertFailed', {
         bookId,
         userNo,
-        outcome.error,
-      );
+        error: outcome.error,
+      });
       metrics.addedFailed++;
     }
   }
@@ -610,12 +616,11 @@ export async function runDepartmentsChangeSync(
         .eq('user_id', userNo)
         .eq('book_hash', book.hash);
       if (delErr) {
-        console.error(
-          '[syncWorker] runDepartmentsChangeSync supabase delete failed',
+        logSyncEvent('error', 'departmentsChangeSupabaseDeleteFailed', {
           bookId,
           userNo,
-          delErr,
-        );
+          error: delErr.message,
+        });
         metrics.removedFailed++;
         continue;
       }
@@ -625,12 +630,16 @@ export async function runDepartmentsChangeSync(
       await db.delete(syncDlq).where(and(eq(syncDlq.bookId, book.id), eq(syncDlq.userNo, userNo)));
       metrics.removed++;
     } catch (err) {
-      console.error('[syncWorker] runDepartmentsChangeSync cleanup failed', bookId, userNo, err);
+      logSyncEvent('error', 'departmentsChangeCleanupFailed', {
+        bookId,
+        userNo,
+        error: err instanceof Error ? err.message : String(err),
+      });
       metrics.removedFailed++;
     }
   }
 
-  console.log('[syncWorker] runDepartmentsChangeSync', bookId, metrics);
+  logSyncEvent('info', 'departmentsChangeSync', { bookId, metrics });
   return metrics;
 }
 
@@ -662,11 +671,14 @@ export async function runUserBackfillSync(userNo: string): Promise<BackfillMetri
     .eq('user_no', userNo)
     .maybeSingle();
   if (userErr) {
-    console.error('[syncWorker] runUserBackfillSync user_registry fetch failed', userNo, userErr);
+    logSyncEvent('error', 'backfillUserRegistryFetchFailed', {
+      userNo,
+      error: userErr.message,
+    });
     return metrics;
   }
   if (!userRow) {
-    console.warn('[syncWorker] runUserBackfillSync user not registered', userNo);
+    logSyncEvent('warn', 'backfillUserNotRegistered', { userNo });
     return metrics;
   }
   const user: UserRegistryRow = userRow as UserRegistryRow;
@@ -694,7 +706,11 @@ export async function runUserBackfillSync(userNo: string): Promise<BackfillMetri
         await db.insert(syncLog).values({ bookId: book.id, userNo }).onConflictDoNothing();
         metrics.backfilled++;
       } catch (err) {
-        console.error('[syncWorker] runUserBackfillSync sync_log insert failed', err);
+        logSyncEvent('error', 'backfillSyncLogInsertFailed', {
+          userNo,
+          bookId: book.id,
+          error: err instanceof Error ? err.message : String(err),
+        });
         metrics.failed++;
       }
     } else {
@@ -708,11 +724,15 @@ export async function runUserBackfillSync(userNo: string): Promise<BackfillMetri
           lastRetryAt: new Date(),
         });
       } catch (err) {
-        console.error('[syncWorker] runUserBackfillSync sync_dlq insert failed', err);
+        logSyncEvent('error', 'backfillSyncDlqInsertFailed', {
+          userNo,
+          bookId: book.id,
+          error: err instanceof Error ? err.message : String(err),
+        });
       }
     }
   }
 
-  console.log('[syncWorker] runUserBackfillSync', userNo, metrics);
+  logSyncEvent('info', 'backfillSync', { userNo, metrics });
   return metrics;
 }

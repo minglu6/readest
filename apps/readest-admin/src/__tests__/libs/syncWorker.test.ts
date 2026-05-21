@@ -163,7 +163,8 @@ const getSupabaseAdminMock = vi.mocked(getSupabaseAdmin);
 
 beforeEach(() => {
   vi.clearAllMocks();
-  // Silence the worker's `console.log('[syncWorker] tick', metrics)`.
+  // Silence the worker's structured `logSyncEvent('info', 'tick', ...)` JSON line
+  // (P5: routed through `console.log`).
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
 });
 
@@ -668,7 +669,8 @@ describe('runBookDeletionSync', () => {
       bookDeleteImpl: async () => ({ data: null, error: { message: 'supabase 500' } }),
     });
     getSupabaseAdminMock.mockReturnValue(client as ReturnType<typeof getSupabaseAdmin>);
-    // Quiet the worker's `console.error` so test output stays clean.
+    // Quiet the worker's `logSyncEvent('error', 'deletionSyncSupabaseDeleteFailed', ...)`
+    // (P5: routed through `console.error`).
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
     const metrics = await runBookDeletionSync('hash-x');

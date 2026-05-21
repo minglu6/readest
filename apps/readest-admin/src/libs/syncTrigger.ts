@@ -9,9 +9,9 @@
  * Fire-and-forget semantics:
  *
  *   - `runSyncTick({ bookId })` is started but NOT awaited.
- *   - Any rejection is caught and logged via `console.error`; it MUST NOT
- *     propagate so the response handler can return immediately and so that
- *     a Supabase outage doesn't show up as a 500 to the admin user.
+ *   - Any rejection is caught and logged via `logSyncEvent('error', ...)`;
+ *     it MUST NOT propagate so the response handler can return immediately
+ *     and so that a Supabase outage doesn't show up as a 500 to the admin user.
  *   - The `void` operator silences the no-floating-promise lint while making
  *     the intent (fire-and-forget) explicit at the call site of `runSyncTick`.
  *
@@ -21,6 +21,7 @@
  * safe and cheap.
  */
 
+import { logSyncEvent } from '@/libs/syncLogger';
 import { runBookDeletionSync, runDepartmentsChangeSync, runSyncTick } from '@/libs/syncWorker';
 
 /**
@@ -33,7 +34,10 @@ import { runBookDeletionSync, runDepartmentsChangeSync, runSyncTick } from '@/li
  */
 export function triggerSyncTickAsync(bookId: string): void {
   void runSyncTick({ bookId }).catch((err) => {
-    console.error('[syncTrigger] runSyncTick failed for bookId=', bookId, err);
+    logSyncEvent('error', 'triggerSyncTickFailed', {
+      bookId,
+      error: err instanceof Error ? err.message : String(err),
+    });
   });
 }
 
@@ -48,7 +52,10 @@ export function triggerSyncTickAsync(bookId: string): void {
  */
 export function triggerSyncDeleteAsync(bookHash: string): void {
   void runBookDeletionSync(bookHash).catch((err) => {
-    console.error('[syncTrigger] runBookDeletionSync failed for bookHash=', bookHash, err);
+    logSyncEvent('error', 'triggerDeleteFailed', {
+      bookHash,
+      error: err instanceof Error ? err.message : String(err),
+    });
   });
 }
 
@@ -66,6 +73,9 @@ export function triggerDepartmentsChangeAsync(
   newDepts: string[] | null,
 ): void {
   void runDepartmentsChangeSync(bookId, oldDepts, newDepts).catch((err) => {
-    console.error('[syncTrigger] runDepartmentsChangeSync failed for bookId=', bookId, err);
+    logSyncEvent('error', 'triggerDepartmentsChangeFailed', {
+      bookId,
+      error: err instanceof Error ? err.message : String(err),
+    });
   });
 }
