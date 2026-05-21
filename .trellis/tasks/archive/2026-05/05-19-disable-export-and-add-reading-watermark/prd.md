@@ -124,6 +124,7 @@
 新增：
 
 - `src/app/reader/components/WatermarkOverlay.tsx`：
+
   ```tsx
   function WatermarkOverlay() {
     const { user } = useAuth();

@@ -1,0 +1,8 @@
+{"file": ".trellis/spec/Readest/backend/quality-guidelines.md", "reason": "lint/typecheck/测试基线 + 提交规范"}
+{"file": ".trellis/spec/Readest/backend/error-handling.md", "reason": "DELETE/PUT trigger fire-and-forget catch + backfill endpoint 错误返回"}
+{"file": ".trellis/spec/Readest/backend/database-guidelines.md", "reason": "新 worker function 跨 admin Postgres / Supabase 读写需符合 DB 规范"}
+{"file": ".trellis/spec/Readest/backend/directory-structure.md", "reason": "新 endpoint 在 app/api/admin/sync-user-backfill/，worker 扩展在 libs/syncWorker.ts"}
+{"file": ".trellis/spec/Readest/backend/logging-guidelines.md", "reason": "新 worker metrics 日志符合 backend 规范"}
+{"file": ".trellis/spec/readest-app/frontend/hook-guidelines.md", "reason": "registry endpoint 改动复用 fail-open + fire-and-forget 模式"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "delete/update/backfill 跨 admin DB / Supabase / readest-app HTTP 多层"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "复用 P2 expandDepartments + transformAdminBookForSupabase + P3 syncTrigger 模式"}

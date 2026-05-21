@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/Readest/backend/quality-guidelines.md", "reason": "校验 lint/typecheck/测试 + 提交规范"}
+{"file": ".trellis/spec/Readest/backend/error-handling.md", "reason": "校验 fire-and-forget catch + backfill endpoint 错误处理"}
+{"file": ".trellis/spec/Readest/backend/database-guidelines.md", "reason": "校验 worker function DB 操作规范"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "校验跨 DB / 跨 app HTTP 链路 + 失败语义"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "校验复用 P2/P3 模式无重复造轮子"}
