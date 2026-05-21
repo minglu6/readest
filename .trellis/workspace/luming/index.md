@@ -9,7 +9,7 @@
 <!-- @@@auto:current-status -->
 
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 25
+- **Total Sessions**: 26
 - **Last Active**: 2026-05-21
 <!-- @@@/auto:current-status -->
 
@@ -21,7 +21,7 @@
 
 | File           | Lines | Status |
 | -------------- | ----- | ------ |
-| `journal-1.md` | ~818  | Active |
+| `journal-1.md` | ~850  | Active |
 
 <!-- @@@/auto:active-documents -->
 
@@ -33,6 +33,7 @@
 
 | #   | Date       | Title                                                                                                 | Commits                                                                            | Branch |
 | --- | ---------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------ |
+| 26  | 2026-05-21 | P2 sync worker core: fan-out admin→Supabase + sync_log + DLQ + cron                                   | `82b26cad`                                                                         | `dev`  |
 | 25  | 2026-05-21 | P1 user_registry: table + self-report endpoint（方案 B Phase 1）                                      | `b50c20f2`                                                                         | `dev`  |
 | 24  | 2026-05-21 | Architecture proposal: admin → Supabase books sync worker (方案 B + 决策拍板)                         | -                                                                                  | `dev`  |
 | 23  | 2026-05-21 | 调查：admin 上传 vs user sync 是两套独立 DB 完全无桥（架构 bug）                                      | -                                                                                  | `dev`  |

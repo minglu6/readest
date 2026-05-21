@@ -815,3 +815,35 @@ iSungrow 私有部署合规需求：禁用全部用户端导出入口 + 阅读�
 ### Next Steps
 
 - None - task complete
+
+## Session 26: P2 sync worker core: fan-out admin→Supabase + sync_log + DLQ + cron
+
+**Date**: 2026-05-21
+**Task**: P2 sync worker core: fan-out admin→Supabase + sync_log + DLQ + cron
+**Branch**: `dev`
+
+### Summary
+
+方案 B Phase 2 落地：admin app 新建 sync_log + sync_dlq 表（migration 0003）+ drizzle schema + supabaseAdmin.ts (server-only SERVICE_ROLE_KEY) + syncWorker.ts 核心（runSyncTick/expandDepartments/transformAdminBookForSupabase + DLQ retry 3 次 60s 冷却）+ POST /api/admin/sync-tick cron endpoint（Bearer CRON_SECRET auth）+ .env.example 加三个新 env。Worker flow：DLQ retry 优先 → fetch admin books → fetch Supabase user_registry → expand departments → 跳过 sync_log 已记录 + 跳过 sync_dlq 已存在 → supabase upsert books → write sync_log/sync_dlq。trellis-check 抓到 1 真 bug：fan-out 阶段会重试 DLQ-resident pairs 导致 retry_count 错误 inflate，加 loadDlqPairSet skip 集合修复 + 加回归 test F2。+23 admin tests (180→203)，lint/typecheck/prettier 干净。主 session curl 实测：无 auth → 401 / 错误 bearer → 401 都正确。200 path 需活 DB + Supabase env，单测 cover。⚠️ user 需要：(1) 跑 admin migration 0003，(2) 跑 readest-app supabase migration 0001 (P1 dep)，(3) admin .env 配 SUPABASE_URL/SERVICE_ROLE_KEY/CRON_SECRET。下一步 P3：admin POST /books + PATCH /books/:id 后 fire-and-forget runSyncTick({bookId})。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash       | Message       |
+| ---------- | ------------- |
+| `82b26cad` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
