@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/Readest/backend/quality-guidelines.md", "reason": "lint/typecheck/测试基线 + 提交规范"}
+{"file": ".trellis/spec/Readest/backend/error-handling.md", "reason": "fire-and-forget catch + 不阻塞 response 需符合 backend error 规范"}
+{"file": ".trellis/spec/Readest/backend/directory-structure.md", "reason": "syncTrigger.ts 放 libs/ 下，需按目录约定"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "复用 P2 runSyncTick + 不重新写 worker 逻辑"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "POST/PATCH route → syncTrigger → runSyncTick → Supabase 多层链路，fire-and-forget 不能 break HTTP response 契约"}

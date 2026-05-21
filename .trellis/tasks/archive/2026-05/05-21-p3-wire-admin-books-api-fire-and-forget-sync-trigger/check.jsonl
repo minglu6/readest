@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/Readest/backend/quality-guidelines.md", "reason": "校验 lint / typecheck / 测试 / 提交规范"}
+{"file": ".trellis/spec/Readest/backend/error-handling.md", "reason": "校验 fire-and-forget catch + response 不阻塞"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "校验复用 runSyncTick 不重造"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "校验 HTTP response 契约不被 sync 阻塞"}
