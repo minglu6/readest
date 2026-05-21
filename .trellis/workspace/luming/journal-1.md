@@ -783,3 +783,35 @@ iSungrow 私有部署合规需求：禁用全部用户端导出入口 + 阅读�
 ### Next Steps
 
 - None - task complete
+
+## Session 25: P1 user_registry: table + self-report endpoint（方案 B Phase 1）
+
+**Date**: 2026-05-21
+**Task**: P1 user_registry: table + self-report endpoint（方案 B Phase 1）
+**Branch**: `dev`
+
+### Summary
+
+实现 sync worker 方案 B 的 Phase 1 基础设施。新增 Supabase migration 0001_user_registry.sql（user_no PK / user_code / departments text[] / locale / first_seen_at / last_seen_at + GIN index on departments）+ apps/readest-app/src/pages/api/user/registry.ts endpoint（verifySsoAccessToken auth → MOCK_DEPT_LOOKUP departments 解析 → getSupabaseAdmin upsert，onConflict: user_no idempotent）+ useBooksSync 内 fire-and-forget auto-trigger（pullLibrary 前调一次 registry endpoint，失败 .catch warn）。关键设计 pivot：proposal 写 admin Postgres 放 user_registry，但 readest-app 没有 admin Postgres 连接，实际放 Supabase 复用 getSupabaseAdmin（admin app 内的 P2 worker 后续用同样 SERVICE_ROLE_KEY 读）。+5 单测覆盖 401/200/500 paths（4191→4196）。trellis-check 自修 1 个真实 bug：useRef one-shot 改为按 userNo 区分（防 user 切换登录失效）。3 个 acceptable 风格分歧 flag（401 vs 403、{ok} vs {error}、verifySsoAccessToken 直调 vs shim）。主 session 浏览器实测确认：POST /api/user/registry → 401（auth verify path 工作）；200/upsert path 由 unit test 覆盖（chrome tab 没真实 SSO 登录走不到）。Inline mock seed（mock-admin/alice/bob → '\*' / HR / ENG）从 apps/readest-admin/src/libs/mock-users.ts 转抄，DEMO ONLY 注释清楚标 prod 要接 iSungrow 通讯录 API。⚠️ User 必须先在 Supabase SQL Editor 跑一次 0001_user_registry.sql migration 才能让 endpoint 真实 upsert 成功（README.md 有说明）。下一步 P2：sync worker core + sync_log + DLQ。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash       | Message       |
+| ---------- | ------------- |
+| `b50c20f2` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
