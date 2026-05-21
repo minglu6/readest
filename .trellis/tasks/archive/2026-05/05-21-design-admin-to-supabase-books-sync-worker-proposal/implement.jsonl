@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/Readest/backend/index.md", "reason": "本任务是 design proposal 落 PRD，不写代码；spec 引用预留给后续 Phase 1-3 implementation 子任务复用"}
+{"file": ".trellis/spec/readest-admin/business-glossary.md", "reason": "admin 端术语（department / userNo / userCode / book_metadata）需对齐"}
