@@ -1,0 +1,8 @@
+{"file": ".trellis/spec/Readest/backend/database-guidelines.md", "reason": "新建 sync_log + sync_dlq Postgres 表 + drizzle schema + migration 文件，必须符合本仓 backend DB 写法约定"}
+{"file": ".trellis/spec/Readest/backend/error-handling.md", "reason": "Worker fan-out 失败写 DLQ 的错误捕获 + endpoint 401/200/500 错误返回需符合规范"}
+{"file": ".trellis/spec/Readest/backend/logging-guidelines.md", "reason": "syncWorker 内 metrics 日志输出格式需符合 backend 日志规范"}
+{"file": ".trellis/spec/Readest/backend/quality-guidelines.md", "reason": "lint/typecheck/测试基线 + 提交规范"}
+{"file": ".trellis/spec/Readest/backend/directory-structure.md", "reason": "新建 syncWorker.ts / supabaseAdmin.ts 在 libs/ 下；migration 在 db/migrations/；endpoint 在 app/api/admin/sync-tick/ — 需按目录约定放对"}
+{"file": ".trellis/spec/readest-admin/business-glossary.md", "reason": "fan-out / book / department / userNo 等术语对齐"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "跨 admin Postgres / Supabase / cron / DLQ 多层，需按本指南考虑数据流 + 失败语义"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "supabaseAdmin 模式镜像 readest-app；drizzle transaction 复用 libs/books.ts 模式"}
