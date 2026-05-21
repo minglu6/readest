@@ -9,8 +9,8 @@
 <!-- @@@auto:current-status -->
 
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 20
-- **Last Active**: 2026-05-20
+- **Total Sessions**: 21
+- **Last Active**: 2026-05-21
 <!-- @@@/auto:current-status -->
 
 ---
@@ -21,7 +21,7 @@
 
 | File           | Lines | Status |
 | -------------- | ----- | ------ |
-| `journal-1.md` | ~664  | Active |
+| `journal-1.md` | ~694  | Active |
 
 <!-- @@@/auto:active-documents -->
 
@@ -33,6 +33,7 @@
 
 | #   | Date       | Title                                                                           | Commits                                                                            | Branch |
 | --- | ---------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------ |
+| 21  | 2026-05-21 | 诊断：书架 grid 不渲染（VirtuosoGrid × React 19 兼容性 + admin 关联问题）       | -                                                                                  | `dev`  |
 | 20  | 2026-05-20 | 修 SyncButton 视觉可识别度 + 补齐 28 个 zh-CN 翻译                              | `f45ebb2d`                                                                         | `dev`  |
 | 19  | 2026-05-20 | 用户端 readonly 模式：sync toolbar 按钮 + on-demand download + 屏蔽全部上传入口 | `66107440`                                                                         | `dev`  |
 | 18  | 2026-05-20 | 补齐 logout 清理：sync cursors + lastOpenBooks + reader URL guard               | `544ddda2`                                                                         | `dev`  |

@@ -661,3 +661,33 @@ iSungrow 私有部署合规需求：禁用全部用户端导出入口 + 阅读�
 ### Next Steps
 
 - None - task complete
+
+## Session 21: 诊断：书架 grid 不渲染（VirtuosoGrid × React 19 兼容性 + admin 关联问题）
+
+**Date**: 2026-05-21
+**Task**: 诊断：书架 grid 不渲染（VirtuosoGrid × React 19 兼容性 + admin 关联问题）
+**Branch**: `dev`
+
+### Summary
+
+用户报告：点 SyncButton 看到提示'同步两本书'但书架空。主 session 深度浏览器实测 + React fiber 反射 + 5 轮诊断后确定两个独立 bug：(A) VirtuosoGrid 渲染 bug — Bookshelf 上游全部算对（libraryBooks/filteredBooks/currentBookshelfItems/sortedBookshelfItems 全 length=2），VirtuosoGrid 拿到 totalCount=2 但渲染层 [data-testid=virtuoso-item-list] childCount=0 height=0 / 0 imgs / 0 [data-index]。嫌疑 react-virtuoso 4.17.0 × React 19.2.5 × Next 16 Turbopack 兼容性。尝试改 forwardRef→React19 prop ref / 移除 scrollerRef / 完全重启 dev server 清 cache 均无效。本 task 30 分钟无法修，需另起大任务（升级 react-virtuoso 或重写非虚拟化 fallback）。(B) sync 拉不到 admin 上传书 — settings.lastSyncedAtBooks=0 说明 sync 从未拉到云端书。store 里的 2 本是 readest 内置 demoBooks（'西游记'/'四大名著评注本'，URL cdn.readest.com）。**用户看到的'2 本'是 demo books 不是 admin 上传的书**。真因可能是 admin 端 BookFormDrawer 没给 user 正确关联（user_books 关联表问题）。本 task 不修代码，git diff 干净，所有诊断 patches 已回退。交付：清晰诊断报告 + 让 user 知道下一步建议（短期 demo 绕过 library grid 直接展示 admin 上传 + sync API + reader 单本打开）。期间持续遵循铁律：每次改完代码主 session 自己用 chrome 工具实测 + 完整记录到 PRD。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+(No commits - planning session)
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
