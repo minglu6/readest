@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/readest-app/frontend/component-guidelines.md", "reason": "Bookshelf / VirtuosoGrid 组件改动需符合本仓组件结构 / props 约定"}
+{"file": ".trellis/spec/readest-app/frontend/state-management.md", "reason": "useMemo / store snapshot 修法需符合本仓 store 订阅规范"}
+{"file": ".trellis/spec/readest-app/frontend/hook-guidelines.md", "reason": "useMemo deps + React 19 Compiler 兼容性是 hook 使用规范的延伸"}
+{"file": ".trellis/spec/readest-app/frontend/quality-guidelines.md", "reason": "调试 console.log 必须 commit 前删除；测试覆盖"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "store→props→useMemo→Virtuoso 跨层数据流要画清楚才能定位 grid 渲染问题"}
