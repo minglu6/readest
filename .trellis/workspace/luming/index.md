@@ -9,7 +9,7 @@
 <!-- @@@auto:current-status -->
 
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 28
+- **Total Sessions**: 29
 - **Last Active**: 2026-05-21
 <!-- @@@/auto:current-status -->
 
@@ -21,7 +21,7 @@
 
 | File           | Lines | Status |
 | -------------- | ----- | ------ |
-| `journal-1.md` | ~914  | Active |
+| `journal-1.md` | ~946  | Active |
 
 <!-- @@@/auto:active-documents -->
 
@@ -33,6 +33,7 @@
 
 | #   | Date       | Title                                                                                                 | Commits                                                                            | Branch |
 | --- | ---------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------ |
+| 29  | 2026-05-21 | P5 cron config + 结构化日志 + sync-stats endpoint（Plan B 完整 initiative ship）                      | `2abbc85a`                                                                         | `dev`  |
 | 28  | 2026-05-21 | P4 sync 完整生命周期：delete/update propagation + 新 user backfill                                    | `9e676ce1`                                                                         | `dev`  |
 | 27  | 2026-05-21 | P3 admin books fire-and-forget sync trigger（方案 B MVP 完成）                                        | `f13d6d9d`                                                                         | `dev`  |
 | 26  | 2026-05-21 | P2 sync worker core: fan-out admin→Supabase + sync_log + DLQ + cron                                   | `82b26cad`                                                                         | `dev`  |

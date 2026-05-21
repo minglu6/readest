@@ -911,3 +911,35 @@ Phase 3 落地：admin POST/PUT /api/admin/books 完成后 fire-and-forget runSy
 ### Next Steps
 
 - None - task complete
+
+## Session 29: P5 cron config + 结构化日志 + sync-stats endpoint（Plan B 完整 initiative ship）
+
+**Date**: 2026-05-21
+**Task**: P5 cron config + 结构化日志 + sync-stats endpoint（Plan B 完整 initiative ship）
+**Branch**: `dev`
+
+### Summary
+
+方案 B 最后一 phase 落地（ops/部署/可观测）。新 vercel.json (cron _/1 _ \* \* _) + CRON.md（顶级，因 docs/ gitignore；含 Vercel/systemd/k8s 三种部署 reference + 验证 + 告警阈值）+ syncLogger.ts (logSyncEvent JSON line + level 路由到 console.log/warn/error) + sync-stats GET endpoint（Bearer CRON_SECRET，返回 syncLog.total + syncDlq histogram + terminalCount + oldestCreatedAt + lastTickMetrics:null 占位）。syncWorker.ts 10 处 console._ → logSyncEvent（actions: tick / deletionSync / departmentsChangeSync / backfillSync + 7 个 \*Failed variants 按级别 info/warn/error 分流）+ syncTrigger.ts 3 处同样改造。syncTrigger.test.ts 3 个 assertion 更新为 parse JSON line。+9 tests（admin 241→250）。trellis-check 自修 2 个 stale 注释 + 2 flag（sync-tick/sync-user-backfill route 仍直 console.error 出 P5 scope / CRON_SECRET auth 3 路径可 DRY 抽 cronAuth helper）。主 session curl 实测：GET /api/admin/sync-stats no auth → 401 / valid bearer 但 sync_log 表未建 → 500 'relation does not exist'，auth-then-db 顺序正确。lint/typecheck/prettier 干净。⚡ Plan B initiative 完整 ship：P1 user_registry + P2 worker core + P3 push trigger + P4 lifecycle (delete/update/backfill) + P5 cron/logs/stats = admin→Supabase books 端到端同步全完成。⚠️ user 部署 prereq：apply P1+P2 migrations / 选 CRON.md 中一种部署 / 配 CRON_SECRET / 可选 alert 接 syncDlq.terminalCount。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash       | Message       |
+| ---------- | ------------- |
+| `2abbc85a` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
