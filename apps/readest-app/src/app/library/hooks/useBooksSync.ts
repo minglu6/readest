@@ -9,6 +9,7 @@ import { SYNC_BOOKS_INTERVAL_SEC } from '@/services/constants';
 import { throttle } from '@/utils/throttle';
 import { debounce } from '@/utils/debounce';
 import { eventDispatcher } from '@/utils/event';
+import { fetchWithAuth } from '@/utils/fetch';
 import { isImportEnabled } from '@/helpers/import';
 
 export const useBooksSync = () => {
@@ -19,6 +20,14 @@ export const useBooksSync = () => {
   const { setLibrary, setIsSyncing, setSyncProgress } = useLibraryStore();
   const { useSyncInited, syncedBooks, syncBooks, lastSyncedAtBooks } = useSync();
   const isPullingRef = useRef(false);
+  // Per-user guard for the registry self-report (POST /api/user/registry).
+  // The endpoint is idempotent server-side via `onConflict: 'user_no'`, but
+  // we still fire only once per *user* session so we don't pile up identical
+  // upserts behind every effect re-run. Keyed by `userNo` (not a boolean) so
+  // a logout/login switch within the same React mount lifetime still triggers
+  // a self-report for the new identity — important for the admin user-switcher
+  // and post-refresh-failure re-login flows.
+  const registryReportedForRef = useRef<string | null>(null);
 
   const getNewBooks = useCallback(() => {
     if (!user) return {};
@@ -101,6 +110,17 @@ export const useBooksSync = () => {
 
   useEffect(() => {
     if (!user || !useSyncInited || !libraryLoaded) return;
+    // Fire-and-forget self-report so the Supabase `user_registry` row for
+    // this user gets refreshed before the first pull. The P2 sync-worker
+    // reads `user_registry` to pick fan-out targets; missing rows mean
+    // the user is invisible to fan-out until the next session. Failures
+    // are swallowed (warn-only) — we never block library load on this.
+    if (registryReportedForRef.current !== user.userNo) {
+      registryReportedForRef.current = user.userNo;
+      fetchWithAuth('/api/user/registry', { method: 'POST' }).catch((err) => {
+        console.warn('[registry] self-report failed', err);
+      });
+    }
     pullLibrary();
   }, [user, useSyncInited, libraryLoaded, pullLibrary]);
 
