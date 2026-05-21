@@ -943,3 +943,35 @@ Phase 3 落地：admin POST/PUT /api/admin/books 完成后 fire-and-forget runSy
 ### Next Steps
 
 - None - task complete
+
+## Session 30: P6 桥接 admin binary 到 user download（plan B 完整闭环）
+
+**Date**: 2026-05-21
+**Task**: P6 桥接 admin binary 到 user download（plan B 完整闭环）
+**Branch**: `dev`
+
+### Summary
+
+Phase 6 落地 binary 桥接，plan B 完整端到端可工作。新 admin endpoint GET/HEAD /api/admin/binary（Bearer CRON_SECRET 鉴权，stream admin S3 binary via 新 getObjectStream helper 复用 cached S3Client）+ admin tests +8。user-app download.ts step3 fallback：steps 1+2 miss → 解析 fileKey → supabase books 权限 gate → admin HEAD probe → 命中标 sentinel。single GET sentinel 返回 JSON downloadUrl 指向 admin-stream URL + HMAC token（不是 inline stream，client 期望 JSON）；bulk POST 同样 rewrite。新 endpoint /api/storage/admin-stream：HMAC-signed token 鉴权（webDownload 不传 Bearer，只能 URL token）+ supabase 二次权限 gate + pipe admin binary 给 client（responseLimit:false bypass 4MB cap）。signAdminStreamToken/verifyAdminStreamToken：HMAC-SHA256 over userNo:hash:exp，5min TTL，constant-time compare。tests admin 250→258 (+8) / user-app 4200→4205 (+5 net)。主 session E2E 实测：seed p6-bridge-test-001 (9MB binary copy) admin DB row with departments='\*' → sync-tick fan out → user library 看到 → click 下载书籍 → GET /api/storage/download 200 JSON downloadUrl → GET /api/storage/admin-stream HMAC 200 stream → GET admin /api/admin/binary 200 → store downloadedAt=true, 未下载 badge 消失。Plan B P1-P6 完整闭环：DB 同步 + binary 同步 + 生命周期 + 监控部署 + binary 桥接。Follow-up: admin-stream.test.ts 独立单测 / 持久化 binary 到 user-app S3 cache / range-request / refactor sync-tick route 用 logSyncEvent / 抽 cronAuth helper。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash       | Message       |
+| ---------- | ------------- |
+| `904446e5` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
