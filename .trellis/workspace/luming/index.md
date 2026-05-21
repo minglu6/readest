@@ -9,7 +9,7 @@
 <!-- @@@auto:current-status -->
 
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 22
+- **Total Sessions**: 23
 - **Last Active**: 2026-05-21
 <!-- @@@/auto:current-status -->
 
@@ -21,7 +21,7 @@
 
 | File           | Lines | Status |
 | -------------- | ----- | ------ |
-| `journal-1.md` | ~726  | Active |
+| `journal-1.md` | ~756  | Active |
 
 <!-- @@@/auto:active-documents -->
 
@@ -33,6 +33,7 @@
 
 | #   | Date       | Title                                                                                                 | Commits                                                                            | Branch |
 | --- | ---------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------ |
+| 23  | 2026-05-21 | 调查：admin 上传 vs user sync 是两套独立 DB 完全无桥（架构 bug）                                      | -                                                                                  | `dev`  |
 | 22  | 2026-05-21 | 修 VirtuosoGrid 不渲染：升级 4.18.7 + initialItemCount 绕过 React 19 + Turbopack measurement deadlock | `1ea1daca`                                                                         | `dev`  |
 | 21  | 2026-05-21 | 诊断：书架 grid 不渲染（VirtuosoGrid × React 19 兼容性 + admin 关联问题）                             | -                                                                                  | `dev`  |
 | 20  | 2026-05-20 | 修 SyncButton 视觉可识别度 + 补齐 28 个 zh-CN 翻译                                                    | `f45ebb2d`                                                                         | `dev`  |

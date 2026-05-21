@@ -723,3 +723,33 @@ iSungrow 私有部署合规需求：禁用全部用户端导出入口 + 阅读�
 ### Next Steps
 
 - None - task complete
+
+## Session 23: 调查：admin 上传 vs user sync 是两套独立 DB 完全无桥（架构 bug）
+
+**Date**: 2026-05-21
+**Task**: 调查：admin 上传 vs user sync 是两套独立 DB 完全无桥（架构 bug）
+**Branch**: `dev`
+
+### Summary
+
+3 个并行 Explore 追完真相：admin 端（readest-admin）和 user 端（readest-app）用的是两套完全独立的 Postgres DB，没有任何数据桥。Admin Drizzle 本地 Postgres 的 books 表无 userCode 列、上传 BookFormDrawer 无关联用户字段、API handler 只写 admin DB；User 端 Supabase 的 books 表有 user_id 列、sync API 按 .eq('user_id', userNo) 过滤。Admin 上传 N 本写 admin DB，User sync 查 Supabase 查 0 本，永远 0 books → lastSyncedAtBooks=0 → 用户看到的'2 本'是 demoBooks 注入。本任务纯调查无代码改动，列了 5 个 architecture option（fan-out 跨 DB / cron worker / sync API 接 admin DB / 单 DB 迁移 / books 加 user_id 列）。短期推荐 B（后台 worker），长期推荐 D（单 DB）。Demo workaround：人工往 Supabase books INSERT 一行让 user 端可见。下游：每个 option 都是独立 architecture initiative，需 quarterly 规划。诊断完整写到 PRD，可直接作为后续 architecture proposal 的基础。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+(No commits - planning session)
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
