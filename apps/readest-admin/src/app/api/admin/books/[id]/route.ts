@@ -10,7 +10,11 @@ import {
   notFoundResponse,
   unauthorizedResponse,
 } from '@/libs/responses';
-import { triggerSyncTickAsync } from '@/libs/syncTrigger';
+import {
+  triggerDepartmentsChangeAsync,
+  triggerSyncDeleteAsync,
+  triggerSyncTickAsync,
+} from '@/libs/syncTrigger';
 
 export const runtime = 'nodejs';
 
@@ -121,6 +125,11 @@ export async function PUT(
   const { db } = getDb();
   const existing = await findBookById(db, id);
   if (!existing) return notFoundResponse('book not found');
+  // P4 — capture old departments BEFORE the update so the diff in the
+  // fire-and-forget trigger sees the actual change. Reading after the update
+  // would always show `oldDepts === newDepts` and the propagation would
+  // silently no-op.
+  const oldDepartments = existing.metadata?.departments ?? null;
 
   const patch: Parameters<typeof updateBookMetadata>[2] = {};
   const changes: Record<string, unknown> = {};
@@ -187,6 +196,18 @@ export async function PUT(
   // existing-pair skip logic without re-upserting Supabase rows.
   triggerSyncTickAsync(id);
 
+  // P4 departments-change propagation. Only fire when the patch carries the
+  // `departments` key — non-departments edits (title, secrecy, ...) don't
+  // change visibility so the diff worker would no-op anyway, and skipping
+  // it avoids an extra Supabase round-trip per non-departments PUT.
+  //
+  // Test for key presence rather than truthiness — an explicit `null` in
+  // the patch means "clear departments" and still needs propagation
+  // (removed users + zero new users).
+  if ('departments' in patch) {
+    triggerDepartmentsChangeAsync(id, oldDepartments, patch.departments ?? null);
+  }
+
   return NextResponse.json({
     id: updated.id,
     hash: updated.hash,
@@ -227,6 +248,12 @@ export async function DELETE(
   const { db } = getDb();
   const existing = await findBookById(db, id);
   if (!existing) return notFoundResponse('book not found');
+  // P4 — capture the hash BEFORE the row is hard-deleted. Once `deleteBook`
+  // runs the admin row is gone; without the hash we can't tell Supabase
+  // which rows to clear. Reading `existing.hash` after `deleteBook` would
+  // still work in this closure, but pinning it here documents the
+  // ordering requirement explicitly.
+  const bookHash = existing.hash;
 
   // 1. Write the audit row first so we capture the snapshot. The FK is
   // ON DELETE SET NULL on `audit_log.book_id`, but writing the row up-front
@@ -253,6 +280,11 @@ export async function DELETE(
   } catch (err) {
     console.error('Failed to delete MinIO objects for book', { id, err });
   }
+
+  // P4 — propagate the delete to Supabase. Fire-and-forget so a Supabase
+  // outage doesn't block the admin user's 200. Uses `bookHash` captured at
+  // the top of the handler.
+  triggerSyncDeleteAsync(bookHash);
 
   return NextResponse.json({ deleted: true, id });
 }

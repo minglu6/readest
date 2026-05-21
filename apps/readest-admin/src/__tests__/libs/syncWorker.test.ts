@@ -25,7 +25,10 @@ import { getDb } from '@/db/client';
 import { getSupabaseAdmin } from '@/libs/supabaseAdmin';
 import {
   expandDepartments,
+  runBookDeletionSync,
+  runDepartmentsChangeSync,
   runSyncTick,
+  runUserBackfillSync,
   transformAdminBookForSupabase,
   type BookForFanout,
   type UserRegistryRow,
@@ -486,5 +489,431 @@ describe('runSyncTick', () => {
     const insertCalls = stub.calls.filter((c) => c.method === 'insert');
     expect(deleteCalls.length).toBeGreaterThanOrEqual(1);
     expect(insertCalls.length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+// =========================================================================
+// P4 — Supabase stub helpers (richer chainable for delete/select scenarios)
+// =========================================================================
+
+/**
+ * Captures one `supabase.from(<table>).<method>(...)` chain. Each call to
+ * `.delete()`, `.eq(...)`, `.select(...)`, `.maybeSingle()` etc. is logged
+ * here so a test can assert on the exact filter set the worker built.
+ */
+type SupabaseCall = { method: string; args: unknown[] };
+
+/**
+ * P4 chainable supabase client mock.
+ *
+ * Behaviour per table:
+ *
+ *   books:
+ *     - `.upsert(row, opts)` → thenable resolving to `{ error }`
+ *     - `.delete().eq(...).eq(...).select(cols)` → thenable resolving to
+ *       `{ data, error }` (worker reads `data` to count rows deleted)
+ *     - `.delete().eq(...).eq(...)` → thenable resolving to `{ error }`
+ *       (the runDepartmentsChangeSync remove path doesn't .select())
+ *
+ *   user_registry:
+ *     - `.select('user_no, departments')` → thenable resolving to the
+ *       configured `{ data, error }` (used by runDepartmentsChangeSync)
+ *     - `.select(cols).eq('user_no', u).maybeSingle()` → thenable
+ *       resolving to the row for `u` (used by runUserBackfillSync)
+ */
+function makeP4Supabase(opts: {
+  /** Registry rows; consulted both for fan-out + single-user lookup. */
+  users?: UserRegistryRow[];
+  /** Force the user_registry select to error out. */
+  usersError?: string;
+  /** Customise the `books.upsert` outcome (default ok). */
+  upsertImpl?: () => Promise<{ error: { message: string } | null }>;
+  /** Customise the `books.delete` outcome (default ok + `data: rows`). */
+  bookDeleteImpl?: () => Promise<{
+    data: Array<{ user_id: string }> | null;
+    error: { message: string } | null;
+  }>;
+}): {
+  client: unknown;
+  calls: { books: SupabaseCall[]; user_registry: SupabaseCall[] };
+} {
+  const calls = { books: [] as SupabaseCall[], user_registry: [] as SupabaseCall[] };
+  const users = opts.users ?? [];
+
+  const upsertImpl = opts.upsertImpl ?? (async () => ({ error: null as null }));
+  const bookDeleteImpl =
+    opts.bookDeleteImpl ?? (async () => ({ data: [] as Array<{ user_id: string }>, error: null }));
+
+  const booksHandle = (() => {
+    let isDelete = false;
+    let isSelectAfterDelete = false;
+
+    const makeThenable = <T>(resolver: () => Promise<T>) => {
+      const node: Record<string, unknown> = {};
+      node['then'] = (onFulfilled: (v: T) => unknown) => resolver().then(onFulfilled);
+      return node;
+    };
+
+    const handle: Record<string, unknown> = {};
+    handle['upsert'] = (...args: unknown[]) => {
+      calls.books.push({ method: 'upsert', args });
+      return makeThenable(upsertImpl);
+    };
+    handle['delete'] = (...args: unknown[]) => {
+      calls.books.push({ method: 'delete', args });
+      isDelete = true;
+      isSelectAfterDelete = false;
+      // Return a chain object that supports .eq().eq()....select() and
+      // resolves with bookDeleteImpl when awaited (with or without .select()).
+      const chain: Record<string, unknown> = {};
+      chain['eq'] = (...eqArgs: unknown[]) => {
+        calls.books.push({ method: 'eq', args: eqArgs });
+        return chain;
+      };
+      chain['select'] = (...selArgs: unknown[]) => {
+        calls.books.push({ method: 'select', args: selArgs });
+        isSelectAfterDelete = true;
+        return chain;
+      };
+      chain['then'] = (onFulfilled: (v: unknown) => unknown) =>
+        bookDeleteImpl().then((res) => {
+          // For non-.select() removes, the worker reads `{ error }` only —
+          // returning `data` doesn't matter. For .select() consumers (the
+          // deletion sync), the worker reads `data.length`. Both branches
+          // are happy with the same shape.
+          void isDelete;
+          void isSelectAfterDelete;
+          return onFulfilled(res);
+        });
+      return chain;
+    };
+    return handle;
+  })();
+
+  const userRegistryHandle = (() => {
+    const handle: Record<string, unknown> = {};
+    handle['select'] = (...args: unknown[]) => {
+      calls.user_registry.push({ method: 'select', args });
+      const chain: Record<string, unknown> = {};
+      // For runDepartmentsChangeSync: `.select(...)` is awaited directly.
+      chain['then'] = (onFulfilled: (v: unknown) => unknown) =>
+        Promise.resolve(
+          opts.usersError
+            ? { data: null, error: { message: opts.usersError } }
+            : { data: users, error: null },
+        ).then(onFulfilled);
+      // For runUserBackfillSync: `.select(...).eq('user_no', u).maybeSingle()`.
+      chain['eq'] = (...eqArgs: unknown[]) => {
+        calls.user_registry.push({ method: 'eq', args: eqArgs });
+        const filter = eqArgs[1] as string;
+        const sub: Record<string, unknown> = {};
+        sub['maybeSingle'] = () => {
+          calls.user_registry.push({ method: 'maybeSingle', args: [] });
+          if (opts.usersError) {
+            return Promise.resolve({ data: null, error: { message: opts.usersError } });
+          }
+          const match = users.find((u) => u.user_no === filter) ?? null;
+          return Promise.resolve({ data: match, error: null });
+        };
+        return sub;
+      };
+      return chain;
+    };
+    return handle;
+  })();
+
+  const client = {
+    from: (table: string) => {
+      if (table === 'books') return booksHandle;
+      if (table === 'user_registry') return userRegistryHandle;
+      throw new Error(`Unexpected supabase.from('${table}')`);
+    },
+  };
+  return { client, calls };
+}
+
+// =========================================================================
+// H. runBookDeletionSync
+// =========================================================================
+
+describe('runBookDeletionSync', () => {
+  it('H1. supabase.delete called with .eq("book_hash", hash) + metrics counts returned rows', async () => {
+    const { db } = makeDb([]);
+    getDbMock.mockReturnValue({ db } as ReturnType<typeof getDb>);
+
+    // Two affected users → data.length = 2.
+    const { client, calls } = makeP4Supabase({
+      bookDeleteImpl: async () => ({
+        data: [{ user_id: 'u1' }, { user_id: 'u2' }],
+        error: null,
+      }),
+    });
+    getSupabaseAdminMock.mockReturnValue(client as ReturnType<typeof getSupabaseAdmin>);
+
+    const metrics = await runBookDeletionSync('hash-deleteme');
+    expect(metrics.booksDeleted).toBe(2);
+
+    // Worker built: books.delete() → .eq('book_hash', 'hash-deleteme') → .select('user_id')
+    const eqCalls = calls.books.filter((c) => c.method === 'eq');
+    expect(eqCalls.length).toBe(1);
+    expect(eqCalls[0]!.args).toEqual(['book_hash', 'hash-deleteme']);
+    const selectCalls = calls.books.filter((c) => c.method === 'select');
+    expect(selectCalls.length).toBe(1);
+  });
+
+  it('H2. supabase delete error → metrics.booksDeleted=0, swallowed not thrown', async () => {
+    const { db } = makeDb([]);
+    getDbMock.mockReturnValue({ db } as ReturnType<typeof getDb>);
+    const { client } = makeP4Supabase({
+      bookDeleteImpl: async () => ({ data: null, error: { message: 'supabase 500' } }),
+    });
+    getSupabaseAdminMock.mockReturnValue(client as ReturnType<typeof getSupabaseAdmin>);
+    // Quiet the worker's `console.error` so test output stays clean.
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const metrics = await runBookDeletionSync('hash-x');
+    expect(metrics.booksDeleted).toBe(0);
+    expect(errSpy).toHaveBeenCalled();
+  });
+});
+
+// =========================================================================
+// I. runDepartmentsChangeSync
+// =========================================================================
+
+describe('runDepartmentsChangeSync', () => {
+  const bookRowForJoin = {
+    id: 'book-1',
+    hash: 'hash-1',
+    format: 'EPUB',
+    title: 'T',
+    author: 'A',
+    uploadedAt: new Date('2026-05-20T00:00:00Z'),
+    departments: ['HR'],
+    description: null,
+  };
+
+  it('I1. old=null new=["HR"] + HR user → added=1, removed=0; upsert + sync_log insert', async () => {
+    const { db, stub } = makeDb([
+      [bookRowForJoin], // loadBooksByIds → 1 row
+    ]);
+    getDbMock.mockReturnValue({ db } as ReturnType<typeof getDb>);
+    const { client, calls } = makeP4Supabase({
+      users: [{ user_no: 'u1', departments: ['HR'] }],
+    });
+    getSupabaseAdminMock.mockReturnValue(client as ReturnType<typeof getSupabaseAdmin>);
+
+    const metrics = await runDepartmentsChangeSync('book-1', null, ['HR']);
+    expect(metrics).toEqual({ added: 1, addedFailed: 0, removed: 0, removedFailed: 0 });
+
+    // Upsert hit + at least one insert (sync_log).
+    expect(calls.books.filter((c) => c.method === 'upsert').length).toBe(1);
+    expect(stub.calls.some((c) => c.method === 'insert')).toBe(true);
+    // No delete from supabase or from admin sync_log/sync_dlq.
+    expect(calls.books.filter((c) => c.method === 'delete').length).toBe(0);
+    expect(stub.calls.filter((c) => c.method === 'delete').length).toBe(0);
+  });
+
+  it('I2. old=["HR"] new=["ENG"] + 2 users → added=1, removed=1; upsert + supabase delete + admin cleanup', async () => {
+    const { db, stub } = makeDb([
+      [bookRowForJoin], // loadBooksByIds
+    ]);
+    getDbMock.mockReturnValue({ db } as ReturnType<typeof getDb>);
+    const { client, calls } = makeP4Supabase({
+      users: [
+        { user_no: 'u-hr', departments: ['HR'] },
+        { user_no: 'u-eng', departments: ['ENG'] },
+      ],
+    });
+    getSupabaseAdminMock.mockReturnValue(client as ReturnType<typeof getSupabaseAdmin>);
+
+    const metrics = await runDepartmentsChangeSync('book-1', ['HR'], ['ENG']);
+    expect(metrics).toEqual({ added: 1, addedFailed: 0, removed: 1, removedFailed: 0 });
+
+    // ENG user got upserted; HR user got Supabase-deleted.
+    expect(calls.books.filter((c) => c.method === 'upsert').length).toBe(1);
+    expect(calls.books.filter((c) => c.method === 'delete').length).toBe(1);
+    // Admin DB: 1 sync_log insert (for ENG) + 2 admin deletes (sync_log + sync_dlq cleanup for HR).
+    expect(stub.calls.filter((c) => c.method === 'insert').length).toBe(1);
+    expect(stub.calls.filter((c) => c.method === 'delete').length).toBe(2);
+  });
+
+  it('I3. old=["HR"] new=["HR"] + 1 user in HR → added=0 removed=0 (no-op diff)', async () => {
+    const { db, stub } = makeDb([
+      [bookRowForJoin], // loadBooksByIds
+    ]);
+    getDbMock.mockReturnValue({ db } as ReturnType<typeof getDb>);
+    const { client, calls } = makeP4Supabase({
+      users: [{ user_no: 'u-hr', departments: ['HR'] }],
+    });
+    getSupabaseAdminMock.mockReturnValue(client as ReturnType<typeof getSupabaseAdmin>);
+
+    const metrics = await runDepartmentsChangeSync('book-1', ['HR'], ['HR']);
+    expect(metrics).toEqual({ added: 0, addedFailed: 0, removed: 0, removedFailed: 0 });
+    expect(calls.books.filter((c) => c.method === 'upsert').length).toBe(0);
+    expect(calls.books.filter((c) => c.method === 'delete').length).toBe(0);
+    expect(stub.calls.filter((c) => c.method === 'insert').length).toBe(0);
+    expect(stub.calls.filter((c) => c.method === 'delete').length).toBe(0);
+  });
+
+  it('I4. book missing in admin DB → return zero metrics + log, no supabase calls', async () => {
+    const { db } = makeDb([
+      [], // loadBooksByIds → empty (book was hard-deleted between PUT and trigger)
+    ]);
+    getDbMock.mockReturnValue({ db } as ReturnType<typeof getDb>);
+    const { client, calls } = makeP4Supabase({
+      users: [{ user_no: 'u-hr', departments: ['HR'] }],
+    });
+    getSupabaseAdminMock.mockReturnValue(client as ReturnType<typeof getSupabaseAdmin>);
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const metrics = await runDepartmentsChangeSync('book-gone', ['HR'], ['ENG']);
+    expect(metrics).toEqual({ added: 0, addedFailed: 0, removed: 0, removedFailed: 0 });
+    expect(calls.books.length).toBe(0);
+    expect(calls.user_registry.length).toBe(0);
+    expect(warnSpy).toHaveBeenCalled();
+  });
+});
+
+// =========================================================================
+// J. runUserBackfillSync
+// =========================================================================
+
+describe('runUserBackfillSync', () => {
+  it('J1. user not in registry → all-zero metrics', async () => {
+    const { db } = makeDb([]);
+    getDbMock.mockReturnValue({ db } as ReturnType<typeof getDb>);
+    const { client } = makeP4Supabase({
+      users: [], // no rows means .maybeSingle() returns data: null
+    });
+    getSupabaseAdminMock.mockReturnValue(client as ReturnType<typeof getSupabaseAdmin>);
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const metrics = await runUserBackfillSync('u-ghost');
+    expect(metrics).toEqual({ eligible: 0, backfilled: 0, skipped: 0, failed: 0 });
+    expect(warnSpy).toHaveBeenCalled();
+  });
+
+  it('J2. 2 visible books, 1 already in sync_log → backfilled=1, skipped=1', async () => {
+    const bookA = {
+      id: 'book-a',
+      hash: 'hash-a',
+      format: 'EPUB',
+      title: 'A',
+      author: null,
+      uploadedAt: new Date('2026-05-20T00:00:00Z'),
+      departments: ['HR'],
+      description: null,
+    };
+    const bookB = {
+      id: 'book-b',
+      hash: 'hash-b',
+      format: 'EPUB',
+      title: 'B',
+      author: null,
+      uploadedAt: new Date('2026-05-20T00:00:00Z'),
+      departments: ['HR'],
+      description: null,
+    };
+    const { db, stub } = makeDb([
+      // 1. loadAdminBooks (no narrow: 2 rows)
+      [bookA, bookB],
+      // 2. sync_log existing pairs (book-a already synced for u-hr)
+      [{ bookId: 'book-a', userNo: 'u-hr' }],
+      // 3. sync_dlq pair set
+      [],
+    ]);
+    getDbMock.mockReturnValue({ db } as ReturnType<typeof getDb>);
+    const { client, calls } = makeP4Supabase({
+      users: [{ user_no: 'u-hr', departments: ['HR'] }],
+    });
+    getSupabaseAdminMock.mockReturnValue(client as ReturnType<typeof getSupabaseAdmin>);
+
+    const metrics = await runUserBackfillSync('u-hr');
+    expect(metrics).toEqual({ eligible: 2, backfilled: 1, skipped: 1, failed: 0 });
+
+    // Only one upsert (for book-b); book-a was already in sync_log.
+    expect(calls.books.filter((c) => c.method === 'upsert').length).toBe(1);
+    // Exactly one sync_log insert (for the newly backfilled pair).
+    expect(stub.calls.filter((c) => c.method === 'insert').length).toBe(1);
+  });
+
+  it('J3. eligible pair in sync_dlq → skipped (retry pass owns it)', async () => {
+    const bookA = {
+      id: 'book-a',
+      hash: 'hash-a',
+      format: 'EPUB',
+      title: 'A',
+      author: null,
+      uploadedAt: new Date('2026-05-20T00:00:00Z'),
+      departments: ['HR'],
+      description: null,
+    };
+    const { db } = makeDb([
+      [bookA], // admin books
+      [], // sync_log
+      [{ bookId: 'book-a', userNo: 'u-hr' }], // sync_dlq
+    ]);
+    getDbMock.mockReturnValue({ db } as ReturnType<typeof getDb>);
+    const { client, calls } = makeP4Supabase({
+      users: [{ user_no: 'u-hr', departments: ['HR'] }],
+    });
+    getSupabaseAdminMock.mockReturnValue(client as ReturnType<typeof getSupabaseAdmin>);
+
+    const metrics = await runUserBackfillSync('u-hr');
+    expect(metrics).toEqual({ eligible: 1, backfilled: 0, skipped: 1, failed: 0 });
+    expect(calls.books.filter((c) => c.method === 'upsert').length).toBe(0);
+  });
+
+  it('J4. supabase upsert fails → failed=1 + sync_dlq insert', async () => {
+    const bookA = {
+      id: 'book-a',
+      hash: 'hash-a',
+      format: 'EPUB',
+      title: 'A',
+      author: null,
+      uploadedAt: new Date('2026-05-20T00:00:00Z'),
+      departments: ['HR'],
+      description: null,
+    };
+    const { db, stub } = makeDb([
+      [bookA], // admin books
+      [], // sync_log
+      [], // sync_dlq
+    ]);
+    getDbMock.mockReturnValue({ db } as ReturnType<typeof getDb>);
+    const { client } = makeP4Supabase({
+      users: [{ user_no: 'u-hr', departments: ['HR'] }],
+      upsertImpl: async () => ({ error: { message: 'upstream down' } }),
+    });
+    getSupabaseAdminMock.mockReturnValue(client as ReturnType<typeof getSupabaseAdmin>);
+
+    const metrics = await runUserBackfillSync('u-hr');
+    expect(metrics).toEqual({ eligible: 1, backfilled: 0, skipped: 0, failed: 1 });
+    // sync_dlq insert happened (1 admin insert call).
+    expect(stub.calls.filter((c) => c.method === 'insert').length).toBe(1);
+  });
+
+  it('J5. book has no department visibility → not eligible, not counted', async () => {
+    const bookA = {
+      id: 'book-a',
+      hash: 'hash-a',
+      format: 'EPUB',
+      title: 'A',
+      author: null,
+      uploadedAt: new Date('2026-05-20T00:00:00Z'),
+      departments: ['ENG'], // user is HR — not visible
+      description: null,
+    };
+    const { db } = makeDb([[bookA], [], []]);
+    getDbMock.mockReturnValue({ db } as ReturnType<typeof getDb>);
+    const { client, calls } = makeP4Supabase({
+      users: [{ user_no: 'u-hr', departments: ['HR'] }],
+    });
+    getSupabaseAdminMock.mockReturnValue(client as ReturnType<typeof getSupabaseAdmin>);
+
+    const metrics = await runUserBackfillSync('u-hr');
+    expect(metrics).toEqual({ eligible: 0, backfilled: 0, skipped: 0, failed: 0 });
+    expect(calls.books.filter((c) => c.method === 'upsert').length).toBe(0);
   });
 });

@@ -80,6 +80,25 @@ export async function POST(req: NextRequest) {
     return errorResponse(500, error.message || 'Unknown error');
   }
 
+  // P4 backfill trigger — fire-and-forget POST to the admin app so the
+  // brand-new user's library materialises immediately instead of waiting
+  // for the next admin cron tick. Silent skip when either env is missing
+  // (P1 fail-open semantics: registry upsert must never be blocked by
+  // worker-side config drift). Failures during the fetch are warned but
+  // never propagated — the cron tick is the source-of-truth fallback.
+  const adminBase = process.env['ADMIN_API_BASE_URL'];
+  const cronSecret = process.env['CRON_SECRET'];
+  if (adminBase && cronSecret) {
+    void fetch(`${adminBase}/api/admin/sync-user-backfill`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${cronSecret}`,
+      },
+      body: JSON.stringify({ userNo }),
+    }).catch((err) => console.warn('[registry] backfill trigger failed', err));
+  }
+
   console.log('[registry] upsert userNo=', userNo, 'departments=', departments);
   return NextResponse.json({ ok: true, userNo, departments }, { status: 200 });
 }

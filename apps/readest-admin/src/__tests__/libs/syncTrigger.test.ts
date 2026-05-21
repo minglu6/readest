@@ -16,12 +16,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/libs/syncWorker', () => ({
   runSyncTick: vi.fn(),
+  runBookDeletionSync: vi.fn(),
+  runDepartmentsChangeSync: vi.fn(),
 }));
 
-import { runSyncTick } from '@/libs/syncWorker';
-import { triggerSyncTickAsync } from '@/libs/syncTrigger';
+import { runBookDeletionSync, runDepartmentsChangeSync, runSyncTick } from '@/libs/syncWorker';
+import {
+  triggerDepartmentsChangeAsync,
+  triggerSyncDeleteAsync,
+  triggerSyncTickAsync,
+} from '@/libs/syncTrigger';
 
 const runSyncTickMock = vi.mocked(runSyncTick);
+const runBookDeletionSyncMock = vi.mocked(runBookDeletionSync);
+const runDepartmentsChangeSyncMock = vi.mocked(runDepartmentsChangeSync);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -75,6 +83,104 @@ describe('triggerSyncTickAsync', () => {
     expect(prefix).toContain('[syncTrigger]');
     expect(prefix).toContain('bookId=');
     expect(bookId).toBe('book-7');
+    expect(errArg).toBe(boom);
+  });
+});
+
+// =========================================================================
+// P4 — triggerSyncDeleteAsync
+// =========================================================================
+
+describe('triggerSyncDeleteAsync', () => {
+  it('forwards the bookHash to runBookDeletionSync', () => {
+    runBookDeletionSyncMock.mockResolvedValueOnce({ booksDeleted: 3 });
+    triggerSyncDeleteAsync('hash-abc');
+    expect(runBookDeletionSyncMock).toHaveBeenCalledTimes(1);
+    expect(runBookDeletionSyncMock).toHaveBeenCalledWith('hash-abc');
+  });
+
+  it('returns void synchronously even when runBookDeletionSync is pending', () => {
+    runBookDeletionSyncMock.mockReturnValueOnce(
+      new Promise(() => {
+        /* never resolves */
+      }),
+    );
+    const result = triggerSyncDeleteAsync('hash-pending');
+    expect(result).toBeUndefined();
+  });
+
+  it('runBookDeletionSync rejection is caught + logged, never propagated', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const boom = new Error('supabase 500');
+    runBookDeletionSyncMock.mockRejectedValueOnce(boom);
+
+    expect(() => triggerSyncDeleteAsync('hash-fail')).not.toThrow();
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    const [prefix, hashArg, errArg] = errorSpy.mock.calls[0]!;
+    expect(prefix).toContain('[syncTrigger]');
+    expect(prefix).toContain('bookHash=');
+    expect(hashArg).toBe('hash-fail');
+    expect(errArg).toBe(boom);
+  });
+});
+
+// =========================================================================
+// P4 — triggerDepartmentsChangeAsync
+// =========================================================================
+
+describe('triggerDepartmentsChangeAsync', () => {
+  it('forwards (bookId, oldDepts, newDepts) to runDepartmentsChangeSync', () => {
+    runDepartmentsChangeSyncMock.mockResolvedValueOnce({
+      added: 1,
+      addedFailed: 0,
+      removed: 1,
+      removedFailed: 0,
+    });
+    triggerDepartmentsChangeAsync('book-42', ['HR'], ['ENG']);
+    expect(runDepartmentsChangeSyncMock).toHaveBeenCalledTimes(1);
+    expect(runDepartmentsChangeSyncMock).toHaveBeenCalledWith('book-42', ['HR'], ['ENG']);
+  });
+
+  it('handles null oldDepts / newDepts (initial set + clear-all cases)', () => {
+    runDepartmentsChangeSyncMock.mockResolvedValueOnce({
+      added: 0,
+      addedFailed: 0,
+      removed: 0,
+      removedFailed: 0,
+    });
+    triggerDepartmentsChangeAsync('book-1', null, null);
+    expect(runDepartmentsChangeSyncMock).toHaveBeenCalledWith('book-1', null, null);
+  });
+
+  it('returns void synchronously even when the underlying call is pending', () => {
+    runDepartmentsChangeSyncMock.mockReturnValueOnce(
+      new Promise(() => {
+        /* never resolves */
+      }),
+    );
+    const result = triggerDepartmentsChangeAsync('book-pending', null, ['HR']);
+    expect(result).toBeUndefined();
+  });
+
+  it('runDepartmentsChangeSync rejection is caught + logged, never propagated', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const boom = new Error('supabase exploded');
+    runDepartmentsChangeSyncMock.mockRejectedValueOnce(boom);
+
+    expect(() => triggerDepartmentsChangeAsync('book-fail', ['HR'], ['ENG'])).not.toThrow();
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    const [prefix, bookId, errArg] = errorSpy.mock.calls[0]!;
+    expect(prefix).toContain('[syncTrigger]');
+    expect(prefix).toContain('bookId=');
+    expect(bookId).toBe('book-fail');
     expect(errArg).toBe(boom);
   });
 });

@@ -21,7 +21,7 @@
  * safe and cheap.
  */
 
-import { runSyncTick } from '@/libs/syncWorker';
+import { runBookDeletionSync, runDepartmentsChangeSync, runSyncTick } from '@/libs/syncWorker';
 
 /**
  * Fire-and-forget `runSyncTick` for the given book id.
@@ -34,5 +34,38 @@ import { runSyncTick } from '@/libs/syncWorker';
 export function triggerSyncTickAsync(bookId: string): void {
   void runSyncTick({ bookId }).catch((err) => {
     console.error('[syncTrigger] runSyncTick failed for bookId=', bookId, err);
+  });
+}
+
+/**
+ * P4 — fire-and-forget Supabase delete after admin DELETE
+ * `/api/admin/books/:id`.
+ *
+ * Capture the hash BEFORE `deleteBook` in the handler — the admin row is
+ * hard-deleted and the hash can't be recovered after. We can't use book_id
+ * here because Supabase keyed rows by `(user_id, book_hash)`, and by the
+ * time this runs the admin row is gone for any `id`-based lookup.
+ */
+export function triggerSyncDeleteAsync(bookHash: string): void {
+  void runBookDeletionSync(bookHash).catch((err) => {
+    console.error('[syncTrigger] runBookDeletionSync failed for bookHash=', bookHash, err);
+  });
+}
+
+/**
+ * P4 — fire-and-forget departments-change propagation after admin PUT
+ * `/api/admin/books/:id` (with `departments` in the patch).
+ *
+ * The handler MUST capture `oldDepartments` BEFORE `updateBookMetadata`
+ * runs, otherwise the diff sees `oldDepts === newDepts` and no users are
+ * marked added/removed.
+ */
+export function triggerDepartmentsChangeAsync(
+  bookId: string,
+  oldDepts: string[] | null,
+  newDepts: string[] | null,
+): void {
+  void runDepartmentsChangeSync(bookId, oldDepts, newDepts).catch((err) => {
+    console.error('[syncTrigger] runDepartmentsChangeSync failed for bookId=', bookId, err);
   });
 }

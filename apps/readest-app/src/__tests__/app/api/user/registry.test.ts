@@ -169,3 +169,104 @@ describe('POST /api/user/registry', () => {
     });
   });
 });
+
+// =========================================================================
+// P4 — backfill trigger (fire-and-forget cross-app POST to admin)
+// =========================================================================
+
+describe('POST /api/user/registry — P4 backfill trigger', () => {
+  const originalFetch = globalThis.fetch;
+  let fetchSpy: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    delete process.env['ADMIN_API_BASE_URL'];
+    delete process.env['CRON_SECRET'];
+    fetchSpy = vi.fn(async () => new Response(JSON.stringify({ ok: true })));
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    delete process.env['ADMIN_API_BASE_URL'];
+    delete process.env['CRON_SECRET'];
+  });
+
+  test('fires fire-and-forget POST when both envs are set', async () => {
+    process.env['ADMIN_API_BASE_URL'] = 'http://admin:3001';
+    process.env['CRON_SECRET'] = 's3cret';
+    verifyMock.mockResolvedValueOnce(identityWithDepts);
+    upsertMock.mockResolvedValueOnce({ data: null, error: null });
+
+    const { POST } = await import('@/pages/api/user/registry');
+    const res = await POST(makePostRequest());
+    expect(res.status).toBe(200);
+
+    // Let the unawaited `fetch(...)` task run.
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchSpy.mock.calls[0]!;
+    expect(url).toBe('http://admin:3001/api/admin/sync-user-backfill');
+    expect((init as RequestInit).method).toBe('POST');
+    const headers = (init as RequestInit).headers as Record<string, string>;
+    expect(headers['Authorization']).toBe('Bearer s3cret');
+    expect(headers['Content-Type']).toBe('application/json');
+    const body = JSON.parse((init as RequestInit).body as string) as { userNo: string };
+    expect(body.userNo).toBe(mockUserNoWithDepts);
+  });
+
+  test('silent skip when ADMIN_API_BASE_URL is missing (fail-open)', async () => {
+    // Only CRON_SECRET set — should NOT fire the trigger.
+    process.env['CRON_SECRET'] = 's3cret';
+    verifyMock.mockResolvedValueOnce(identityWithDepts);
+    upsertMock.mockResolvedValueOnce({ data: null, error: null });
+
+    const { POST } = await import('@/pages/api/user/registry');
+    const res = await POST(makePostRequest());
+    expect(res.status).toBe(200);
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  test('silent skip when CRON_SECRET is missing (fail-open)', async () => {
+    process.env['ADMIN_API_BASE_URL'] = 'http://admin:3001';
+    verifyMock.mockResolvedValueOnce(identityWithDepts);
+    upsertMock.mockResolvedValueOnce({ data: null, error: null });
+
+    const { POST } = await import('@/pages/api/user/registry');
+    const res = await POST(makePostRequest());
+    expect(res.status).toBe(200);
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  test('fetch rejection does not surface to caller (still 200)', async () => {
+    process.env['ADMIN_API_BASE_URL'] = 'http://admin:3001';
+    process.env['CRON_SECRET'] = 's3cret';
+    fetchSpy = vi.fn(async () => {
+      throw new Error('connection refused');
+    });
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    verifyMock.mockResolvedValueOnce(identityWithDepts);
+    upsertMock.mockResolvedValueOnce({ data: null, error: null });
+
+    const { POST } = await import('@/pages/api/user/registry');
+    const res = await POST(makePostRequest());
+    expect(res.status).toBe(200); // upsert path unaffected by trigger failure.
+
+    // Flush microtasks so the .catch() runs.
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(warnSpy).toHaveBeenCalled();
+    warnSpy.mockRestore();
+  });
+});

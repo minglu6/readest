@@ -444,3 +444,275 @@ async function loadDlqPairSet(db: ReturnType<typeof getDb>['db']): Promise<Set<s
   const rows = await db.select({ bookId: syncDlq.bookId, userNo: syncDlq.userNo }).from(syncDlq);
   return new Set(rows.map((r) => pairKey(r.bookId, r.userNo)));
 }
+
+// =========================================================================
+// P4 — delete / departments-change / new-user backfill propagation
+// =========================================================================
+
+/** Metrics for `runBookDeletionSync`. */
+export type DeletionMetrics = {
+  /** Number of Supabase `books` rows removed (across all users). */
+  booksDeleted: number;
+};
+
+/** Metrics for `runDepartmentsChangeSync`. */
+export type DepartmentsChangeMetrics = {
+  /** Pairs added because the user joined the visible set. */
+  added: number;
+  /** Add attempts that failed (Supabase upsert / sync_log insert). */
+  addedFailed: number;
+  /** Pairs removed because the user left the visible set. */
+  removed: number;
+  /** Remove attempts that failed (Supabase delete / admin cleanup). */
+  removedFailed: number;
+};
+
+/** Metrics for `runUserBackfillSync`. */
+export type BackfillMetrics = {
+  /** Total books visible to the user. */
+  eligible: number;
+  /** Pairs newly fanned out to Supabase + recorded in sync_log. */
+  backfilled: number;
+  /** Eligible pairs skipped because already in sync_log or sync_dlq. */
+  skipped: number;
+  /** Eligible pairs that failed to fan out (now in sync_dlq). */
+  failed: number;
+};
+
+/**
+ * P4 — DELETE propagation.
+ *
+ * Called by `triggerSyncDeleteAsync` from the admin DELETE
+ * `/api/admin/books/:id` handler AFTER the admin row has been hard-deleted.
+ * Admin `sync_log` / `sync_dlq` rows for the book are already gone (FK
+ * CASCADE), so this function only needs to clean up Supabase `books`.
+ *
+ * `book_hash` is used as the join key because by the time we're called the
+ * admin row is gone (no `book.id`-based lookup possible) — and the hash is
+ * the C-side dedup key already shared across the two systems.
+ *
+ * Failures are LOGGED, not retried — there's no way to recover the missing
+ * admin row and the residual Supabase rows are user-visible "phantom" books
+ * that fail with 404 on download (the user-side reader already shows an
+ * error toast for that). Manual SQL cleanup is the documented recovery.
+ */
+export async function runBookDeletionSync(bookHash: string): Promise<DeletionMetrics> {
+  const supabase = getSupabaseAdmin();
+  const metrics: DeletionMetrics = { booksDeleted: 0 };
+  // `.select()` chained after `.delete()` so Supabase returns the affected
+  // rows; otherwise `data` is `null` and we can't count what was removed.
+  const { data, error } = await supabase
+    .from('books')
+    .delete()
+    .eq('book_hash', bookHash)
+    .select('user_id');
+  if (error) {
+    console.error('[syncWorker] runBookDeletionSync supabase delete failed', bookHash, error);
+    return metrics;
+  }
+  metrics.booksDeleted = Array.isArray(data) ? data.length : 0;
+  console.log('[syncWorker] runBookDeletionSync', bookHash, metrics);
+  return metrics;
+}
+
+/**
+ * P4 — PUT departments propagation.
+ *
+ * Called by `triggerDepartmentsChangeAsync` from the admin PUT
+ * `/api/admin/books/:id` handler AFTER `book_metadata.departments` has been
+ * updated. Diffs old vs new visible-user sets and applies:
+ *
+ *   - Added users → upsert Supabase `books` + insert `sync_log` (same path
+ *     as `runSyncTick` fan-out, on-conflict do nothing for idempotency).
+ *   - Removed users → delete Supabase `books`, delete admin `sync_log` /
+ *     `sync_dlq` rows for the pair so a future re-add re-fans-out cleanly.
+ *
+ * Each per-user step is independent — one user's failure does not block
+ * the rest. Failures bump `removedFailed` / `addedFailed`. Removed-user
+ * residue is best-effort cleanup (the user simply continues to see a book
+ * they shouldn't until the next PUT or the cron tick reconciles).
+ */
+export async function runDepartmentsChangeSync(
+  bookId: string,
+  oldDepts: string[] | null,
+  newDepts: string[] | null,
+): Promise<DepartmentsChangeMetrics> {
+  const { db } = getDb();
+  const supabase = getSupabaseAdmin();
+  const metrics: DepartmentsChangeMetrics = {
+    added: 0,
+    addedFailed: 0,
+    removed: 0,
+    removedFailed: 0,
+  };
+
+  // 1. Hydrate the admin book payload — need hash + metadata for the upsert.
+  const books = await loadBooksByIds(db, [bookId]);
+  const book = books[0];
+  if (!book) {
+    // Book was deleted between the PUT response + this trigger firing. The
+    // DELETE handler's `runBookDeletionSync` will clear Supabase rows; we
+    // have nothing useful to do here.
+    console.warn('[syncWorker] runDepartmentsChangeSync book missing', bookId);
+    return metrics;
+  }
+
+  // 2. Load user_registry so we can expand both old + new department lists.
+  const { data: usersData, error: usersErr } = await supabase
+    .from('user_registry')
+    .select('user_no, departments');
+  if (usersErr) {
+    console.error(
+      '[syncWorker] runDepartmentsChangeSync user_registry fetch failed',
+      bookId,
+      usersErr,
+    );
+    return metrics;
+  }
+  const users: UserRegistryRow[] = (usersData ?? []) as UserRegistryRow[];
+
+  // 3. Diff: who newly sees / who lost access.
+  const oldUserNos = new Set(expandDepartments(oldDepts, users));
+  const newUserNos = new Set(expandDepartments(newDepts, users));
+  const addedUsers: string[] = [];
+  const removedUsers: string[] = [];
+  for (const u of newUserNos) if (!oldUserNos.has(u)) addedUsers.push(u);
+  for (const u of oldUserNos) if (!newUserNos.has(u)) removedUsers.push(u);
+
+  // 4. Added: same path as runSyncTick fan-out (upsert + sync_log insert).
+  for (const userNo of addedUsers) {
+    const outcome = await tryFanoutPair(book, userNo);
+    if (outcome.ok) {
+      try {
+        await db.insert(syncLog).values({ bookId: book.id, userNo }).onConflictDoNothing();
+        metrics.added++;
+      } catch (err) {
+        console.error('[syncWorker] runDepartmentsChangeSync sync_log insert failed', err);
+        metrics.addedFailed++;
+      }
+    } else {
+      console.error(
+        '[syncWorker] runDepartmentsChangeSync upsert failed',
+        bookId,
+        userNo,
+        outcome.error,
+      );
+      metrics.addedFailed++;
+    }
+  }
+
+  // 5. Removed: delete Supabase row + clean admin sync_log + sync_dlq.
+  for (const userNo of removedUsers) {
+    try {
+      const { error: delErr } = await supabase
+        .from('books')
+        .delete()
+        .eq('user_id', userNo)
+        .eq('book_hash', book.hash);
+      if (delErr) {
+        console.error(
+          '[syncWorker] runDepartmentsChangeSync supabase delete failed',
+          bookId,
+          userNo,
+          delErr,
+        );
+        metrics.removedFailed++;
+        continue;
+      }
+      // Clean admin sync_log + sync_dlq for the (book, user) pair so a
+      // future re-add can fan out fresh.
+      await db.delete(syncLog).where(and(eq(syncLog.bookId, book.id), eq(syncLog.userNo, userNo)));
+      await db.delete(syncDlq).where(and(eq(syncDlq.bookId, book.id), eq(syncDlq.userNo, userNo)));
+      metrics.removed++;
+    } catch (err) {
+      console.error('[syncWorker] runDepartmentsChangeSync cleanup failed', bookId, userNo, err);
+      metrics.removedFailed++;
+    }
+  }
+
+  console.log('[syncWorker] runDepartmentsChangeSync', bookId, metrics);
+  return metrics;
+}
+
+/**
+ * P4 — new-user backfill.
+ *
+ * Called by the readest-app registry endpoint via a cross-app HTTP POST to
+ * `/api/admin/sync-user-backfill` after a fresh user upserts their
+ * `user_registry` row. Walks every admin book and fans out the ones the
+ * user can see (mirrors `runSyncTick`'s fan-out path scoped to one user).
+ *
+ * Skips pairs already in `sync_log` (someone else's cron tick beat us to
+ * the user) or `sync_dlq` (the retry pass owns those — bumping them here
+ * would double-fire upserts).
+ *
+ * Failures land in `sync_dlq` for cron retry — same fault tolerance as
+ * `runSyncTick`. The endpoint then surfaces the metrics to the caller for
+ * observability.
+ */
+export async function runUserBackfillSync(userNo: string): Promise<BackfillMetrics> {
+  const { db } = getDb();
+  const supabase = getSupabaseAdmin();
+  const metrics: BackfillMetrics = { eligible: 0, backfilled: 0, skipped: 0, failed: 0 };
+
+  // 1. Look up the user's department list from Supabase.
+  const { data: userRow, error: userErr } = await supabase
+    .from('user_registry')
+    .select('user_no, departments')
+    .eq('user_no', userNo)
+    .maybeSingle();
+  if (userErr) {
+    console.error('[syncWorker] runUserBackfillSync user_registry fetch failed', userNo, userErr);
+    return metrics;
+  }
+  if (!userRow) {
+    console.warn('[syncWorker] runUserBackfillSync user not registered', userNo);
+    return metrics;
+  }
+  const user: UserRegistryRow = userRow as UserRegistryRow;
+
+  // 2. Load every admin book (with metadata).
+  const adminBooks = await loadAdminBooks(db);
+
+  // 3. Cache existing sync_log + sync_dlq pairs so we can O(1)-skip.
+  const existingPairs = await loadSyncedPairSet(db);
+  const existingDlqPairs = await loadDlqPairSet(db);
+
+  // 4. Per-book: is this user visible? then attempt fan-out / skip / DLQ.
+  for (const book of adminBooks) {
+    const visibleUsers = expandDepartments(book.metadata?.departments ?? null, [user]);
+    if (visibleUsers.length === 0) continue;
+    metrics.eligible++;
+    const key = pairKey(book.id, userNo);
+    if (existingPairs.has(key) || existingDlqPairs.has(key)) {
+      metrics.skipped++;
+      continue;
+    }
+    const outcome = await tryFanoutPair(book, userNo);
+    if (outcome.ok) {
+      try {
+        await db.insert(syncLog).values({ bookId: book.id, userNo }).onConflictDoNothing();
+        metrics.backfilled++;
+      } catch (err) {
+        console.error('[syncWorker] runUserBackfillSync sync_log insert failed', err);
+        metrics.failed++;
+      }
+    } else {
+      metrics.failed++;
+      try {
+        await db.insert(syncDlq).values({
+          bookId: book.id,
+          userNo,
+          error: outcome.error,
+          retryCount: 1,
+          lastRetryAt: new Date(),
+        });
+      } catch (err) {
+        console.error('[syncWorker] runUserBackfillSync sync_dlq insert failed', err);
+      }
+    }
+  }
+
+  console.log('[syncWorker] runUserBackfillSync', userNo, metrics);
+  return metrics;
+}

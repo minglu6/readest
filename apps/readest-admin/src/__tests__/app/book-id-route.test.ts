@@ -51,12 +51,18 @@ vi.mock('../../libs/storage', () => ({
 
 vi.mock('../../libs/syncTrigger', () => ({
   triggerSyncTickAsync: vi.fn(),
+  triggerSyncDeleteAsync: vi.fn(),
+  triggerDepartmentsChangeAsync: vi.fn(),
 }));
 
 import { findBookById, updateBookMetadata, deleteBook } from '../../libs/books';
 import { writeAudit } from '../../libs/audit';
 import { deleteObject } from '../../libs/storage';
-import { triggerSyncTickAsync } from '../../libs/syncTrigger';
+import {
+  triggerDepartmentsChangeAsync,
+  triggerSyncDeleteAsync,
+  triggerSyncTickAsync,
+} from '../../libs/syncTrigger';
 import { DELETE, PUT } from '../../app/api/admin/books/[id]/route';
 
 const findBookByIdMock = vi.mocked(findBookById);
@@ -65,6 +71,8 @@ const deleteBookMock = vi.mocked(deleteBook);
 const writeAuditMock = vi.mocked(writeAudit);
 const deleteObjectMock = vi.mocked(deleteObject);
 const triggerSyncTickAsyncMock = vi.mocked(triggerSyncTickAsync);
+const triggerSyncDeleteAsyncMock = vi.mocked(triggerSyncDeleteAsync);
+const triggerDepartmentsChangeAsyncMock = vi.mocked(triggerDepartmentsChangeAsync);
 
 const sampleBook: BookWithMetadata = {
   id: 'book-1',
@@ -238,6 +246,55 @@ describe('PUT /api/admin/books/:id', () => {
     expect(res.status).toBe(400);
     expect(triggerSyncTickAsyncMock).not.toHaveBeenCalled();
   });
+
+  // P4 — departments-change trigger wiring.
+  it('fires the P4 departments-change trigger when departments is in patch', async () => {
+    const res = await PUT(
+      makeReq('http://localhost/api/admin/books/book-1', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ departments: ['ENG'] }),
+        user: 'admin',
+      }),
+      ctx,
+    );
+    expect(res.status).toBe(200);
+    expect(triggerDepartmentsChangeAsyncMock).toHaveBeenCalledTimes(1);
+    // (id, oldDepts from sampleBook.metadata.departments, newDepts from patch)
+    expect(triggerDepartmentsChangeAsyncMock).toHaveBeenCalledWith('book-1', ['HR'], ['ENG']);
+  });
+
+  it('fires the P4 departments-change trigger with null newDepts when departments=null in body', async () => {
+    const res = await PUT(
+      makeReq('http://localhost/api/admin/books/book-1', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ departments: null }),
+        user: 'admin',
+      }),
+      ctx,
+    );
+    expect(res.status).toBe(200);
+    expect(triggerDepartmentsChangeAsyncMock).toHaveBeenCalledTimes(1);
+    expect(triggerDepartmentsChangeAsyncMock).toHaveBeenCalledWith('book-1', ['HR'], null);
+  });
+
+  it('does NOT fire the P4 departments-change trigger when departments is absent from the patch', async () => {
+    const res = await PUT(
+      makeReq('http://localhost/api/admin/books/book-1', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        // Only `title` — no `departments` key. Should NOT trigger
+        // department propagation (avoids an extra Supabase round-trip per
+        // non-departments PUT).
+        body: JSON.stringify({ title: 'just rename' }),
+        user: 'admin',
+      }),
+      ctx,
+    );
+    expect(res.status).toBe(200);
+    expect(triggerDepartmentsChangeAsyncMock).not.toHaveBeenCalled();
+  });
 });
 
 describe('DELETE /api/admin/books/:id', () => {
@@ -308,5 +365,32 @@ describe('DELETE /api/admin/books/:id', () => {
     expect(res.status).toBe(200);
     expect(errorSpy).toHaveBeenCalled();
     errorSpy.mockRestore();
+  });
+
+  // P4 — sync-delete trigger wiring.
+  it('fires the P4 sync-delete trigger with the captured book hash on success', async () => {
+    const res = await DELETE(
+      makeReq('http://localhost/api/admin/books/book-1', {
+        method: 'DELETE',
+        user: 'admin',
+      }),
+      ctx,
+    );
+    expect(res.status).toBe(200);
+    expect(triggerSyncDeleteAsyncMock).toHaveBeenCalledTimes(1);
+    expect(triggerSyncDeleteAsyncMock).toHaveBeenCalledWith('abc123');
+  });
+
+  it('does NOT fire the P4 sync-delete trigger when the book is missing (404 path)', async () => {
+    findBookByIdMock.mockResolvedValueOnce(null);
+    const res = await DELETE(
+      makeReq('http://localhost/api/admin/books/book-1', {
+        method: 'DELETE',
+        user: 'admin',
+      }),
+      ctx,
+    );
+    expect(res.status).toBe(404);
+    expect(triggerSyncDeleteAsyncMock).not.toHaveBeenCalled();
   });
 });
