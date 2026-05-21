@@ -144,6 +144,43 @@ export async function objectExists(key: string): Promise<boolean> {
 }
 
 /**
+ * Stream the bytes of an object straight from MinIO/S3 so callers can pipe
+ * them to an HTTP response without buffering the whole file in memory.
+ *
+ * Used by `GET /api/admin/binary` (P6) — user-app server-side proxies
+ * admin-uploaded binaries because the two MinIO instances have different
+ * credentials / endpoints, so a presigned URL signed here is not reachable
+ * from the user-app side.
+ *
+ * Returns `null` on `NoSuchKey` / 404 so the caller can map it to a 404
+ * response without wrapping in try/catch. All other errors propagate.
+ */
+export async function getObjectStream(
+  key: string,
+): Promise<{ body: ReadableStream; contentLength: number | undefined } | null> {
+  const { client, config } = getClients();
+  try {
+    const out = await client.send(new GetObjectCommand({ Bucket: config.bucket, Key: key }));
+    if (!out.Body) return null;
+    const body = out.Body.transformToWebStream();
+    return { body, contentLength: out.ContentLength };
+  } catch (err) {
+    if (
+      typeof err === 'object' &&
+      err != null &&
+      (('name' in err && (err.name === 'NoSuchKey' || err.name === 'NotFound')) ||
+        ('$metadata' in err &&
+          typeof (err as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode ===
+            'number' &&
+          (err as { $metadata: { httpStatusCode: number } }).$metadata.httpStatusCode === 404))
+    ) {
+      return null;
+    }
+    throw err;
+  }
+}
+
+/**
  * Mint a short-lived presigned GET URL for the given key. Default TTL is
  * configurable via S3_PRESIGN_TTL (5 minutes by default).
  */
