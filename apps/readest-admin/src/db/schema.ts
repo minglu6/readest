@@ -1,4 +1,4 @@
-import { integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 /**
  * `books`: one row per unique book file (identified by hash).
@@ -84,9 +84,49 @@ export const adminUsers = pgTable('admin_users', {
   createdBy: text('created_by'),
 });
 
+/**
+ * `sync_log`: P2 sync worker — one row per successfully fanned-out
+ * `(book, user)` pair from admin Postgres → Supabase `books`. Composite
+ * PK `(book_id, user_no)` so the worker can skip pairs already synced.
+ */
+export const syncLog = pgTable(
+  'sync_log',
+  {
+    bookId: uuid('book_id')
+      .notNull()
+      .references(() => books.id, { onDelete: 'cascade' }),
+    userNo: text('user_no').notNull(),
+    syncedAt: timestamp('synced_at', { withTimezone: true }).defaultNow().notNull(),
+    status: text('status').notNull().default('ok'),
+  },
+  (t) => ({ pk: primaryKey({ columns: [t.bookId, t.userNo] }) }),
+);
+
+/**
+ * `sync_dlq`: dead-letter queue for `(book, user)` fan-out failures. The
+ * worker retries each row up to `retry_count = 3` with a 60s cooldown via
+ * `last_retry_at`. On retry success the row is deleted + the pair lands
+ * in `sync_log`.
+ */
+export const syncDlq = pgTable('sync_dlq', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  bookId: uuid('book_id')
+    .notNull()
+    .references(() => books.id, { onDelete: 'cascade' }),
+  userNo: text('user_no').notNull(),
+  error: text('error').notNull(),
+  retryCount: integer('retry_count').notNull().default(0),
+  lastRetryAt: timestamp('last_retry_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
 export type BookRow = typeof books.$inferSelect;
 export type BookInsert = typeof books.$inferInsert;
 export type BookMetadataRow = typeof bookMetadata.$inferSelect;
 export type BookMetadataInsert = typeof bookMetadata.$inferInsert;
 export type AdminUserRow = typeof adminUsers.$inferSelect;
 export type AdminUserInsert = typeof adminUsers.$inferInsert;
+export type SyncLogRow = typeof syncLog.$inferSelect;
+export type SyncLogInsert = typeof syncLog.$inferInsert;
+export type SyncDlqRow = typeof syncDlq.$inferSelect;
+export type SyncDlqInsert = typeof syncDlq.$inferInsert;

@@ -22,6 +22,13 @@
       "when": 1747699260000,
       "tag": "0002_rename_audit_user_code",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1747785600000,
+      "tag": "0003_sync_log_and_dlq",
+      "breakpoints": true
     }
   ]
 }
