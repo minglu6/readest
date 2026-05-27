@@ -19,6 +19,13 @@ const nextConfig = {
   serverExternalPackages: ['@aws-sdk/client-s3', '@aws-sdk/s3-request-presigner', 'pg'],
   devIndicators: false,
   allowedDevOrigins: ssoRedirectHost ? [ssoRedirectHost] : [],
+  experimental: {
+    // Next.js 16 buffers the request body for middleware/proxy (default 10MB).
+    // Book uploads can exceed that; truncation makes the multipart body
+    // unparsable downstream and surfaces as a misleading 400 on
+    // /api/admin/books. The legacy alias is `middlewareClientMaxBodySize`.
+    proxyClientMaxBodySize: '100mb',
+  },
 };
 
 export default nextConfig;

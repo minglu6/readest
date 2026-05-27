@@ -65,8 +65,15 @@ export async function POST(request: Request): Promise<NextResponse> {
   let form: FormData;
   try {
     form = await request.formData();
-  } catch {
-    return badRequestResponse('Expected multipart/form-data');
+  } catch (err) {
+    // The most common cause here in Next.js 16 is the middleware body
+    // buffer truncating an oversized upload — the multipart payload then
+    // loses its closing boundary and `formData()` throws. Surface that
+    // explicitly so the operator doesn't chase a Content-Type red herring.
+    const message = err instanceof Error ? err.message : String(err);
+    return badRequestResponse(
+      `multipart/form-data 解析失败：${message}。如文件较大请检查 middlewareClientMaxBodySize 配置`,
+    );
   }
 
   const file = form.get('file');
