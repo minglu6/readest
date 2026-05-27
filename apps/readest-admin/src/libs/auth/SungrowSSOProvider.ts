@@ -213,8 +213,9 @@ export class SungrowSSOProvider {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ refreshToken }),
         });
-        if (response.status === 401) {
+        if (response.status === 401 || response.status === 403) {
           clearStorage();
+          clearSessionCookies();
           return null;
         }
         if (!response.ok) return null;

@@ -5,6 +5,7 @@ import {
   callTokenEndpoint,
   validateSungrowEnv,
 } from '@/libs/auth/sungrow-bff';
+import { rejectIfNotAdminUser } from '@/libs/auth/admin-bff';
 
 const isStringRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -18,8 +19,9 @@ const isStringRecord = (value: unknown): value is Record<string, unknown> =>
  *  1. Validate env + body
  *  2. POST `/uaa/oauth/token?grant_type=authorization_code&...`
  *  3. GET  `/uaa/parseJwt` with the new access_token to discover identity
- *  4. Return `{accessToken, refreshToken, expiresAt, identity}` to the browser
- *  5. Set the httpOnly `sso-refresh-token` cookie so refreshes can run
+ *  4. Verify the SSO identity is present in local `admin_users`
+ *  5. Return `{accessToken, refreshToken, expiresAt, identity}` to the browser
+ *  6. Set the httpOnly `sso-refresh-token` cookie so refreshes can run
  *     without the browser keeping the long-lived secret in localStorage.
  *
  * `client_secret` is read from `SUNGROW_SSO_CLIENT_SECRET` and is never
@@ -66,6 +68,8 @@ export async function POST(request: Request): Promise<Response> {
       { status: 502 },
     );
   }
+  const unauthorized = await rejectIfNotAdminUser(identity);
+  if (unauthorized) return unauthorized;
 
   const payload = buildSessionResponse(tokenResult.tokens, identity);
   const response = NextResponse.json(payload, {

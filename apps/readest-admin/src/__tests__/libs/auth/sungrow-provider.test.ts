@@ -14,6 +14,10 @@ const ENV = {
   redirectUri: 'http://10.14.4.114:3001/auth/callback',
 };
 
+const writeCookie = (value: string): void => {
+  Object.getOwnPropertyDescriptor(Document.prototype, 'cookie')?.set?.call(document, value);
+};
+
 beforeEach(() => {
   // Stub Next.js NEXT_PUBLIC_ env vars — process.env writes survive across
   // the test (the original `setupFiles` doesn't clear them) so reset both
@@ -23,6 +27,8 @@ beforeEach(() => {
   process.env['NEXT_PUBLIC_SUNGROW_SSO_REDIRECT_URI'] = ENV.redirectUri;
   window.localStorage.clear();
   window.sessionStorage.clear();
+  writeCookie('sso-access-token=; Max-Age=0; Path=/');
+  writeCookie('sso-user=; Max-Age=0; Path=/');
 });
 
 afterEach(() => {
@@ -132,5 +138,38 @@ describe('handleSungrowCallback', () => {
 
     // OAuth state was consumed so a replay would fail.
     expect(window.sessionStorage.getItem('sungrow_oauth_state')).toBeNull();
+  });
+});
+
+describe('SungrowSSOProvider.refresh', () => {
+  test('clears local session and cookie mirrors when BFF rejects admin authorization', async () => {
+    window.localStorage.setItem('token', 'A');
+    window.localStorage.setItem('refresh_token', 'R');
+    window.localStorage.setItem(
+      'user',
+      JSON.stringify({ userCode: 'former-admin', userNo: '20000000', locale: 'zh_CN' }),
+    );
+    writeCookie('sso-access-token=A; Path=/');
+    writeCookie(
+      `sso-user=${encodeURIComponent(
+        JSON.stringify({ userCode: 'former-admin', userNo: '20000000', locale: 'zh_CN' }),
+      )}; Path=/`,
+    );
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: 'unauthorized_admin' }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json' },
+      }) as Response,
+    );
+
+    const provider = new SungrowSSOProvider();
+    const session = await provider.refresh();
+
+    expect(session).toBeNull();
+    expect(window.localStorage.getItem('token')).toBeNull();
+    expect(window.localStorage.getItem('refresh_token')).toBeNull();
+    expect(window.localStorage.getItem('user')).toBeNull();
+    expect(document.cookie).not.toContain('sso-access-token=');
+    expect(document.cookie).not.toContain('sso-user=');
   });
 });

@@ -5,6 +5,7 @@ import {
   callTokenEndpoint,
   validateSungrowEnv,
 } from '@/libs/auth/sungrow-bff';
+import { rejectIfNotAdminUser } from '@/libs/auth/admin-bff';
 
 const isStringRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -18,7 +19,8 @@ const isStringRecord = (value: unknown): value is Record<string, unknown> =>
  * Flow (per SSO doc §2.5):
  *  1. POST `/uaa/oauth/token?grant_type=refresh_token&...`
  *  2. Re-call `/uaa/parseJwt` so the frontend sees the latest claims
- *  3. Return `{accessToken, refreshToken, expiresAt, identity}` and rotate
+ *  3. Verify the refreshed SSO identity is still present in local `admin_users`
+ *  4. Return `{accessToken, refreshToken, expiresAt, identity}` and rotate
  *     the `sso-refresh-token` cookie
  *
  * If the upstream rejects the refresh token (4xx), respond 401 so the
@@ -87,6 +89,8 @@ export async function POST(request: Request): Promise<Response> {
       { status: 502 },
     );
   }
+  const unauthorized = await rejectIfNotAdminUser(identity);
+  if (unauthorized) return unauthorized;
 
   const payload = buildSessionResponse(tokenResult.tokens, identity);
   const response = NextResponse.json(payload, {

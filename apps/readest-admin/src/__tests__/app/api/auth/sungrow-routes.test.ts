@@ -12,6 +12,13 @@
  *  - logout → 204 with all three SSO cookies cleared (Max-Age=0).
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+
+const getUserPermissionsByUserNoMock = vi.hoisted(() => vi.fn());
+
+vi.mock('@/libs/auth', () => ({
+  getUserPermissionsByUserNo: getUserPermissionsByUserNoMock,
+}));
+
 import { POST as exchangePOST } from '../../../../app/api/auth/sungrow/exchange/route';
 import { POST as refreshPOST } from '../../../../app/api/auth/sungrow/refresh/route';
 import { POST as logoutPOST } from '../../../../app/api/auth/sungrow/logout/route';
@@ -39,6 +46,14 @@ beforeEach(() => {
   process.env['SUNGROW_SSO_CLIENT_ID'] = SSO_ENV.clientId;
   process.env['SUNGROW_SSO_CLIENT_SECRET'] = SSO_ENV.secret;
   process.env['SUNGROW_SSO_REDIRECT_URI'] = SSO_ENV.redirect;
+  getUserPermissionsByUserNoMock.mockReset();
+  getUserPermissionsByUserNoMock.mockResolvedValue({
+    userCode: 'lightmanlu',
+    userNo: '10041885',
+    roles: ['SUPER_ADMIN'],
+    departments: ['*'],
+    maxSecrecy: 3,
+  });
   fetchSpy = vi.spyOn(globalThis, 'fetch') as ReturnType<typeof vi.spyOn>;
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -83,6 +98,29 @@ describe('POST /api/auth/sungrow/exchange', () => {
     expect(setCookie).toContain('sso-refresh-token=RR');
     expect(setCookie.toLowerCase()).toContain('httponly');
     expect(setCookie.toLowerCase()).toContain('samesite=lax');
+    expect(getUserPermissionsByUserNoMock).toHaveBeenCalledWith('10041885');
+  });
+
+  test('403 when SSO identity is not in admin_users and does not issue refresh cookie', async () => {
+    getUserPermissionsByUserNoMock.mockResolvedValueOnce(null);
+    mockFetchOnce({ access_token: 'AA', refresh_token: 'RR', expires_in: 600 });
+    mockFetchOnce({ userCode: 'stranger', userNo: '99999999', locale: 'zh_CN' });
+
+    const req = new Request('http://localhost/api/auth/sungrow/exchange', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: 'auth-code-xyz' }),
+    });
+    const res = await exchangePOST(req);
+    expect(res.status).toBe(403);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body['error']).toBe('unauthorized_admin');
+    expect(getUserPermissionsByUserNoMock).toHaveBeenCalledWith('99999999');
+
+    const setCookie = res.headers.get('set-cookie') ?? '';
+    expect(setCookie).toContain('sso-refresh-token=');
+    expect(setCookie.toLowerCase()).toContain('max-age=0');
+    expect(setCookie).not.toContain('sso-refresh-token=RR');
   });
 
   test('502 when the iSungrow business-error envelope is returned (HTTP 200 + {code:"error"})', async () => {
@@ -117,6 +155,28 @@ describe('POST /api/auth/sungrow/refresh', () => {
     expect(body['refreshToken']).toBe('R2');
     const setCookie = res.headers.get('set-cookie') ?? '';
     expect(setCookie).toContain('sso-refresh-token=R2');
+  });
+
+  test('403 when refreshed SSO identity is no longer in admin_users', async () => {
+    getUserPermissionsByUserNoMock.mockResolvedValueOnce(null);
+    mockFetchOnce({ access_token: 'A2', refresh_token: 'R2', expires_in: 600 });
+    mockFetchOnce({ userCode: 'former-admin', userNo: '20000000', locale: 'zh_CN' });
+
+    const req = new Request('http://localhost/api/auth/sungrow/refresh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: 'OLD' }),
+    });
+    const res = await refreshPOST(req);
+    expect(res.status).toBe(403);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body['error']).toBe('unauthorized_admin');
+    expect(getUserPermissionsByUserNoMock).toHaveBeenCalledWith('20000000');
+
+    const setCookie = res.headers.get('set-cookie') ?? '';
+    expect(setCookie).toContain('sso-refresh-token=');
+    expect(setCookie.toLowerCase()).toContain('max-age=0');
+    expect(setCookie).not.toContain('sso-refresh-token=R2');
   });
 
   test('401 when the upstream rejects the refresh token (4xx)', async () => {

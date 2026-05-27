@@ -108,7 +108,7 @@ export async function getUserPermissions(
  * SSO cookie path: the SSO identity cookie carries a userNo, and we want
  * an admin_users row keyed by userNo, not userCode.
  */
-async function getUserPermissionsByUserNo(
+export async function getUserPermissionsByUserNo(
   userNo: string,
   options: { dbOverride?: Db } = {},
 ): Promise<UserPermissions | null> {
