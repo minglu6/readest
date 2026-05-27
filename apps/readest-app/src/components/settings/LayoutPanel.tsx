@@ -267,29 +267,47 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gapPercent]);
 
+  // Sync DOM whenever local state changes OR the view first attaches —
+  // even if `state === store`. The old `state === store` early-return
+  // missed a real divergence: when a book opens with a persisted
+  // value, the paginator can be initialized with a stale attribute
+  // (race between viewSettings hydration and FoliateViewer's init).
+  // Once the panel mounts, state already equals store, so the user's
+  // first click on `-`/`+` produced no DOM write and looked dead.
+  // setAttribute is idempotent for same values, so unconditional sync
+  // is safe.
   useEffect(() => {
-    if (maxColumnCount === viewSettings.maxColumnCount) return;
-    saveViewSettings(envConfig, bookKey, 'maxColumnCount', maxColumnCount, false, false);
+    if (maxColumnCount !== viewSettings.maxColumnCount) {
+      saveViewSettings(envConfig, bookKey, 'maxColumnCount', maxColumnCount, false, false);
+    }
+    const renderer = view?.renderer;
+    if (!renderer) return;
     const newViewSettings = getViewSettings(bookKey)!;
-    view?.renderer.setAttribute('max-column-count', maxColumnCount);
-    view?.renderer.setAttribute('max-inline-size', `${getMaxInlineSize(newViewSettings)}px`);
+    renderer.setAttribute('max-column-count', maxColumnCount);
+    renderer.setAttribute('max-inline-size', `${getMaxInlineSize(newViewSettings)}px`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [maxColumnCount]);
+  }, [maxColumnCount, view]);
 
   useEffect(() => {
-    if (maxInlineSize === viewSettings.maxInlineSize) return;
-    saveViewSettings(envConfig, bookKey, 'maxInlineSize', maxInlineSize, false, false);
+    if (maxInlineSize !== viewSettings.maxInlineSize) {
+      saveViewSettings(envConfig, bookKey, 'maxInlineSize', maxInlineSize, false, false);
+    }
+    const renderer = view?.renderer;
+    if (!renderer) return;
     const newViewSettings = getViewSettings(bookKey)!;
-    view?.renderer.setAttribute('max-inline-size', `${getMaxInlineSize(newViewSettings)}px`);
+    renderer.setAttribute('max-inline-size', `${getMaxInlineSize(newViewSettings)}px`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [maxInlineSize]);
+  }, [maxInlineSize, view]);
 
   useEffect(() => {
-    if (maxBlockSize === viewSettings.maxBlockSize) return;
-    saveViewSettings(envConfig, bookKey, 'maxBlockSize', maxBlockSize, false, false);
-    view?.renderer.setAttribute('max-block-size', `${maxBlockSize}px`);
+    if (maxBlockSize !== viewSettings.maxBlockSize) {
+      saveViewSettings(envConfig, bookKey, 'maxBlockSize', maxBlockSize, false, false);
+    }
+    const renderer = view?.renderer;
+    if (!renderer) return;
+    renderer.setAttribute('max-block-size', `${maxBlockSize}px`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [maxBlockSize]);
+  }, [maxBlockSize, view]);
 
   useEffect(() => {
     if (writingMode === viewSettings.writingMode) return;
