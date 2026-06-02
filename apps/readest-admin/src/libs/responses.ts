@@ -19,3 +19,8 @@ export function badRequestResponse(message: string): NextResponse {
 export function forbiddenResponse(message = 'forbidden'): NextResponse {
   return NextResponse.json({ error: 'forbidden', message }, { status: 403 });
 }
+
+/** 422 — request is well-formed but cannot be processed (e.g. unsupported format). */
+export function unprocessableEntityResponse(message: string): NextResponse {
+  return NextResponse.json({ error: 'unprocessable_entity', message }, { status: 422 });
+}

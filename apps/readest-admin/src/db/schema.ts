@@ -12,7 +12,7 @@ export const books = pgTable('books', {
   author: text('author'),
   fileKey: text('file_key').notNull(), // MinIO object key, e.g. books/raw/<hash>.pdf
   fileSize: integer('file_size').notNull(),
-  coverKey: text('cover_key'), // covers/<book-id>.jpg
+  coverKey: text('cover_key'), // MinIO object key, e.g. books/cover/<hash>.jpg
   uploadedAt: timestamp('uploaded_at', { withTimezone: false }).defaultNow().notNull(),
 });
 

@@ -28,6 +28,7 @@ import { bookVisibleToUser, resolveUserFromRequest } from '@/libs/auth';
 import { findBookById } from '@/libs/books';
 import { getBookCategoryLabel, getDepartmentLabel, type SecrecyLevel } from '@/libs/business';
 import { formatBytes, formatDateTime } from '@/libs/format';
+import { getBookCoverUrl } from '@/libs/storage';
 import BookDetailActions from './BookDetailActions';
 
 export const runtime = 'nodejs';
@@ -76,6 +77,16 @@ export default async function BookDetailPage({ params }: { params: Promise<{ id:
   // gate on the OPDS / acquisition endpoint).
   const canMutate = user.roles.includes('SUPER_ADMIN');
 
+  // Presign the cover (5-min TTL default) so the <img> can load it from MinIO.
+  // Null when the book has no cover (e.g. uploaded before A2, or an
+  // unsupported format) — the JSX falls back to the placeholder.
+  let coverUrl: string | null = null;
+  try {
+    coverUrl = await getBookCoverUrl(book.coverKey);
+  } catch (err) {
+    console.error('Failed to presign book cover URL', err);
+  }
+
   return (
     <main className='p-page-x space-y-section'>
       <header className='space-y-2'>
@@ -88,10 +99,20 @@ export default async function BookDetailPage({ params }: { params: Promise<{ id:
       <div className='gap-section grid grid-cols-1 md:grid-cols-[280px_minmax(0,1fr)]'>
         <section className='bg-surface p-card rounded-lg'>
           <h2 className='text-heading-4 text-text-primary mb-section'>文件信息</h2>
-          {/* Cover placeholder. Real cover rendering arrives with P1-3b. */}
-          <div className='border-border-light mb-section flex h-40 items-center justify-center rounded-md border bg-[#F9F9FB]'>
-            <span className='text-caption text-text-tip'>封面占位</span>
-          </div>
+          {/* Real cover when the book has one (presigned MinIO URL); otherwise
+              the placeholder. Covers are extracted on upload (A2). */}
+          {coverUrl ? (
+            // biome-ignore lint/performance/noImgElement: presigned MinIO URLs are short-lived + external; next/image optimization is not configured for them.
+            <img
+              src={coverUrl}
+              alt={`${book.title} 封面`}
+              className='border-border-light mb-section h-40 w-full rounded-md border bg-[#F9F9FB] object-contain'
+            />
+          ) : (
+            <div className='border-border-light mb-section flex h-40 items-center justify-center rounded-md border bg-[#F9F9FB]'>
+              <span className='text-caption text-text-tip'>封面占位</span>
+            </div>
+          )}
           <dl className='text-body-sm space-y-2'>
             <div>
               <dt className='text-text-secondary'>哈希</dt>

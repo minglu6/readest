@@ -25,6 +25,13 @@ export type CreateBookInput = {
 export type CreateBookResult = {
   book: BookWithMetadata;
   created: boolean;
+  /**
+   * True when this call backfilled `coverKey` onto an existing (deduped) row
+   * that previously had none. Lets the caller know it must still PUT the cover
+   * object to MinIO even though `created` is false. Always false on a fresh
+   * create (the cover is written as part of the normal create path).
+   */
+  coverBackfilled?: boolean;
 };
 
 /**
@@ -33,10 +40,22 @@ export type CreateBookResult = {
  *
  * Returns `{ created }` so the caller can decide whether to write the
  * uploaded file to S3 (skip on dedupe).
+ *
+ * Cover backfill (A2): when a dedupe hit's existing row has no `coverKey` but
+ * this upload carries one, we patch the row + report `coverBackfilled: true`
+ * so the caller PUTs the cover object. This keeps the hash-dedupe semantics
+ * (same file → same row) while letting a later upload of the same book add a
+ * cover the first upload lacked.
  */
 export async function createBookIfNew(db: Db, input: CreateBookInput): Promise<CreateBookResult> {
   const existing = await findBookByHash(db, input.hash);
-  if (existing) return { book: existing, created: false };
+  if (existing) {
+    if (input.coverKey && !existing.coverKey) {
+      const patched = await setBookCoverKey(db, existing.id, input.coverKey);
+      return { book: patched ?? existing, created: false, coverBackfilled: patched !== null };
+    }
+    return { book: existing, created: false };
+  }
 
   return db.transaction(async (tx) => {
     const bookInsert: BookInsert = {
@@ -91,6 +110,26 @@ export async function findBookById(db: Db, id: string): Promise<BookWithMetadata
   const row = rows[0];
   if (!row || !row.book_metadata) return null;
   return { ...row.books, metadata: row.book_metadata };
+}
+
+/**
+ * Patch only `books.cover_key` for a single book. Used by the upload + cover
+ * backfill paths (A2) — the cover is tied to the file, not the editable
+ * business metadata, so it has its own narrow setter rather than going through
+ * `updateBookMetadata`. Returns the refreshed row, or `null` if not found.
+ */
+export async function setBookCoverKey(
+  db: Db,
+  bookId: string,
+  coverKey: string,
+): Promise<BookWithMetadata | null> {
+  const updated = await db
+    .update(books)
+    .set({ coverKey })
+    .where(eq(books.id, bookId))
+    .returning({ id: books.id });
+  if (updated.length === 0) return null;
+  return findBookById(db, bookId);
 }
 
 export async function listAllBooks(db: Db): Promise<BookWithMetadata[]> {

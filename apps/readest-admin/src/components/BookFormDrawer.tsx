@@ -35,6 +35,7 @@ import Button from './Button';
 import Drawer from './Drawer';
 import Input from './Input';
 import { BOOK_CATEGORIES, DEPARTMENTS, SECRECY_LEVELS, type SecrecyLevel } from '../libs/business';
+import { extractCover } from '../libs/coverExtract';
 
 export interface BookFormValues {
   title: string;
@@ -76,7 +77,7 @@ const EMPTY: BookFormValues = {
 };
 
 /** Build the multipart body for create mode. */
-function buildCreateBody(values: BookFormValues, file: File): FormData {
+function buildCreateBody(values: BookFormValues, file: File, cover: Blob | null): FormData {
   const fd = new FormData();
   fd.set('file', file);
   if (values.title.trim().length > 0) fd.set('title', values.title.trim());
@@ -85,6 +86,12 @@ function buildCreateBody(values: BookFormValues, file: File): FormData {
   if (values.departments.length > 0) fd.set('departments', values.departments.join(','));
   fd.set('secrecy_level', String(values.secrecyLevel));
   if (values.description.trim().length > 0) fd.set('description', values.description.trim());
+  // Cover is best-effort — only attached when client-side extraction produced
+  // one. A null cover just means the book uploads without a cover.
+  if (cover) {
+    const ext = cover.type === 'image/png' ? 'png' : cover.type === 'image/webp' ? 'webp' : 'jpg';
+    fd.set('cover', cover, `cover.${ext}`);
+  }
   return fd;
 }
 
@@ -105,6 +112,7 @@ export default function BookFormDrawer({ open, mode, onClose, onSuccess }: BookF
   const [values, setValues] = useState<BookFormValues>(initial);
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
+  const [coverBusy, setCoverBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [titleError, setTitleError] = useState<string | null>(null);
@@ -127,6 +135,7 @@ export default function BookFormDrawer({ open, mode, onClose, onSuccess }: BookF
     setError(null);
     setFileError(null);
     setTitleError(null);
+    setCoverBusy(false);
   }, [open, modeKey]);
 
   const title = mode.kind === 'create' ? '上传书目' : '编辑书目';
@@ -148,9 +157,14 @@ export default function BookFormDrawer({ open, mode, onClose, onSuccess }: BookF
     try {
       let res: Response;
       if (mode.kind === 'create' && file) {
+        // Extract a cover client-side before upload. Best-effort: a null cover
+        // (unsupported format or parse failure) just uploads without one.
+        setCoverBusy(true);
+        const cover = await extractCover(file).catch(() => null);
+        setCoverBusy(false);
         res = await fetch('/api/admin/books', {
           method: 'POST',
-          body: buildCreateBody(values, file),
+          body: buildCreateBody(values, file, cover),
         });
       } else if (mode.kind === 'edit') {
         res = await fetch(`/api/admin/books/${mode.bookId}`, {
@@ -171,6 +185,7 @@ export default function BookFormDrawer({ open, mode, onClose, onSuccess }: BookF
     } catch (err) {
       setError(err instanceof Error ? err.message : '提交失败');
       setBusy(false);
+      setCoverBusy(false);
     }
   };
 
@@ -181,7 +196,7 @@ export default function BookFormDrawer({ open, mode, onClose, onSuccess }: BookF
         取消
       </Button>
       <Button variant='primary' onClick={handleSubmit} disabled={busy}>
-        {busy ? '提交中…' : mode.kind === 'create' ? '上传' : '保存'}
+        {coverBusy ? '正在生成封面…' : busy ? '提交中…' : mode.kind === 'create' ? '上传' : '保存'}
       </Button>
     </>
   );

@@ -181,6 +181,37 @@ export async function getObjectStream(
 }
 
 /**
+ * Read an entire object into memory as a Buffer. Used by the cover-backfill
+ * route (A2) which re-reads an already-uploaded raw EPUB/CBZ to extract its
+ * cover server-side. Returns `null` on 404 / NoSuchKey so the caller can map
+ * it to a not-found response. All other errors propagate.
+ *
+ * Only call this for objects you know are bounded in size (book files).
+ */
+export async function getObjectBuffer(key: string): Promise<Buffer | null> {
+  const { client, config } = getClients();
+  try {
+    const out = await client.send(new GetObjectCommand({ Bucket: config.bucket, Key: key }));
+    if (!out.Body) return null;
+    const bytes = await out.Body.transformToByteArray();
+    return Buffer.from(bytes);
+  } catch (err) {
+    if (
+      typeof err === 'object' &&
+      err != null &&
+      (('name' in err && (err.name === 'NoSuchKey' || err.name === 'NotFound')) ||
+        ('$metadata' in err &&
+          typeof (err as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode ===
+            'number' &&
+          (err as { $metadata: { httpStatusCode: number } }).$metadata.httpStatusCode === 404))
+    ) {
+      return null;
+    }
+    throw err;
+  }
+}
+
+/**
  * Mint a short-lived presigned GET URL for the given key. Default TTL is
  * configurable via S3_PRESIGN_TTL (5 minutes by default).
  */
@@ -208,13 +239,37 @@ export async function presignGetUrl(
 export const STORAGE_PREFIXES = {
   RAW: 'books/raw',
   EPUB: 'books/epub',
-  COVERS: 'covers',
+  COVERS: 'books/cover',
 } as const;
 
 /** Build the canonical object key for a raw uploaded file. */
 export function rawObjectKey(hash: string, format: string): string {
   const ext = format.toLowerCase();
   return `${STORAGE_PREFIXES.RAW}/${hash}.${ext}`;
+}
+
+/**
+ * Build the canonical object key for a book cover image. Mirrors
+ * `rawObjectKey` so cover + raw keys stay parallel + content-addressed by the
+ * book hash. `ext` is the lower-case image extension without the dot (jpg /
+ * png / webp …).
+ */
+export function coverObjectKey(hash: string, ext: string): string {
+  const cleanExt = ext.replace(/^\./, '').toLowerCase() || 'jpg';
+  return `${STORAGE_PREFIXES.COVERS}/${hash}.${cleanExt}`;
+}
+
+/**
+ * Mint a presigned GET URL for a book cover key, or `null` when the book has
+ * no cover. Thin convenience wrapper over `presignGetUrl` so detail / list
+ * pages don't have to null-check + import the presigner directly.
+ */
+export async function getBookCoverUrl(
+  coverKey: string | null | undefined,
+  options?: { ttlSeconds?: number },
+): Promise<string | null> {
+  if (!coverKey) return null;
+  return presignGetUrl(coverKey, options);
 }
 
 /**

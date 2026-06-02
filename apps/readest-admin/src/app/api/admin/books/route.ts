@@ -6,10 +6,33 @@ import { writeAudit } from '@/libs/audit';
 import { createBookIfNew, listAllBooks } from '@/libs/books';
 import { sha256Hex } from '@/libs/hash';
 import { badRequestResponse, forbiddenResponse, unauthorizedResponse } from '@/libs/responses';
-import { objectExists, putObject, rawObjectKey } from '@/libs/storage';
+import { coverObjectKey, objectExists, putObject, rawObjectKey } from '@/libs/storage';
 import { triggerSyncTickAsync } from '@/libs/syncTrigger';
 
 export const runtime = 'nodejs';
+
+/** Map a cover blob's content-type / filename to a lower-case image ext. */
+function detectCoverExt(filename: string | undefined, mimeType: string | undefined): string {
+  const lowerName = (filename ?? '').toLowerCase();
+  const dot = lowerName.lastIndexOf('.');
+  if (dot >= 0) {
+    const ext = lowerName.slice(dot + 1);
+    if (ext === 'jpeg') return 'jpg';
+    if (['jpg', 'png', 'webp', 'gif', 'avif'].includes(ext)) return ext;
+  }
+  switch (mimeType) {
+    case 'image/png':
+      return 'png';
+    case 'image/webp':
+      return 'webp';
+    case 'image/gif':
+      return 'gif';
+    case 'image/avif':
+      return 'avif';
+    default:
+      return 'jpg';
+  }
+}
 
 /** Map a Content-Type / filename hint to our internal format enum. */
 function detectFormat(filename: string, mimeType?: string | null): string {
@@ -90,6 +113,21 @@ export async function POST(request: Request): Promise<NextResponse> {
   const format = detectFormat(filename, file.type);
   const fileKey = rawObjectKey(hash, format === 'UNKNOWN' ? 'bin' : format);
 
+  // Optional cover — extracted client-side (see libs/coverExtract.ts) and sent
+  // as the `cover` multipart field. Absent / empty is fine: the book just has
+  // no cover. We content-address the cover key by the book hash so it stays in
+  // lockstep with the raw file + dedupe semantics.
+  const coverField = form.get('cover');
+  let coverBuf: Buffer | null = null;
+  let coverKey: string | null = null;
+  let coverContentType = 'image/jpeg';
+  if (coverField instanceof File && coverField.size > 0) {
+    coverBuf = Buffer.from(await coverField.arrayBuffer());
+    coverContentType = coverField.type || 'image/jpeg';
+    const coverExt = detectCoverExt(coverField.name, coverField.type || undefined);
+    coverKey = coverObjectKey(hash, coverExt);
+  }
+
   const titleRaw = form.get('title');
   const title =
     typeof titleRaw === 'string' && titleRaw.trim().length > 0
@@ -117,6 +155,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     author,
     fileKey,
     fileSize: buf.length,
+    coverKey,
     metadata: {
       category,
       departments,
@@ -130,6 +169,16 @@ export async function POST(request: Request): Promise<NextResponse> {
   if (result.created || !(await objectExists(result.book.fileKey))) {
     const contentType = file.type || 'application/octet-stream';
     await putObject(result.book.fileKey, buf, contentType);
+  }
+
+  // Upload the cover when we have one AND the row now carries a coverKey —
+  // covers both the fresh-create path and the dedupe backfill path
+  // (`coverBackfilled`). On a dedupe hit where the existing row already had a
+  // cover, `result.book.coverKey` is the old key and we skip the PUT.
+  if (coverBuf && result.book.coverKey === coverKey && coverKey) {
+    if (result.created || result.coverBackfilled || !(await objectExists(coverKey))) {
+      await putObject(coverKey, coverBuf, coverContentType);
+    }
   }
 
   // Audit only on first creation (dedupe path doesn't change anything).
@@ -166,6 +215,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       author: result.book.author,
       format: result.book.format,
       fileSize: result.book.fileSize,
+      coverKey: result.book.coverKey,
       created: result.created,
       metadata: {
         category: result.book.metadata.category,

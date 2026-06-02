@@ -61,6 +61,7 @@ vi.mock('../../libs/storage', () => ({
   objectExists: vi.fn().mockResolvedValue(false),
   putObject: vi.fn().mockResolvedValue(undefined),
   rawObjectKey: (hash: string, format: string) => `books/raw/${hash}.${format.toLowerCase()}`,
+  coverObjectKey: (hash: string, ext: string) => `books/cover/${hash}.${ext.toLowerCase()}`,
 }));
 
 vi.mock('../../libs/syncTrigger', () => ({
@@ -113,10 +114,15 @@ afterEach(() => {
 });
 
 /** Build a minimal multipart/form-data POST. */
-function makeUploadReq(opts: { user?: string; filename?: string; missingFile?: boolean } = {}) {
+function makeUploadReq(
+  opts: { user?: string; filename?: string; missingFile?: boolean; cover?: Blob } = {},
+) {
   const form = new FormData();
   if (!opts.missingFile) {
     form.set('file', new File([new Uint8Array([1, 2, 3, 4])], opts.filename ?? 'book.epub'));
+  }
+  if (opts.cover) {
+    form.set('cover', opts.cover, 'cover.jpg');
   }
   form.set('title', 'Sample');
   form.set('departments', 'HR');
@@ -161,5 +167,55 @@ describe('POST /api/admin/books', () => {
     expect(res.status).toBe(200);
     expect(triggerSyncTickAsyncMock).toHaveBeenCalledTimes(1);
     expect(triggerSyncTickAsyncMock).toHaveBeenCalledWith('new-book-1');
+  });
+
+  it('stores the cover + passes coverKey to createBookIfNew when a cover is attached', async () => {
+    // The route content-addresses the cover by the file hash, so we read the
+    // hash the route computed from the `createBookIfNew` call rather than
+    // hard-coding it. `created:true` echoes the coverKey back onto the row so
+    // the cover PUT + response body include it.
+    let observedCoverKey: string | null = null;
+    createBookIfNewMock.mockImplementationOnce(async (_db, input) => {
+      observedCoverKey = input.coverKey ?? null;
+      return { created: true, book: { ...sampleBook, coverKey: observedCoverKey } };
+    });
+    const cover = new Blob([new Uint8Array([9, 9, 9])], { type: 'image/jpeg' });
+    const res = await POST(makeUploadReq({ user: 'admin', cover }));
+    expect(res.status).toBe(201);
+    // coverKey threaded into the create call (content-addressed by hash).
+    expect(createBookIfNewMock).toHaveBeenCalledTimes(1);
+    expect(observedCoverKey).toMatch(/^books\/cover\/[0-9a-f]{64}\.jpg$/);
+    // Both the raw file + the cover object were PUT.
+    const putKeys = putObjectMock.mock.calls.map((c) => c[0]);
+    expect(putKeys.some((k) => k.startsWith('books/raw/'))).toBe(true);
+    expect(putKeys).toContain(observedCoverKey);
+    // The cover key surfaces in the response body.
+    const body = (await res.json()) as { coverKey: string | null };
+    expect(body.coverKey).toBe(observedCoverKey);
+  });
+
+  it('PUTs the cover on a dedupe hit that backfilled a previously-missing cover', async () => {
+    let observedCoverKey: string | null = null;
+    createBookIfNewMock.mockImplementationOnce(async (_db, input) => {
+      observedCoverKey = input.coverKey ?? null;
+      return {
+        created: false,
+        coverBackfilled: true,
+        book: { ...sampleBook, coverKey: observedCoverKey },
+      };
+    });
+    const cover = new Blob([new Uint8Array([1])], { type: 'image/jpeg' });
+    const res = await POST(makeUploadReq({ user: 'admin', cover }));
+    expect(res.status).toBe(200);
+    const putKeys = putObjectMock.mock.calls.map((c) => c[0]);
+    expect(putKeys).toContain(observedCoverKey);
+  });
+
+  it('uploads without a cover when none is attached (coverKey null)', async () => {
+    const res = await POST(makeUploadReq({ user: 'admin' }));
+    expect(res.status).toBe(201);
+    expect(createBookIfNewMock.mock.calls[0]![1].coverKey).toBeNull();
+    const putKeys = putObjectMock.mock.calls.map((c) => c[0]);
+    expect(putKeys.every((k) => !k.startsWith('books/cover/'))).toBe(true);
   });
 });
