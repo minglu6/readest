@@ -1182,5 +1182,21 @@
   "Recently Added": "最新上架",
   "Browse by Collection": "按書單瀏覽",
   "Collection": "書單",
-  "Clear collection filter": "清除書單篩選"
+  "Clear collection filter": "清除書單篩選",
+  "Leaderboard": "排行榜",
+  "See how your reading time stacks up across everyone.": "看看你的閱讀時長在所有人中的排名。",
+  "This Week": "本週",
+  "All Time": "總榜",
+  "Reading Time": "閱讀時長",
+  "Weekly": "週榜",
+  "Last 7 days": "近 7 天",
+  "Your weekly rank: #{{rank}}": "你的週榜排名：第 {{rank}} 名",
+  "Your all-time rank: #{{rank}}": "你的總榜排名：第 {{rank}} 名",
+  "No reading time yet": "暫無閱讀時長",
+  "Failed to load leaderboard": "排行榜載入失敗",
+  "{{count}} readers": "{{count}} 位讀者",
+  "{{count}} books": "{{count}} 本書",
+  "You": "你",
+  "h": "時",
+  "m": "分"
 }
