@@ -47,11 +47,26 @@ interface ViewState {
      so the user's actual last-read position isn't overwritten by a preview.
      Cleared on the first user-initiated relocate (page turn / scroll). */
   previewMode: boolean;
+  /* Per-view reading-timer session (Epic C1). Tracks accumulated ACTIVE
+     reading time for the current open-book session:
+       - startedAt: wall-clock ms when the session began (book inited)
+       - accumulatedMs: active milliseconds counted so far (idle excluded)
+       - lastActivityAt: wall-clock ms of the last relocate / interaction;
+         the timer pauses accumulating once now - lastActivityAt exceeds the
+         idle threshold so AFK time isn't counted.
+     Undefined until useReadingTimer starts the session. */
+  readingSession?: ReadingSession;
   /* View settings for the view:
     generally view settings have a hierarchy of global settings < book settings < view settings
     view settings for primary view are saved to book config which is persisted to config file
     omitting settings that are not changed from global settings */
   viewSettings: ViewSettings | null;
+}
+
+export interface ReadingSession {
+  startedAt: number;
+  accumulatedMs: number;
+  lastActivityAt: number;
 }
 
 interface ReaderStore {
@@ -101,6 +116,15 @@ interface ReaderStore {
   setViewInited: (key: string, inited: boolean) => void;
   setPreviewMode: (key: string, previewMode: boolean) => void;
   recreateViewer: (envConfig: EnvConfigType, key: string) => void;
+
+  /* Reading-timer session helpers (Epic C1). */
+  getReadingSession: (key: string) => ReadingSession | null;
+  startReadingSession: (key: string, now?: number) => void;
+  /* Accumulate `deltaMs` of active time and stamp lastActivityAt=now. */
+  accumulateReadingTime: (key: string, deltaMs: number, now?: number) => void;
+  /* Bump lastActivityAt without accumulating (user interaction / relocate). */
+  touchReadingActivity: (key: string, now?: number) => void;
+  clearReadingSession: (key: string) => void;
 }
 
 export const useReaderStore = create<ReaderStore>((set, get) => ({
@@ -505,6 +529,67 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
         },
       },
     })),
+
+  getReadingSession: (key: string) => get().viewStates[key]?.readingSession || null,
+  startReadingSession: (key: string, now = Date.now()) =>
+    set((state) => {
+      const viewState = state.viewStates[key];
+      if (!viewState) return state;
+      return {
+        viewStates: {
+          ...state.viewStates,
+          [key]: {
+            ...viewState,
+            readingSession: { startedAt: now, accumulatedMs: 0, lastActivityAt: now },
+          },
+        },
+      };
+    }),
+  accumulateReadingTime: (key: string, deltaMs: number, now = Date.now()) =>
+    set((state) => {
+      const viewState = state.viewStates[key];
+      const session = viewState?.readingSession;
+      if (!viewState || !session) return state;
+      return {
+        viewStates: {
+          ...state.viewStates,
+          [key]: {
+            ...viewState,
+            readingSession: {
+              ...session,
+              accumulatedMs: session.accumulatedMs + Math.max(0, deltaMs),
+              lastActivityAt: now,
+            },
+          },
+        },
+      };
+    }),
+  touchReadingActivity: (key: string, now = Date.now()) =>
+    set((state) => {
+      const viewState = state.viewStates[key];
+      const session = viewState?.readingSession;
+      if (!viewState || !session) return state;
+      return {
+        viewStates: {
+          ...state.viewStates,
+          [key]: {
+            ...viewState,
+            readingSession: { ...session, lastActivityAt: now },
+          },
+        },
+      };
+    }),
+  clearReadingSession: (key: string) =>
+    set((state) => {
+      const viewState = state.viewStates[key];
+      if (!viewState) return state;
+      return {
+        viewStates: {
+          ...state.viewStates,
+          [key]: { ...viewState, readingSession: undefined },
+        },
+      };
+    }),
 
   recreateViewer: (envConfig: EnvConfigType, key: string) => {
     const id = key.split('-')[0]!;
