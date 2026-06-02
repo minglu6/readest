@@ -3,13 +3,14 @@
 import clsx from 'clsx';
 import * as React from 'react';
 import { MdChevronRight } from 'react-icons/md';
+import { IoMdCloseCircle } from 'react-icons/io';
 import { useState, useRef, useEffect, Suspense, useCallback } from 'react';
 import { ReadonlyURLSearchParams, useSearchParams } from 'next/navigation';
 
 import { Book } from '@/types/book';
 import { AppService, DeleteAction } from '@/types/system';
 import { buildBookLookupIndex } from '@/services/bookService';
-import { navigateToLibrary, navigateToReader } from '@/utils/nav';
+import { navigateToLibrary, navigateToReader, showReaderWindow } from '@/utils/nav';
 import { formatAuthors, formatTitle, getPrimaryLanguage, listFormater } from '@/utils/book';
 import { getImportErrorMessage } from '@/services/errors';
 import { eventDispatcher } from '@/utils/event';
@@ -75,7 +76,9 @@ import {
   ensureLibraryGroupByType,
   findGroupById,
   getBreadcrumbs,
+  shouldShowDiscovery,
 } from './utils/libraryUtils';
+import DiscoveryHeader from './components/DiscoveryHeader';
 import Spinner from '@/components/Spinner';
 import LibraryHeader from './components/LibraryHeader';
 import Bookshelf from './components/Bookshelf';
@@ -907,11 +910,86 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     handleLibraryNavigation(group);
   };
 
+  // Filter the bookshelf down to a single collection via the `collection` URL
+  // param. Reuses the existing search-params plumbing so it composes with
+  // q / sort / view; the param is read by Bookshelf's `filteredBooks`.
+  const handleSelectCollection = useCallback(
+    (collectionName: string) => {
+      const params = new URLSearchParams(searchParams?.toString());
+      if (collectionName) {
+        params.set('collection', collectionName);
+      } else {
+        params.delete('collection');
+      }
+      navigateToLibrary(router, params.toString());
+    },
+    [router, searchParams],
+  );
+
+  // Open a book from a discovery rail. Mirrors BookshelfItem's open path: pull
+  // the file down first when it's a metadata-only card (uploaded, not yet
+  // downloaded), then route to the reader (or a dedicated window).
+  const handleOpenBook = useCallback(
+    async (book: Book) => {
+      if (book.uploadedAt && !book.downloadedAt) {
+        if (await appService?.isBookAvailable(book)) {
+          if (!book.downloadedAt || !book.coverDownloadedAt) {
+            book.downloadedAt = Date.now();
+            book.coverDownloadedAt = Date.now();
+            await updateBook(envConfig, book);
+          }
+        } else {
+          const loadingTimeout = setTimeout(() => setLoading(true), 200);
+          let available = false;
+          try {
+            available = await handleBookDownload(book, { queued: false });
+            await updateBook(envConfig, book);
+          } finally {
+            clearTimeout(loadingTimeout);
+            setLoading(false);
+          }
+          if (!available) return;
+        }
+      }
+      if (appService?.hasWindow && settings.openBookInNewWindow) {
+        showReaderWindow(appService, [book.hash]);
+      } else {
+        navigateToReader(router, [book.hash]);
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [appService, envConfig, handleBookDownload, router, settings.openBookInNewWindow],
+  );
+
   if (!appService || !insets || checkOpenWithBooks || checkLastOpenBooks) {
     return <div className={clsx('full-height', !appService?.isLinuxApp && 'bg-base-200')} />;
   }
 
   const showBookshelf = libraryLoaded || libraryBooks.length > 0;
+
+  // The discovery rails show in the *default* browsing state. The default
+  // groupBy is `Group` (see services/constants.ts), and both a flat (none) and a
+  // top-level folder (group) shelf read as "default browsing", so discovery
+  // shows in both. We hand the screen over only when the user searches (`q`),
+  // drills into a specific group/series/author (`group`), filters by a
+  // collection (`collection`), or *explicitly* picks a series/author grouping —
+  // those views own the screen and the rails would compete. An empty
+  // `groupParam` with the settings default of `Group` still counts as default
+  // browsing, so discovery appears there too.
+  const queryParam = searchParams?.get('q') || '';
+  const groupParam = searchParams?.get('group') || '';
+  const collectionParam = searchParams?.get('collection') || '';
+  const activeGroupBy = ensureLibraryGroupByType(
+    searchParams?.get('groupBy'),
+    settings.libraryGroupBy,
+  );
+  const showDiscovery =
+    shouldShowDiscovery({
+      queryTerm: queryParam,
+      group: groupParam,
+      collection: collectionParam,
+      groupBy: activeGroupBy,
+    }) && libraryBooks.some((book) => !book.deletedAt);
 
   return (
     <div
@@ -998,6 +1076,26 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           groupName={currentSeriesAuthorGroup.groupName}
         />
       )}
+      {collectionParam && (
+        <div className='flex flex-wrap items-center gap-2 px-4 py-2 sm:px-6'>
+          <span className='text-base-content/70 text-sm'>{_('Collection')}</span>
+          <button
+            type='button'
+            onClick={() => handleSelectCollection('')}
+            className={clsx(
+              'eink-bordered group flex items-center gap-2',
+              'border-base-200 bg-base-100 rounded-full border py-1 pe-2 ps-3',
+              'text-base-content text-sm font-medium',
+              'hover:bg-base-200/60 transition-colors duration-150',
+              'focus-visible:ring-base-content/15 focus-visible:outline-none focus-visible:ring-2',
+            )}
+            aria-label={_('Clear collection filter')}
+          >
+            <span className='line-clamp-1'>{collectionParam}</span>
+            <IoMdCloseCircle className='text-base-content/50 h-4 w-4' />
+          </button>
+        </div>
+      )}
       {showBookshelf &&
         (libraryBooks.some((book) => !book.deletedAt) ? (
           <div aria-label={_('Your Bookshelf')} className='flex min-h-0 flex-grow flex-col'>
@@ -1013,6 +1111,14 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
               }}
             >
               <DropIndicator />
+              {showDiscovery && !isSelectMode && (
+                <DiscoveryHeader
+                  libraryBooks={libraryBooks}
+                  onOpenBook={handleOpenBook}
+                  onShowDetails={handleShowDetailsBook}
+                  onSelectCollection={handleSelectCollection}
+                />
+              )}
               <Bookshelf
                 libraryBooks={libraryBooks}
                 isSelectMode={isSelectMode}

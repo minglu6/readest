@@ -1174,5 +1174,13 @@
   "A new version of SunReader is available!": "SunReader 有新版本可用！",
   "SunReader {{newVersion}} is available (installed version {{currentVersion}}).": "SunReader {{newVersion}} 可用（已安装版本 {{currentVersion}}）。",
   "What's New in SunReader": "SunReader 更新内容",
-  "SUNGROW": "SUNGROW"
+  "SUNGROW": "SUNGROW",
+  "Continue Reading": "继续阅读",
+  "Recommended": "推荐书目",
+  "Hand-picked by editors and freshly added titles": "精选书单与最新上架",
+  "Featured": "精选",
+  "Recently Added": "最新上架",
+  "Browse by Collection": "按书单浏览",
+  "Collection": "书单",
+  "Clear collection filter": "清除书单筛选"
 }

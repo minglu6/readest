@@ -1174,5 +1174,13 @@
   "A new version of SunReader is available!": "__STRING_NOT_TRANSLATED__",
   "SunReader {{newVersion}} is available (installed version {{currentVersion}}).": "__STRING_NOT_TRANSLATED__",
   "What's New in SunReader": "__STRING_NOT_TRANSLATED__",
-  "SUNGROW": "__STRING_NOT_TRANSLATED__"
+  "SUNGROW": "__STRING_NOT_TRANSLATED__",
+  "Continue Reading": "繼續閱讀",
+  "Recommended": "推薦書目",
+  "Hand-picked by editors and freshly added titles": "精選書單與最新上架",
+  "Featured": "精選",
+  "Recently Added": "最新上架",
+  "Browse by Collection": "按書單瀏覽",
+  "Collection": "書單",
+  "Clear collection filter": "清除書單篩選"
 }

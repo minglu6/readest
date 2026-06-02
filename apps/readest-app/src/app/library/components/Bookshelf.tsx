@@ -30,6 +30,7 @@ import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useImportEnabled } from '@/hooks/useImportEnabled';
 import { navigateToLibrary, navigateToReader, showReaderWindow } from '@/utils/nav';
 import {
+  bookInCollection,
   createBookFilter,
   createBookGroups,
   createBookSorter,
@@ -153,6 +154,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
 
   const groupId = searchParams?.get('group') || '';
   const queryTerm = searchParams?.get('q') || null;
+  const collectionFilter = searchParams?.get('collection') || null;
   const viewMode = searchParams?.get('view') || settings.libraryViewMode;
   const sortBy = ensureLibrarySortByType(searchParams?.get('sort'), settings.librarySortBy);
   const sortOrder = searchParams?.get('order') || (settings.librarySortAscending ? 'asc' : 'desc');
@@ -209,8 +211,12 @@ const Bookshelf: React.FC<BookshelfProps> = ({
 
   const filteredBooks = useMemo(() => {
     const bookFilter = createBookFilter(queryTerm);
-    return queryTerm ? libraryBooks.filter((book) => bookFilter(book)) : libraryBooks;
-  }, [libraryBooks, queryTerm]);
+    let books = queryTerm ? libraryBooks.filter((book) => bookFilter(book)) : libraryBooks;
+    if (collectionFilter) {
+      books = books.filter((book) => bookInCollection(book, collectionFilter));
+    }
+    return books;
+  }, [libraryBooks, queryTerm, collectionFilter]);
 
   const currentBookshelfItems = useMemo(() => {
     if (groupBy === LibraryGroupByType.Group) {

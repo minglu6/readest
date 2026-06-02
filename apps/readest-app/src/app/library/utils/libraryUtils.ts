@@ -62,6 +62,7 @@ export const getGroupDisplayName = (
 export const createBookFilter = (queryTerm: string | null) => (item: Book) => {
   if (!queryTerm) return true;
   if (item.deletedAt) return false;
+  const collectionNames = (item.collections ?? []).map((collection) => collection.name);
   let searchTerm: RegExp;
   try {
     searchTerm = new RegExp(queryTerm, 'i');
@@ -75,7 +76,9 @@ export const createBookFilter = (queryTerm: string | null) => (item: Book) => {
       authors.includes(lowerQuery) ||
       item.format.toLowerCase().includes(lowerQuery) ||
       (item.groupName && item.groupName.toLowerCase().includes(lowerQuery)) ||
-      (item.metadata?.description && item.metadata.description.toLowerCase().includes(lowerQuery))
+      (item.metadata?.description &&
+        item.metadata.description.toLowerCase().includes(lowerQuery)) ||
+      collectionNames.some((name) => name.toLowerCase().includes(lowerQuery))
     );
   }
   const title = formatTitle(item.title);
@@ -85,8 +88,142 @@ export const createBookFilter = (queryTerm: string | null) => (item: Book) => {
     searchTerm.test(authors) ||
     searchTerm.test(item.format) ||
     (item.groupName && searchTerm.test(item.groupName)) ||
-    (item.metadata?.description && searchTerm.test(item.metadata?.description))
+    (item.metadata?.description && searchTerm.test(item.metadata?.description)) ||
+    collectionNames.some((name) => searchTerm.test(name))
   );
+};
+
+/** A collection summary derived from the `collections` membership on each book. */
+export interface CollectionSummary {
+  /** Collection display name (the join key — collections are matched by name). */
+  name: string;
+  /** Whether any membership marks this collection as admin-featured. */
+  isFeatured: boolean;
+  /** Number of (non-deleted) books that belong to this collection. */
+  count: number;
+}
+
+/**
+ * True when a book belongs to a collection with the given name.
+ * Collections are matched by name (the platform sync key for B4b).
+ */
+export const bookInCollection = (book: Book, collectionName: string): boolean => {
+  return (book.collections ?? []).some((collection) => collection.name === collectionName);
+};
+
+/**
+ * Filter books down to a single collection (by name). Deleted books are dropped.
+ */
+export const filterBooksByCollection = (books: Book[], collectionName: string): Book[] => {
+  return books.filter((book) => !book.deletedAt && bookInCollection(book, collectionName));
+};
+
+/**
+ * Derive the full list of collections from a library's books.
+ * Collections live as per-book `collections` memberships (synced from the
+ * platform); this aggregates them into a de-duplicated, name-keyed summary with
+ * book counts and an `isFeatured` flag (true if any membership marks it
+ * featured). Sorted featured-first, then by descending count, then by name.
+ */
+export const deriveCollections = (books: Book[]): CollectionSummary[] => {
+  const summaries = new Map<string, CollectionSummary>();
+  for (const book of books) {
+    if (book.deletedAt) continue;
+    for (const membership of book.collections ?? []) {
+      const name = membership.name;
+      if (!name) continue;
+      const existing = summaries.get(name);
+      if (existing) {
+        existing.count += 1;
+        existing.isFeatured = existing.isFeatured || membership.isFeatured;
+      } else {
+        summaries.set(name, { name, isFeatured: membership.isFeatured, count: 1 });
+      }
+    }
+  }
+  return Array.from(summaries.values()).sort((a, b) => {
+    if (a.isFeatured !== b.isFeatured) return a.isFeatured ? -1 : 1;
+    if (a.count !== b.count) return b.count - a.count;
+    return a.name.localeCompare(b.name);
+  });
+};
+
+/** Compute a reading-progress percentage (0–100) or null when unknown. */
+export const getProgressPercentage = (book: Book): number | null => {
+  if (!book.progress || !book.progress[1]) return null;
+  if (book.progress[1] === 1) return 100;
+  const percentage = Math.round((book.progress[0] / book.progress[1]) * 100);
+  return Math.max(0, Math.min(100, percentage));
+};
+
+/**
+ * Books the user is actively reading: explicit `reading` status, or a partial
+ * progress (>0% and <100%) without a `finished`/`unread` status. Sorted by most
+ * recently updated first and capped at `limit`.
+ */
+export const getContinueReadingBooks = (books: Book[], limit = 12): Book[] => {
+  const candidates = books.filter((book) => {
+    if (book.deletedAt) return false;
+    if (book.readingStatus === 'finished' || book.readingStatus === 'unread') return false;
+    if (book.readingStatus === 'reading') return true;
+    const pct = getProgressPercentage(book);
+    return pct !== null && pct > 0 && pct < 100;
+  });
+  candidates.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+  return candidates.slice(0, limit);
+};
+
+/** Admin-featured books, sorted most-recently-updated first, capped at `limit`. */
+export const getFeaturedBooks = (books: Book[], limit = 24): Book[] => {
+  const featured = books.filter(
+    (book) =>
+      !book.deletedAt && (book.collections ?? []).some((collection) => collection.isFeatured),
+  );
+  featured.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+  return featured.slice(0, limit);
+};
+
+/**
+ * Most recently uploaded books (by `uploadedAt`, descending). Books without an
+ * `uploadedAt` are excluded since "latest upload" is meaningless for them.
+ */
+export const getLatestUploadedBooks = (books: Book[], limit = 12): Book[] => {
+  const uploaded = books.filter((book) => !book.deletedAt && !!book.uploadedAt);
+  uploaded.sort((a, b) => (b.uploadedAt ?? 0) - (a.uploadedAt ?? 0));
+  return uploaded.slice(0, limit);
+};
+
+/** Inputs that decide whether the discovery rails show above the shelf. */
+export interface DiscoveryVisibilityState {
+  /** Active search query (`q` URL param). */
+  queryTerm: string;
+  /** Active group drill-down (`group` URL param). */
+  group: string;
+  /** Active collection filter (`collection` URL param). */
+  collection: string;
+  /** Effective groupBy (URL param resolved against the settings default). */
+  groupBy: LibraryGroupByType;
+}
+
+/**
+ * Whether the discovery rails should render above the bookshelf.
+ *
+ * Discovery shows in the *default* browsing state. The default groupBy is
+ * `Group` (services/constants.ts), and both a flat (`None`) and a top-level
+ * folder (`Group`) shelf read as "default browsing" — so discovery shows in
+ * both. We hide the rails only when the user searches (`queryTerm`), drills into
+ * a specific group/series/author (`group`), filters by a collection
+ * (`collection`), or explicitly picks a series/author grouping. An empty
+ * `group` with the settings default of `Group` still counts as default browsing.
+ */
+export const shouldShowDiscovery = ({
+  queryTerm,
+  group,
+  collection,
+  groupBy,
+}: DiscoveryVisibilityState): boolean => {
+  if (queryTerm || group || collection) return false;
+  return groupBy === LibraryGroupByType.None || groupBy === LibraryGroupByType.Group;
 };
 
 export const createBookSorter = (sortBy: string, uiLanguage: string) => (a: Book, b: Book) => {

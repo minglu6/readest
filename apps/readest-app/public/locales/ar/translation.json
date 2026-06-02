@@ -1274,5 +1274,13 @@
   "A new version of SunReader is available!": "__STRING_NOT_TRANSLATED__",
   "SunReader {{newVersion}} is available (installed version {{currentVersion}}).": "__STRING_NOT_TRANSLATED__",
   "What's New in SunReader": "__STRING_NOT_TRANSLATED__",
-  "SUNGROW": "__STRING_NOT_TRANSLATED__"
+  "SUNGROW": "__STRING_NOT_TRANSLATED__",
+  "Continue Reading": "__STRING_NOT_TRANSLATED__",
+  "Recommended": "__STRING_NOT_TRANSLATED__",
+  "Hand-picked by editors and freshly added titles": "__STRING_NOT_TRANSLATED__",
+  "Featured": "__STRING_NOT_TRANSLATED__",
+  "Recently Added": "__STRING_NOT_TRANSLATED__",
+  "Browse by Collection": "__STRING_NOT_TRANSLATED__",
+  "Collection": "__STRING_NOT_TRANSLATED__",
+  "Clear collection filter": "__STRING_NOT_TRANSLATED__"
 }
