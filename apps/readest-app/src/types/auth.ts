@@ -29,7 +29,14 @@ export interface AuthSession {
   tokens: TokenBundle;
 }
 
-export type AuthProviderId = 'sungrow';
+/**
+ * `mock` is a DEV-ONLY provider id. It only ever surfaces when
+ * `NODE_ENV !== 'production'` AND `NEXT_PUBLIC_AUTH_PROVIDER === 'mock'`
+ * (see `getAuthProvider` in `@/libs/auth`). Production builds collapse to
+ * `sungrow` regardless of any env value, so this union member can never be
+ * the active provider in a prod bundle.
+ */
+export type AuthProviderId = 'sungrow' | 'mock';
 
 export interface AuthProvider {
   readonly id: AuthProviderId;

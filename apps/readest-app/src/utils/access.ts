@@ -1,6 +1,12 @@
 import { supabase } from '@/utils/supabase';
 import { isWebAppPlatform } from '@/services/environment';
 import { callParseJwt, validateSungrowEnv } from '@/libs/auth/sungrow-bff';
+import {
+  MOCK_DEV_TOKEN,
+  MOCK_LOCALE,
+  MOCK_USER_CODE,
+  MOCK_USER_NO,
+} from '@/libs/auth/mockIdentity';
 import type { Identity } from '@/types/auth';
 
 export const getAccessToken = async (): Promise<string | null> => {
@@ -76,6 +82,40 @@ const buildIdentity = (claims: { userCode: string; userNo: string; locale: strin
   id: claims.userCode,
 });
 
+/**
+ * DEV-ONLY escape hatch for the mock auth provider.
+ *
+ * When the local app is running with the mock provider, `MockAuthProvider`
+ * persists the FIXED access token {@link MOCK_DEV_TOKEN} and sends it as
+ * `Authorization: Bearer mock-dev-token` to every API route. Those routes
+ * authenticate through `verifySsoAccessToken`, which normally calls Sungrow
+ * `parseJwt` — and a mock token would never validate there. This short-circuit
+ * recognises the fixed token and returns the deterministic mock identity
+ * (`userNo: mock-tester-001`) WITHOUT contacting Sungrow, so `/api/sync` (pull)
+ * and every other route can load data for the pre-seeded mock user.
+ *
+ * PRODUCTION SAFETY: gated behind the SAME double condition as the client
+ * factory —
+ *   1. `process.env.NODE_ENV !== 'production'`, AND
+ *   2. `process.env.NEXT_PUBLIC_AUTH_PROVIDER === 'mock'`, AND
+ *   3. the token equals {@link MOCK_DEV_TOKEN}.
+ * Next.js statically inlines `NODE_ENV`, so this whole branch is provably-dead
+ * code in any production build. Even if a prod env somehow set the mock flag,
+ * the `NODE_ENV` guard still rejects it and the token falls through to the
+ * normal Sungrow `parseJwt` verification (which rejects `mock-dev-token`).
+ */
+const tryMockIdentity = (token: string): Identity | null => {
+  if (process.env.NODE_ENV === 'production') return null;
+  if (process.env['NEXT_PUBLIC_AUTH_PROVIDER'] !== 'mock') return null;
+  if (token !== MOCK_DEV_TOKEN) return null;
+  return {
+    userCode: MOCK_USER_CODE,
+    userNo: MOCK_USER_NO,
+    locale: MOCK_LOCALE,
+    id: MOCK_USER_CODE,
+  };
+};
+
 const runVerification = async (token: string): Promise<Identity | null> => {
   const envResult = validateSungrowEnv();
   if (!envResult.ok) {
@@ -99,6 +139,11 @@ const runVerification = async (token: string): Promise<Identity | null> => {
  */
 export const verifySsoAccessToken = async (token: string): Promise<Identity | null> => {
   if (!token) return null;
+
+  // DEV-ONLY: accept the fixed mock token without contacting Sungrow. Always
+  // false / inert in production (see `tryMockIdentity`).
+  const mockIdentity = tryMockIdentity(token);
+  if (mockIdentity) return mockIdentity;
 
   const cached = verifyCache.get(token);
   if (cached && cached.expireAt > Date.now()) {

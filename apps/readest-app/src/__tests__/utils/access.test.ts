@@ -231,6 +231,95 @@ describe('verifySsoAccessToken', () => {
   });
 });
 
+describe('verifySsoAccessToken — dev mock short-circuit', () => {
+  const ORIGINAL_NODE_ENV = process.env.NODE_ENV;
+  const ORIGINAL_AUTH_PROVIDER = process.env['NEXT_PUBLIC_AUTH_PROVIDER'];
+  const MOCK_TOKEN = 'mock-dev-token';
+
+  const setNodeEnv = (value: string): void => {
+    (process.env as Record<string, string | undefined>)['NODE_ENV'] = value;
+  };
+
+  afterEach(() => {
+    setNodeEnv(ORIGINAL_NODE_ENV ?? 'test');
+    if (ORIGINAL_AUTH_PROVIDER === undefined) {
+      delete process.env['NEXT_PUBLIC_AUTH_PROVIDER'];
+    } else {
+      process.env['NEXT_PUBLIC_AUTH_PROVIDER'] = ORIGINAL_AUTH_PROVIDER;
+    }
+    __resetVerifyCacheForTests();
+  });
+
+  test('dev + mock flag + mock token → returns tester identity without parseJwt', async () => {
+    setNodeEnv('development');
+    process.env['NEXT_PUBLIC_AUTH_PROVIDER'] = 'mock';
+
+    const identity = await verifySsoAccessToken(MOCK_TOKEN);
+
+    expect(identity).toEqual({
+      userCode: 'tester',
+      userNo: 'mock-tester-001',
+      locale: 'zh_CN',
+      id: 'tester',
+    });
+    // The whole point: Sungrow parseJwt must NOT be contacted.
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  test('PRODUCTION SAFETY: prod + mock flag + mock token → falls through to Sungrow (rejected)', async () => {
+    setNodeEnv('production');
+    process.env['NEXT_PUBLIC_AUTH_PROVIDER'] = 'mock';
+    // Sungrow parseJwt rejects the mock token.
+    fetchSpy.mockResolvedValueOnce(new Response('unauthorized', { status: 401 }));
+
+    const identity = await verifySsoAccessToken(MOCK_TOKEN);
+
+    expect(identity).toBeNull();
+    // The short-circuit was bypassed, so the real verification ran.
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  test('dev WITHOUT mock flag + mock token → falls through to Sungrow', async () => {
+    setNodeEnv('development');
+    delete process.env['NEXT_PUBLIC_AUTH_PROVIDER'];
+    fetchSpy.mockResolvedValueOnce(new Response('unauthorized', { status: 401 }));
+
+    const identity = await verifySsoAccessToken(MOCK_TOKEN);
+
+    expect(identity).toBeNull();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  test('dev + mock flag but NON-mock token → falls through to Sungrow', async () => {
+    setNodeEnv('development');
+    process.env['NEXT_PUBLIC_AUTH_PROVIDER'] = 'mock';
+    fetchSpy.mockResolvedValueOnce(jsonResponse(jwtResponse));
+
+    const identity = await verifySsoAccessToken('a-real-sungrow-token');
+
+    expect(identity?.userNo).toBe('99999999');
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  test('validateUserAndToken honours the mock short-circuit end-to-end', async () => {
+    setNodeEnv('development');
+    process.env['NEXT_PUBLIC_AUTH_PROVIDER'] = 'mock';
+
+    const result = await validateUserAndToken(`Bearer ${MOCK_TOKEN}`);
+
+    expect(result).toEqual({
+      user: {
+        id: 'mock-tester-001',
+        userCode: 'tester',
+        userNo: 'mock-tester-001',
+        locale: 'zh_CN',
+      },
+      token: MOCK_TOKEN,
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
 describe('validateUserAndToken', () => {
   test('returns {} when no header is provided', async () => {
     expect(await validateUserAndToken(null)).toEqual({});
