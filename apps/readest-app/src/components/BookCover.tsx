@@ -31,6 +31,12 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
     const [imageLoaded, setImageLoaded] = useState(false);
     const [imageError, setImageError] = useState(false);
 
+    // Remote (synced) cover wins over the locally-imported one. When neither
+    // exists we must not mount <Image> with an `undefined` src — Next throws and
+    // the cover area goes blank. Render the fallback placeholder directly instead.
+    const coverUrl = book.metadata?.coverImageUrl || book.coverImageUrl;
+    const hasCoverUrl = Boolean(coverUrl);
+
     const shouldShowSpine = showSpine && imageLoaded && !imageError;
 
     const toggleImageVisibility = (showImage: boolean) => {
@@ -60,61 +66,70 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
     };
 
     useEffect(() => {
-      toggleImageVisibility(true);
-    }, [book.metadata?.coverImageUrl, book.coverImageUrl]);
+      // When a cover URL is present, default to showing the image (its onLoad /
+      // onError flips visibility from there). When absent, the fallback is the
+      // only thing rendered, so leave it visible.
+      if (hasCoverUrl) {
+        toggleImageVisibility(true);
+      }
+    }, [hasCoverUrl, book.metadata?.coverImageUrl, book.coverImageUrl]);
 
     return (
       <div
         ref={coverRef}
         className={clsx('book-cover-container relative flex h-full w-full', className)}
       >
-        {coverFit === 'crop' ? (
-          <>
-            <Image
-              src={book.metadata?.coverImageUrl || book.coverImageUrl!}
-              alt={book.title}
-              fill={true}
-              loading='lazy'
-              className={clsx('cover-image crop-cover-img object-cover', imageClassName)}
-              onLoad={handleImageLoad}
-              onError={handleImageError}
-            />
-            <div
-              className={`book-spine absolute inset-0 ${shouldShowSpine ? 'visible' : 'invisible'}`}
-            />
-          </>
-        ) : (
-          <div className={clsx('flex h-full w-full justify-start')}>
-            <div
-              className={clsx(
-                'flex h-full max-h-full items-end',
-                mode === 'grid' ? 'items-end' : 'items-center',
-              )}
-            >
+        {coverUrl &&
+          (coverFit === 'crop' ? (
+            <>
               <Image
-                src={book.metadata?.coverImageUrl || book.coverImageUrl!}
+                src={coverUrl}
                 alt={book.title}
-                width={0}
-                height={0}
-                sizes='100vw'
+                fill={true}
                 loading='lazy'
-                className={clsx(
-                  'cover-image fit-cover-img h-auto max-h-full w-auto max-w-full shadow-md',
-                  imageClassName,
-                )}
+                className={clsx('cover-image crop-cover-img object-cover', imageClassName)}
                 onLoad={handleImageLoad}
                 onError={handleImageError}
               />
               <div
                 className={`book-spine absolute inset-0 ${shouldShowSpine ? 'visible' : 'invisible'}`}
               />
+            </>
+          ) : (
+            <div className={clsx('flex h-full w-full justify-start')}>
+              <div
+                className={clsx(
+                  'flex h-full max-h-full items-end',
+                  mode === 'grid' ? 'items-end' : 'items-center',
+                )}
+              >
+                <Image
+                  src={coverUrl}
+                  alt={book.title}
+                  width={0}
+                  height={0}
+                  sizes='100vw'
+                  loading='lazy'
+                  className={clsx(
+                    'cover-image fit-cover-img h-auto max-h-full w-auto max-w-full shadow-md',
+                    imageClassName,
+                  )}
+                  onLoad={handleImageLoad}
+                  onError={handleImageError}
+                />
+                <div
+                  className={`book-spine absolute inset-0 ${shouldShowSpine ? 'visible' : 'invisible'}`}
+                />
+              </div>
             </div>
-          </div>
-        )}
+          ))}
 
         <div
           className={clsx(
-            'fallback-cover invisible absolute inset-0 p-2',
+            'fallback-cover absolute inset-0 p-2',
+            // With a cover URL the fallback starts hidden (image onLoad/onError
+            // toggles it). Without one, it is the visible content.
+            hasCoverUrl && 'invisible',
             'text-neutral-content text-center font-serif font-medium',
             isPreview ? 'bg-base-200/50' : 'bg-base-100',
             imageClassName,
