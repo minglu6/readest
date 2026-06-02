@@ -79,7 +79,40 @@ export async function getCachedImageUrl(ctx: CoverContext, pathOrUrl: string): P
   }
 }
 
+/**
+ * B4a: a local cover counts only when the file exists AND is non-empty. A
+ * zero-byte cover file (e.g. an aborted/empty download for an admin-synced book
+ * that the user never uploaded a cover for) otherwise produces a 0x0 blob URL
+ * that masquerades as a valid cover, hiding the real platform-served cover_url.
+ */
+async function hasLocalCover(ctx: CoverContext, book: Book): Promise<boolean> {
+  const coverPath = getCoverFilename(book);
+  try {
+    if (!(await ctx.fs.exists(coverPath, 'Books'))) return false;
+    const info = await ctx.fs.stats(coverPath, 'Books');
+    return (info?.size ?? 0) > 0;
+  } catch {
+    return false;
+  }
+}
+
 export async function generateCoverImageUrl(ctx: CoverContext, book: Book): Promise<string> {
+  // B4a: only use the local cover blob/file when a real, non-empty cover exists
+  // locally. Otherwise prefer the stable platform-served cover URL (cover_url,
+  // synced from admin) so admin-synced books that were never downloaded locally
+  // still render their real cover instead of an empty blob. Local-imported books
+  // (with a real local cover) keep using the local blob unchanged.
+  if (await hasLocalCover(ctx, book)) {
+    return ctx.appPlatform === 'web'
+      ? await getCoverImageBlobUrl(ctx, book)
+      : getCoverImageUrl(ctx, book);
+  }
+  if (book.coverUrl) {
+    return book.coverUrl;
+  }
+  // No local cover and no remote cover_url — fall back to the legacy behavior so
+  // existing callers still get a (placeholder) URL string; BookCover's onError
+  // then renders the title/author fallback.
   return ctx.appPlatform === 'web'
     ? await getCoverImageBlobUrl(ctx, book)
     : getCoverImageUrl(ctx, book);

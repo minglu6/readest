@@ -4,9 +4,10 @@ import {
   transformBookNoteFromDB,
   transformBookConfigToDB,
   transformBookConfigFromDB,
+  transformBookFromDB,
 } from '@/utils/transform';
 import { BookConfig, BookNote } from '@/types/book';
-import { DBBookConfig, DBBookNote } from '@/types/records';
+import { DBBook, DBBookConfig, DBBookNote } from '@/types/records';
 
 describe('transformBookNoteToDB with xpointer fields', () => {
   it('passes through xpointer0 and xpointer1', () => {
@@ -115,6 +116,72 @@ describe('transformBookNoteFromDB with xpointer fields', () => {
     expect(note.cfi).toBe('');
     expect(note.xpointer0).toBe('/body/DocFragment[1]/body/p[1]/text().0');
     expect(note.xpointer1).toBe('/body/DocFragment[1]/body/p[1]/text().20');
+  });
+});
+
+describe('transformBookFromDB cover_url / collections (B4a)', () => {
+  const baseDBBook: DBBook = {
+    user_id: 'user1',
+    book_hash: 'hash1',
+    format: 'PDF',
+    title: 'Sample Alice',
+    author: 'Lewis Carroll',
+    created_at: '2023-11-14T22:13:20.000Z',
+    updated_at: '2023-11-14T22:13:21.000Z',
+  };
+
+  it('maps cover_url to the stable coverUrl field (not the transient coverImageUrl)', () => {
+    const dbBook: DBBook = {
+      ...baseDBBook,
+      cover_url: '/api/storage/cover?hash=f6dd04bc',
+    };
+    const book = transformBookFromDB(dbBook);
+    // Must land on coverUrl so it survives the saveLibraryBooks strip + reload.
+    expect(book.coverUrl).toBe('/api/storage/cover?hash=f6dd04bc');
+    expect(book.coverImageUrl).toBeUndefined();
+  });
+
+  it('leaves coverUrl unset when cover_url is null (local book wins)', () => {
+    const dbBook: DBBook = { ...baseDBBook, cover_url: null };
+    const book = transformBookFromDB(dbBook);
+    expect(book.coverUrl).toBeUndefined();
+    expect(book.coverImageUrl).toBeUndefined();
+  });
+
+  it('leaves coverUrl unset when cover_url is absent', () => {
+    const book = transformBookFromDB(baseDBBook);
+    expect(book.coverUrl).toBeUndefined();
+    expect(book.coverImageUrl).toBeUndefined();
+  });
+
+  it('maps collections with is_featured to BookCollectionMembership[]', () => {
+    const dbBook: DBBook = {
+      ...baseDBBook,
+      collections: [
+        { name: '曹老师书单', is_featured: false },
+        { name: '推荐', is_featured: true },
+      ],
+    };
+    const book = transformBookFromDB(dbBook);
+    expect(book.collections).toEqual([
+      { name: '曹老师书单', isFeatured: false },
+      { name: '推荐', isFeatured: true },
+    ]);
+  });
+
+  it('coerces missing/null is_featured to false', () => {
+    const dbBook: DBBook = {
+      ...baseDBBook,
+      collections: [{ name: '未分组合集' }],
+    };
+    const book = transformBookFromDB(dbBook);
+    expect(book.collections).toEqual([{ name: '未分组合集', isFeatured: false }]);
+  });
+
+  it('leaves collections unset for empty / null collections', () => {
+    expect(transformBookFromDB({ ...baseDBBook, collections: [] }).collections).toBeUndefined();
+    expect(transformBookFromDB({ ...baseDBBook, collections: null }).collections).toBeUndefined();
+    expect(transformBookFromDB(baseDBBook).collections).toBeUndefined();
   });
 });
 

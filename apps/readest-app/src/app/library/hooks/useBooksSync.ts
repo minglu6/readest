@@ -139,13 +139,18 @@ export const useBooksSync = () => {
     const processOldBook = async (oldBook: Book) => {
       const matchingBook = syncedBooks.find((newBook) => newBook.hash === oldBook.hash);
       if (matchingBook) {
-        if (!matchingBook.deletedAt && matchingBook.uploadedAt && !oldBook.coverDownloadedAt) {
-          oldBook.coverImageUrl = await appService?.generateCoverImageUrl(oldBook);
-        }
         const mergedBook =
           matchingBook.updatedAt >= oldBook.updatedAt
             ? { ...oldBook, ...matchingBook, syncedAt: Date.now() }
             : { ...matchingBook, ...oldBook, syncedAt: Date.now() };
+        // B4a: regenerate coverImageUrl AFTER the merge so the synced
+        // platform cover_url (now on mergedBook.coverUrl) is visible to
+        // generateCoverImageUrl. It returns the local blob only when a real,
+        // non-empty local cover exists; otherwise it returns coverUrl so the
+        // library shows the real platform cover instead of an empty blob.
+        if (!matchingBook.deletedAt && matchingBook.uploadedAt) {
+          mergedBook.coverImageUrl = await appService?.generateCoverImageUrl(mergedBook);
+        }
         return mergedBook;
       }
       return oldBook;
@@ -168,6 +173,11 @@ export const useBooksSync = () => {
     );
 
     const processNewBook = async (newBook: Book) => {
+      // B4a: generateCoverImageUrl returns the local cover blob only when a
+      // real, non-empty local cover file exists (e.g. a download just succeeded
+      // above); otherwise it returns the synced platform cover_url
+      // (newBook.coverUrl, set by transformBookFromDB) so admin-synced books
+      // that have no local cover still render their real cover.
       newBook.coverImageUrl = await appService?.generateCoverImageUrl(newBook);
       newBook.syncedAt = Date.now();
       updatedLibrary.push(newBook);

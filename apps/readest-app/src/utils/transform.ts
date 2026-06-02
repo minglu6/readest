@@ -118,13 +118,15 @@ export const transformBookFromDB = (dbBook: DBBook): Book => {
     reading_status,
     source_title,
     metadata,
+    cover_url,
+    collections,
     created_at,
     updated_at,
     deleted_at,
     uploaded_at,
   } = dbBook;
 
-  return {
+  const book: Book = {
     hash: book_hash,
     metaHash: meta_hash,
     format: format as BookFormat,
@@ -142,6 +144,27 @@ export const transformBookFromDB = (dbBook: DBBook): Book => {
     deletedAt: deleted_at ? new Date(deleted_at).getTime() : null,
     uploadedAt: uploaded_at ? new Date(uploaded_at).getTime() : null,
   };
+
+  // B4a: surface the platform-served cover (admin-synced books) on the STABLE
+  // `coverUrl` field — not `coverImageUrl`. coverImageUrl is a transient blob
+  // URL that saveLibraryBooks strips and loadLibraryBooks regenerates, so a
+  // synced cover stored there would be lost after one save/reload cycle.
+  // `coverUrl` is persisted and is consulted by generateCoverImageUrl /
+  // BookCover whenever no real local cover file exists. Local books without a
+  // synced cover have cover_url null and keep using their local blob.
+  if (cover_url) {
+    book.coverUrl = cover_url;
+  }
+
+  // B4a: carry collection memberships through to the client (consumed by B4b).
+  if (collections && collections.length > 0) {
+    book.collections = collections.map((c) => ({
+      name: c.name,
+      isFeatured: Boolean(c.is_featured),
+    }));
+  }
+
+  return book;
 };
 
 export const transformBookNoteToDB = (bookNote: unknown, userId: string): DBBookNote => {

@@ -305,6 +305,37 @@ describe('GET /api/storage/download — P6 admin source fallback', () => {
   // K and L (admin GET 502/404 → handler 502/404) moved to admin-stream.test.ts.
   // download.ts only HEAD-probes; the actual stream + 5xx mapping lives in the
   // dedicated /api/storage/admin-stream endpoint.
+
+  test('B4a. cover.png key is NOT resolved via admin RAW fallback → 404, no probe', async () => {
+    process.env['ADMIN_API_BASE_URL'] = 'http://admin.test';
+    process.env['CRON_SECRET'] = 's3cret';
+    mockValidate.mockResolvedValueOnce({ user: userShim, token: 'tok' });
+    // Book row is alive (user owns it) and admin would HEAD-200, but a cover
+    // request must still 404 here — streaming the raw book into the local cover
+    // file would produce a fake non-image "cover" that hides the real
+    // /api/storage/cover URL.
+    setupSupabase({
+      filesRows: [],
+      booksRow: { user_id: '99999999', book_hash: HASH },
+    });
+    const fetchSpy = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const coverKey = `99999999/Readest/Books/${HASH}/cover.png`;
+    const { default: handler } = await import('@/pages/api/storage/download');
+    const req = {
+      method: 'GET',
+      url: `/api/storage/download?fileKey=${encodeURIComponent(coverKey)}`,
+      headers: { authorization: 'Bearer good' },
+      query: { fileKey: coverKey },
+    } as unknown as Parameters<typeof handler>[0];
+    const res = buildRes();
+    await handler(req, res as unknown as Parameters<typeof handler>[1]);
+
+    expect(res.statusCode).toBe(404);
+    // No admin probe for cover keys — the cover proxy serves covers instead.
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
 });
 
 describe('POST /api/storage/download — bulk path P6 sentinel rewriting', () => {

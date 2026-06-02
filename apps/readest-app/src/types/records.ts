@@ -13,10 +13,23 @@ export interface DBBook {
   reading_status?: string;
 
   metadata?: string | null;
+  // B4a: cover image served by the platform (admin-synced books). Format is a
+  // user-app-relative path like `/api/storage/cover?hash=<hash>` written by the
+  // A3 sync worker. Null for locally-imported books that never synced a cover.
+  cover_url?: string | null;
+  // B4a: collection memberships fanned out from the admin side (Epic B). Each
+  // entry is `{ name, is_featured }`; consumed by B4b for shelf grouping and
+  // the "recommended" home rail. Null/absent when the book is in no collection.
+  collections?: DBBookCollection[] | null;
   created_at?: string;
   updated_at?: string;
   deleted_at?: string | null;
   uploaded_at?: string | null;
+}
+
+export interface DBBookCollection {
+  name: string;
+  is_featured?: boolean | null;
 }
 
 export interface DBBookConfig {

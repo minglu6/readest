@@ -31,10 +31,16 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
     const [imageLoaded, setImageLoaded] = useState(false);
     const [imageError, setImageError] = useState(false);
 
-    // Remote (synced) cover wins over the locally-imported one. When neither
-    // exists we must not mount <Image> with an `undefined` src — Next throws and
-    // the cover area goes blank. Render the fallback placeholder directly instead.
-    const coverUrl = book.metadata?.coverImageUrl || book.coverImageUrl;
+    // Precedence: metadata-provider cover, then the local/transient blob, then
+    // the stable platform-served cover URL (B4a `coverUrl`, e.g.
+    // /api/storage/cover) as a last resort. generateCoverImageUrl already folds
+    // coverUrl into coverImageUrl when no real local cover exists, but we also
+    // read coverUrl directly here as defense-in-depth so a synced cover renders
+    // even on a code path that skipped generateCoverImageUrl (or after a
+    // save/reload that stripped the transient coverImageUrl). When none exist we
+    // must not mount <Image> with an `undefined` src — Next throws and the cover
+    // goes blank. Render the fallback placeholder directly instead.
+    const coverUrl = book.metadata?.coverImageUrl || book.coverImageUrl || book.coverUrl;
     const hasCoverUrl = Boolean(coverUrl);
 
     const shouldShowSpine = showSpine && imageLoaded && !imageError;
@@ -163,6 +169,7 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
   (prevProps, nextProps) => {
     return (
       prevProps.book.coverImageUrl === nextProps.book.coverImageUrl &&
+      prevProps.book.coverUrl === nextProps.book.coverUrl &&
       prevProps.book.metadata?.coverImageUrl === nextProps.book.metadata?.coverImageUrl &&
       prevProps.book.updatedAt === nextProps.book.updatedAt &&
       prevProps.mode === nextProps.mode &&

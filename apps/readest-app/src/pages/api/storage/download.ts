@@ -315,6 +315,14 @@ async function applyAdminSourceFallback(
     const ext = filename.split('.').pop() || '';
     if (!hash) continue;
 
+    // B4a: never resolve a cover request (`<hash>/cover.png`) through the admin
+    // RAW-binary fallback. The admin binary defaults to kind=raw (the whole book
+    // file); streaming that into the local cover file produces a large non-image
+    // blob that masquerades as a real cover and hides the platform cover_url.
+    // Covers for admin-synced books are served by the dedicated
+    // `/api/storage/cover` proxy instead, so just leave this key 404.
+    if (filename === 'cover.png') continue;
+
     // Permission gate — user must own a non-deleted books row pointing at
     // this hash. Without this gate admin's binary would be reachable to
     // anyone who knows the hash, bypassing the per-user fan-out from P2.
