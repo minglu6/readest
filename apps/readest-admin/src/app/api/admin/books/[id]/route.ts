@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getDb } from '@/db/client';
 import { bookVisibleToUser, resolveUserFromRequest } from '@/libs/auth';
 import { deleteBook, findBookById, updateBookMetadata } from '@/libs/books';
+import { listCollectionIdsForBook, setBookCollections } from '@/libs/collections';
 import { snapshotBook, writeAudit } from '@/libs/audit';
 import { deleteObject } from '@/libs/storage';
 import {
@@ -11,6 +12,7 @@ import {
   unauthorizedResponse,
 } from '@/libs/responses';
 import {
+  triggerCollectionChangeAsync,
   triggerDepartmentsChangeAsync,
   triggerSyncDeleteAsync,
   triggerSyncTickAsync,
@@ -40,6 +42,8 @@ export async function GET(
     return forbiddenResponse('book not visible to current user');
   }
 
+  const collectionIds = await listCollectionIdsForBook(db, id);
+
   return NextResponse.json({
     id: book.id,
     hash: book.hash,
@@ -49,6 +53,7 @@ export async function GET(
     fileSize: book.fileSize,
     uploadedAt: book.uploadedAt.toISOString(),
     metadata: book.metadata,
+    collectionIds,
   });
 }
 
@@ -172,12 +177,34 @@ export async function PUT(
     changes.requiredRoles = requiredRoles;
   }
 
-  if (Object.keys(patch).length === 0) {
+  // Epic B — optional 书单 (collection) membership. `collectionIds` (when
+  // present in the body) replaces the book's membership wholesale, so the edit
+  // drawer's multi-select is the source of truth. Absent => leave membership
+  // untouched. A bare collections edit (no metadata fields) is allowed.
+  let nextCollectionIds: string[] | undefined;
+  if ('collectionIds' in body) {
+    const raw = body.collectionIds;
+    if (!Array.isArray(raw) || !raw.every((v): v is string => typeof v === 'string')) {
+      return badRequestResponse('collectionIds must be an array of strings');
+    }
+    nextCollectionIds = [...new Set(raw.map((s) => s.trim()).filter((s) => s.length > 0))];
+  }
+
+  if (Object.keys(patch).length === 0 && nextCollectionIds === undefined) {
     return badRequestResponse('No editable fields supplied');
   }
 
-  const updated = await updateBookMetadata(db, id, patch);
+  // Confirm the book exists even when only collections change (the metadata
+  // patch is the usual existence gate, but a collections-only edit skips it).
+  const updated =
+    Object.keys(patch).length > 0 ? await updateBookMetadata(db, id, patch) : existing;
   if (!updated) return notFoundResponse('book not found');
+
+  if (nextCollectionIds !== undefined) {
+    await setBookCollections(db, id, nextCollectionIds);
+    changes.collectionIds = nextCollectionIds;
+    triggerCollectionChangeAsync('membership', { bookIds: [id] });
+  }
 
   // Audit is best-effort — log but do not fail the user's request.
   try {

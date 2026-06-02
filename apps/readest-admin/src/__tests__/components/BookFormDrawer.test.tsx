@@ -128,6 +128,7 @@ describe('<BookFormDrawer /> edit mode', () => {
     departments: ['HR'],
     secrecyLevel: 1,
     description: '一段简介',
+    collectionIds: [],
   };
 
   it('renders "编辑书目" with no file picker and the read-only fields', () => {

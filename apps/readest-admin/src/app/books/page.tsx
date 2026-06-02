@@ -31,6 +31,7 @@ import { headers } from 'next/headers';
 import { getDb } from '@/db/client';
 import { resolveUserFromRequest, type BookWithMetadata } from '@/libs/auth';
 import { listAllBooks } from '@/libs/books';
+import { listAllCollectionMemberships, listCollectionsWithCounts } from '@/libs/collections';
 import BooksListClient from './BooksListClient';
 
 export const runtime = 'nodejs';
@@ -74,7 +75,27 @@ export default async function BooksPage() {
   }
 
   const { db } = getDb();
-  const allBooks = await listAllBooks(db);
+  const [allBooks, collectionsWithCounts, memberships] = await Promise.all([
+    listAllBooks(db),
+    listCollectionsWithCounts(db),
+    listAllCollectionMemberships(db),
+  ]);
+
+  // Build a bookId -> collectionIds[] map so the client can filter without an
+  // extra round-trip (matches the existing front-end-filter decision for the
+  // small-catalog iteration).
+  const collectionIdsByBook: Record<string, string[]> = {};
+  for (const { bookId, collectionId } of memberships) {
+    (collectionIdsByBook[bookId] ??= []).push(collectionId);
+  }
+
+  const initialCollections: SerializedCollection[] = collectionsWithCounts.map((c) => ({
+    id: c.id,
+    name: c.name,
+    description: c.description,
+    isFeatured: c.isFeatured,
+    bookCount: c.bookCount,
+  }));
 
   // Serialize Date → string so the client component can render without
   // re-hydration issues. The shape mirrors the GET /api/admin/books body.
@@ -99,7 +120,13 @@ export default async function BooksPage() {
     },
   }));
 
-  return <BooksListClient initialBooks={initialBooks} />;
+  return (
+    <BooksListClient
+      initialBooks={initialBooks}
+      initialCollections={initialCollections}
+      collectionIdsByBook={collectionIdsByBook}
+    />
+  );
 }
 
 /** Wire-format mirror of `BookWithMetadata` with dates as ISO strings. */
@@ -108,4 +135,13 @@ export type SerializedBook = Omit<BookWithMetadata, 'uploadedAt' | 'metadata'> &
   metadata: Omit<BookWithMetadata['metadata'], 'publishedAt'> & {
     publishedAt: string | null;
   };
+};
+
+/** Wire-format collection summary for the list-page sidebar. */
+export type SerializedCollection = {
+  id: string;
+  name: string;
+  description: string | null;
+  isFeatured: boolean;
+  bookCount: number;
 };

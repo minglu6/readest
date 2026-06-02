@@ -79,3 +79,40 @@ export function triggerDepartmentsChangeAsync(
     });
   });
 }
+
+/**
+ * Epic B (B2) — fire-and-forget trigger point for collection (书单) membership
+ * / featured-flag changes.
+ *
+ * A book's collection membership and a collection's `isFeatured` flag both
+ * change what the user-app should show (推荐书目 = featured collections + latest
+ * uploads, plus per-collection browse). When the B3 Supabase fan-out lands,
+ * the worker will recompute those projections here.
+ *
+ * For B2 this is a registered trigger POINT only: it logs the change so the
+ * call sites are wired + observable, but does NOT yet push to Supabase (the
+ * `collections` + `book_collections` Supabase tables don't exist until B3).
+ * Keeping the signature stable now means B3 only has to swap the body for a
+ * `runCollectionSync(...)` call — every call site already points here.
+ *
+ * `reason` is a short tag (`'created' | 'updated' | 'deleted' | 'membership'`)
+ * so the B3 worker can scope its recompute; `bookIds` lists the affected
+ * books when known (empty for collection-only metadata edits).
+ */
+export function triggerCollectionChangeAsync(
+  reason: 'created' | 'updated' | 'deleted' | 'membership',
+  details: { collectionId?: string; bookIds?: string[] } = {},
+): void {
+  // B3 placeholder: log only. Wrapped in try/catch so a logging failure can
+  // never bubble into the admin HTTP response (same fire-and-forget contract
+  // as the sync helpers above).
+  try {
+    logSyncEvent('info', 'collectionChangePending', {
+      reason,
+      collectionId: details.collectionId,
+      bookCount: details.bookIds?.length ?? 0,
+    });
+  } catch {
+    // Intentionally swallowed — see fire-and-forget contract above.
+  }
+}

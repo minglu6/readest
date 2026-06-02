@@ -26,7 +26,13 @@ import SecrecyBadge from '@/components/SecrecyBadge';
 import { getDb } from '@/db/client';
 import { bookVisibleToUser, resolveUserFromRequest } from '@/libs/auth';
 import { findBookById } from '@/libs/books';
-import { getBookCategoryLabel, getDepartmentLabel, type SecrecyLevel } from '@/libs/business';
+import { listCollectionIdsForBook, listCollectionsWithCounts } from '@/libs/collections';
+import {
+  COLLECTION_LABELS,
+  getBookCategoryLabel,
+  getDepartmentLabel,
+  type SecrecyLevel,
+} from '@/libs/business';
 import { formatBytes, formatDateTime } from '@/libs/format';
 import { getBookCoverUrl } from '@/libs/storage';
 import BookDetailActions from './BookDetailActions';
@@ -76,6 +82,18 @@ export default async function BookDetailPage({ params }: { params: Promise<{ id:
   // version with just the download link (matches the existing visibility
   // gate on the OPDS / acquisition endpoint).
   const canMutate = user.roles.includes('SUPER_ADMIN');
+
+  // Epic B — load all collections + this book's membership so we can render
+  // the "所属书单" chips and prefill the edit drawer's multi-select.
+  const [allCollections, bookCollectionIds] = await Promise.all([
+    listCollectionsWithCounts(db),
+    listCollectionIdsForBook(db, id),
+  ]);
+  const collectionOptions = allCollections.map((c) => ({ id: c.id, name: c.name }));
+  const bookCollectionIdSet = new Set(bookCollectionIds);
+  const bookCollectionNames = allCollections
+    .filter((c) => bookCollectionIdSet.has(c.id))
+    .map((c) => c.name);
 
   // Presign the cover (5-min TTL default) so the <img> can load it from MinIO.
   // Null when the book has no cover (e.g. uploaded before A2, or an
@@ -165,6 +183,25 @@ export default async function BookDetailPage({ params }: { params: Promise<{ id:
               </dd>
             </div>
             <div className='md:col-span-2'>
+              <dt className='text-text-secondary'>{COLLECTION_LABELS.bookCollections}</dt>
+              <dd className='mt-1'>
+                {bookCollectionNames.length > 0 ? (
+                  <div className='flex flex-wrap gap-1'>
+                    {bookCollectionNames.map((name) => (
+                      <span
+                        key={name}
+                        className='border-border-light bg-table-head-background text-caption text-text-primary inline-flex items-center rounded-md border px-2 py-0.5'
+                      >
+                        {name}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <span className='text-text-primary'>—</span>
+                )}
+              </dd>
+            </div>
+            <div className='md:col-span-2'>
               <dt className='text-text-secondary'>所需角色</dt>
               <dd className='text-text-primary'>
                 {book.metadata.requiredRoles && book.metadata.requiredRoles.length > 0
@@ -197,6 +234,7 @@ export default async function BookDetailPage({ params }: { params: Promise<{ id:
             format={book.format}
             fileSize={book.fileSize}
             fileHref={`/opds/v1/books/${book.id}/file`}
+            collections={collectionOptions}
             initial={{
               title: book.title,
               author: book.author ?? '',
@@ -204,6 +242,7 @@ export default async function BookDetailPage({ params }: { params: Promise<{ id:
               departments: book.metadata.departments ?? [],
               secrecyLevel: book.metadata.secrecyLevel as SecrecyLevel,
               description: book.metadata.description ?? '',
+              collectionIds: bookCollectionIds,
             }}
           />
         ) : (

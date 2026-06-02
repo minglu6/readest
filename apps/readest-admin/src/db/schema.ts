@@ -1,4 +1,13 @@
-import { integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import {
+  boolean,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 /**
  * `books`: one row per unique book file (identified by hash).
@@ -120,6 +129,61 @@ export const syncDlq = pgTable('sync_dlq', {
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
+/**
+ * `book_collections` (Epic B): admin-curated reading lists / 书单 ("book
+ * lists"). Orthogonal to `book_metadata.category` (content classification)
+ * and `book_metadata.departments` (access control) — a book can sit in any
+ * number of collections without affecting either.
+ *
+ *  - `isFeatured` flags a collection as "精选" — the user-app surfaces these
+ *    under "推荐书目" (recommended) alongside the latest uploads. The fan-out
+ *    to Supabase lands in B3; B1/B2 only own the admin-side source of truth.
+ *  - `coverKey` is an optional MinIO object key for a collection cover; null
+ *    until a future iteration wires collection-cover upload.
+ *  - `ownerUserCode` records who created the collection (admin userCode) for
+ *    traceability; null-safe so legacy rows don't break.
+ *  - `position` is a manual sort hint (lower = earlier); defaults to 0.
+ */
+export const bookCollections = pgTable('book_collections', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  description: text('description'),
+  isFeatured: boolean('is_featured').notNull().default(false),
+  coverKey: text('cover_key'),
+  ownerUserCode: text('owner_user_code'),
+  position: integer('position').notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: false }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: false }).defaultNow().notNull(),
+});
+
+/**
+ * `book_collection_items` (Epic B): the many-to-many join between
+ * `book_collections` and `books`. A book may belong to multiple collections
+ * (e.g. "曹老师书单" + "推荐") and a collection holds many books.
+ *
+ * Composite PK `(collection_id, book_id)` makes membership idempotent — a
+ * batch "add to collection" never duplicates a pairing. Both FKs cascade:
+ *
+ *  - deleting a collection drops its items (the books themselves survive);
+ *  - deleting a book drops its membership rows everywhere.
+ *
+ * `position` is a per-collection manual sort hint; defaults to 0.
+ */
+export const bookCollectionItems = pgTable(
+  'book_collection_items',
+  {
+    collectionId: uuid('collection_id')
+      .notNull()
+      .references(() => bookCollections.id, { onDelete: 'cascade' }),
+    bookId: uuid('book_id')
+      .notNull()
+      .references(() => books.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: false }).defaultNow().notNull(),
+  },
+  (t) => ({ pk: primaryKey({ columns: [t.collectionId, t.bookId] }) }),
+);
+
 export type BookRow = typeof books.$inferSelect;
 export type BookInsert = typeof books.$inferInsert;
 export type BookMetadataRow = typeof bookMetadata.$inferSelect;
@@ -130,3 +194,7 @@ export type SyncLogRow = typeof syncLog.$inferSelect;
 export type SyncLogInsert = typeof syncLog.$inferInsert;
 export type SyncDlqRow = typeof syncDlq.$inferSelect;
 export type SyncDlqInsert = typeof syncDlq.$inferInsert;
+export type BookCollectionRow = typeof bookCollections.$inferSelect;
+export type BookCollectionInsert = typeof bookCollections.$inferInsert;
+export type BookCollectionItemRow = typeof bookCollectionItems.$inferSelect;
+export type BookCollectionItemInsert = typeof bookCollectionItems.$inferInsert;

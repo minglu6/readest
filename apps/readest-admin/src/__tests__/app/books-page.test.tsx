@@ -13,7 +13,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import BooksListClient from '../../app/books/BooksListClient';
-import type { SerializedBook } from '../../app/books/page';
+import type { SerializedBook, SerializedCollection } from '../../app/books/page';
 import { getSecrecyLabel } from '../../libs/business';
 
 afterEach(() => {
@@ -44,15 +44,15 @@ function makeBook(overrides: Partial<SerializedBook> & { id: string }): Serializ
 }
 
 describe('<BooksListClient />', () => {
-  it('renders the 4-zone SGTP layout with the heading and zone landmarks', () => {
+  it('renders the SGTP layout with the heading and core zone landmarks', () => {
     render(<BooksListClient initialBooks={[]} />);
     expect(screen.getByRole('heading', { name: '书目列表' })).toBeTruthy();
     expect(screen.getByPlaceholderText('搜索标题…')).toBeTruthy();
     expect(screen.getByRole('button', { name: '重置' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '高级筛选' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '新增' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '导入' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '导出' })).toBeTruthy();
+    // Epic B sidebar landmarks.
+    expect(screen.getByRole('heading', { name: '书单' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '新建书单' })).toBeTruthy();
   });
 
   it('shows the empty-state message when there are no books', () => {
@@ -159,17 +159,10 @@ describe('<BooksListClient />', () => {
     expect(detailLink.getAttribute('href')).toBe('/books/aaa');
   });
 
-  it('placeholder action buttons are disabled (import / export / advanced filter)', () => {
-    // P1-3a wires up "新增" → BookFormDrawer. Import / export / 高级筛选 stay
-    // disabled until follow-up tasks land.
+  it('"新增" action button is enabled', () => {
     render(<BooksListClient initialBooks={[]} />);
     expect((screen.getByRole('button', { name: '新增' }) as HTMLButtonElement).disabled).toBe(
       false,
-    );
-    expect((screen.getByRole('button', { name: '导入' }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole('button', { name: '导出' }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole('button', { name: '高级筛选' }) as HTMLButtonElement).disabled).toBe(
-      true,
     );
   });
 
@@ -178,5 +171,78 @@ describe('<BooksListClient />', () => {
     expect(screen.queryByRole('dialog', { name: '上传书目' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '新增' }));
     expect(screen.getByRole('dialog', { name: '上传书目' })).toBeTruthy();
+  });
+});
+
+describe('<BooksListClient /> collection sidebar (Epic B)', () => {
+  const collections: SerializedCollection[] = [
+    { id: 'c1', name: '曹老师书单', description: null, isFeatured: false, bookCount: 1 },
+    { id: 'c2', name: '推荐', description: null, isFeatured: true, bookCount: 0 },
+  ];
+
+  it('renders 全部 / 未分组 / per-collection sidebar entries with counts', () => {
+    const books = [makeBook({ id: 'a', title: 'Grouped' }), makeBook({ id: 'b', title: 'Lonely' })];
+    render(
+      <BooksListClient
+        initialBooks={books}
+        initialCollections={collections}
+        collectionIdsByBook={{ a: ['c1'] }}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /全部/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /未分组/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /曹老师书单/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /推荐/ })).toBeTruthy();
+  });
+
+  it('filters the table to the selected collection', () => {
+    const books = [makeBook({ id: 'a', title: 'Grouped' }), makeBook({ id: 'b', title: 'Lonely' })];
+    render(
+      <BooksListClient
+        initialBooks={books}
+        initialCollections={collections}
+        collectionIdsByBook={{ a: ['c1'] }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /曹老师书单/ }));
+    expect(screen.queryByText('Grouped')).toBeTruthy();
+    expect(screen.queryByText('Lonely')).toBeNull();
+  });
+
+  it('未分组 shows only books with no collection membership', () => {
+    const books = [makeBook({ id: 'a', title: 'Grouped' }), makeBook({ id: 'b', title: 'Lonely' })];
+    render(
+      <BooksListClient
+        initialBooks={books}
+        initialCollections={collections}
+        collectionIdsByBook={{ a: ['c1'] }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /未分组/ }));
+    expect(screen.queryByText('Lonely')).toBeTruthy();
+    expect(screen.queryByText('Grouped')).toBeNull();
+  });
+
+  it('opens the new-collection drawer from the sidebar button', () => {
+    render(<BooksListClient initialBooks={[]} initialCollections={collections} />);
+    expect(screen.queryByRole('dialog', { name: '新建书单' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '新建书单' }));
+    expect(screen.getByRole('dialog', { name: '新建书单' })).toBeTruthy();
+  });
+
+  it('「加入书单」 is disabled until rows are selected', () => {
+    const books = [makeBook({ id: 'a', title: 'Grouped' })];
+    render(
+      <BooksListClient
+        initialBooks={books}
+        initialCollections={collections}
+        collectionIdsByBook={{}}
+      />,
+    );
+    const bulkBtn = screen.getByRole('button', { name: '加入书单' }) as HTMLButtonElement;
+    expect(bulkBtn.disabled).toBe(true);
+    // Select the row checkbox → button enables.
+    fireEvent.click(screen.getByLabelText('选择 Grouped'));
+    expect(bulkBtn.disabled).toBe(false);
   });
 });

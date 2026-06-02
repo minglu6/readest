@@ -20,7 +20,10 @@
  */
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import BookFormDrawer, { type BookFormValues } from '@/components/BookFormDrawer';
+import BookFormDrawer, {
+  type BookFormValues,
+  type CollectionOption,
+} from '@/components/BookFormDrawer';
 import Button from '@/components/Button';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import type { SecrecyLevel } from '@/libs/business';
@@ -33,6 +36,8 @@ export interface BookDetailActionsProps {
   fileSize: number;
   fileHref: string;
   initial: BookFormValues & { secrecyLevel: SecrecyLevel };
+  /** Epic B — available 书单 for the edit drawer's multi-select. */
+  collections?: CollectionOption[];
 }
 
 export default function BookDetailActions({
@@ -43,6 +48,7 @@ export default function BookDetailActions({
   fileSize,
   fileHref,
   initial,
+  collections = [],
 }: BookDetailActionsProps) {
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -95,6 +101,7 @@ export default function BookDetailActions({
 
       <BookFormDrawer
         open={drawerOpen}
+        collections={collections}
         mode={{
           kind: 'edit',
           bookId,

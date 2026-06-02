@@ -34,7 +34,13 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Button from './Button';
 import Drawer from './Drawer';
 import Input from './Input';
-import { BOOK_CATEGORIES, DEPARTMENTS, SECRECY_LEVELS, type SecrecyLevel } from '../libs/business';
+import {
+  BOOK_CATEGORIES,
+  COLLECTION_LABELS,
+  DEPARTMENTS,
+  SECRECY_LEVELS,
+  type SecrecyLevel,
+} from '../libs/business';
 import { extractCover } from '../libs/coverExtract';
 
 export interface BookFormValues {
@@ -44,6 +50,14 @@ export interface BookFormValues {
   departments: string[];
   secrecyLevel: SecrecyLevel;
   description: string;
+  /** Epic B — ids of the 书单 (collections) this book belongs to. */
+  collectionIds: string[];
+}
+
+/** Minimal collection shape the drawer needs for its multi-select. */
+export interface CollectionOption {
+  id: string;
+  name: string;
 }
 
 export type BookFormMode =
@@ -65,6 +79,12 @@ export interface BookFormDrawerProps {
   onClose: () => void;
   /** Called after a 2xx submit so the parent can re-fetch data. */
   onSuccess: () => void;
+  /**
+   * Epic B — available 书单 (collections) for the "所属书单" multi-select.
+   * Defaults to an empty list so the control simply renders no options when
+   * the parent hasn't loaded collections yet.
+   */
+  collections?: CollectionOption[];
 }
 
 const EMPTY: BookFormValues = {
@@ -74,6 +94,7 @@ const EMPTY: BookFormValues = {
   departments: [],
   secrecyLevel: 0,
   description: '',
+  collectionIds: [],
 };
 
 /** Build the multipart body for create mode. */
@@ -86,6 +107,8 @@ function buildCreateBody(values: BookFormValues, file: File, cover: Blob | null)
   if (values.departments.length > 0) fd.set('departments', values.departments.join(','));
   fd.set('secrecy_level', String(values.secrecyLevel));
   if (values.description.trim().length > 0) fd.set('description', values.description.trim());
+  // Epic B — selected 书单 ids, comma-separated. Omit when none selected.
+  if (values.collectionIds.length > 0) fd.set('collection_ids', values.collectionIds.join(','));
   // Cover is best-effort — only attached when client-side extraction produced
   // one. A null cover just means the book uploads without a cover.
   if (cover) {
@@ -104,10 +127,20 @@ function buildEditBody(values: BookFormValues): Record<string, unknown> {
     departments: values.departments.length > 0 ? values.departments : null,
     secrecyLevel: values.secrecyLevel,
     description: values.description.trim().length > 0 ? values.description.trim() : null,
+    // Epic B — wholesale replace of 书单 membership (always sent so clearing
+    // every collection persists). The route treats the key's presence as
+    // "replace membership".
+    collectionIds: values.collectionIds,
   };
 }
 
-export default function BookFormDrawer({ open, mode, onClose, onSuccess }: BookFormDrawerProps) {
+export default function BookFormDrawer({
+  open,
+  mode,
+  onClose,
+  onSuccess,
+  collections = [],
+}: BookFormDrawerProps) {
   const initial = mode.kind === 'edit' ? mode.initial : EMPTY;
   const [values, setValues] = useState<BookFormValues>(initial);
   const [file, setFile] = useState<File | null>(null);
@@ -274,6 +307,14 @@ export default function BookFormDrawer({ open, mode, onClose, onSuccess }: BookF
           />
         </FormField>
 
+        <FormField label={COLLECTION_LABELS.bookCollections}>
+          <CollectionMultiSelect
+            options={collections}
+            value={values.collectionIds}
+            onChange={(next) => setValues((v) => ({ ...v, collectionIds: next }))}
+          />
+        </FormField>
+
         <FormField label='简介'>
           {/* Textarea fallback — SGTP §9.8 chrome (72px tall, same border /
               focus tokens as Input). */}
@@ -408,6 +449,52 @@ function DepartmentMultiSelect({
               className='border-border accent-primary h-4 w-4 rounded-sm border'
             />
             {opt.label}
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * Multi-select for 书单 (collections) — Epic B. Same checkbox-stack fallback
+ * pattern as `DepartmentMultiSelect` (SGTP doesn't ship a multi-tag Select
+ * atom). Options are data-driven from the parent's loaded collections; an
+ * empty list renders the `noCollections` hint.
+ */
+function CollectionMultiSelect({
+  options,
+  value,
+  onChange,
+}: {
+  options: CollectionOption[];
+  value: string[];
+  onChange: (next: string[]) => void;
+}) {
+  const set = useMemo(() => new Set(value), [value]);
+  const toggle = (id: string) => {
+    if (set.has(id)) onChange(value.filter((x) => x !== id));
+    else onChange([...value, id]);
+  };
+  if (options.length === 0) {
+    return <p className='text-caption text-text-tip'>{COLLECTION_LABELS.noCollections}</p>;
+  }
+  return (
+    <div className='grid grid-cols-2 gap-2'>
+      {options.map((opt) => {
+        const checked = set.has(opt.id);
+        return (
+          <label
+            key={opt.id}
+            className='text-body-sm text-text-primary inline-flex cursor-pointer items-center gap-2'
+          >
+            <input
+              type='checkbox'
+              checked={checked}
+              onChange={() => toggle(opt.id)}
+              className='border-border accent-primary h-4 w-4 rounded-sm border'
+            />
+            {opt.name}
           </label>
         );
       })}

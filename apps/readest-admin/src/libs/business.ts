@@ -96,3 +96,36 @@ export type BookCategoryValue = (typeof BOOK_CATEGORIES)[number]['value'];
 export function getBookCategoryLabel(value: string): string {
   return BOOK_CATEGORIES.find((c) => c.value === value)?.label ?? value;
 }
+
+/**
+ * Collection (书单 / 合集) UI labels — Epic B. Collections are a many-to-many
+ * overlay on books, orthogonal to category + departments. As with every other
+ * Chinese label in the admin app, these live here so the list page sidebar,
+ * the create/edit drawers and the detail page chips never drift.
+ *
+ * Companion spec section: `business-glossary.md`.
+ */
+export const COLLECTION_LABELS = {
+  /** Domain noun — "书单" (a curated reading list). */
+  collection: '书单',
+  /** Sidebar / drawer header for the create action. */
+  newCollection: '新建书单',
+  editCollection: '编辑书单',
+  deleteCollection: '删除书单',
+  /** `isFeatured` toggle label — featured collections feed user-app 推荐. */
+  featured: '精选',
+  /** Sidebar entry: show every book regardless of collection. */
+  allBooks: '全部',
+  /** Sidebar entry: books that belong to no collection. */
+  ungrouped: '未分组',
+  /** Bulk row action: add the selected books to a collection. */
+  addToCollection: '加入书单',
+  /** Bulk row action: remove the selected books from the current collection. */
+  removeFromCollection: '移出书单',
+  /** Form field label on the book create/edit drawer — multi-select. */
+  bookCollections: '所属书单',
+  /** Empty-state hint when no collections exist yet. */
+  noCollections: '暂无书单',
+  /** Count suffix, e.g. "12 本". */
+  bookCountUnit: '本',
+} as const;

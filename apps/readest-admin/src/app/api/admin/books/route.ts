@@ -4,10 +4,11 @@ import { getDb } from '@/db/client';
 import { resolveUserFromRequest } from '@/libs/auth';
 import { writeAudit } from '@/libs/audit';
 import { createBookIfNew, listAllBooks } from '@/libs/books';
+import { addBooksToCollection } from '@/libs/collections';
 import { sha256Hex } from '@/libs/hash';
 import { badRequestResponse, forbiddenResponse, unauthorizedResponse } from '@/libs/responses';
 import { coverObjectKey, objectExists, putObject, rawObjectKey } from '@/libs/storage';
-import { triggerSyncTickAsync } from '@/libs/syncTrigger';
+import { triggerCollectionChangeAsync, triggerSyncTickAsync } from '@/libs/syncTrigger';
 
 export const runtime = 'nodejs';
 
@@ -52,6 +53,20 @@ function parseDepartments(raw: string | null): string[] | null {
     .map((p) => p.trim())
     .filter((p) => p.length > 0);
   return parts.length > 0 ? parts : null;
+}
+
+/**
+ * Parse the optional `collection_ids` multipart field — a comma-separated list
+ * of 书单 ids the freshly-uploaded book should join (Epic B). Returns a deduped
+ * id array (empty when absent / blank).
+ */
+function parseCollectionIds(raw: string | null): string[] {
+  if (!raw) return [];
+  const parts = raw
+    .split(',')
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0);
+  return [...new Set(parts)];
 }
 
 function parseSecrecyLevel(raw: string | null): 0 | 1 | 2 | 3 {
@@ -146,6 +161,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   const descRaw = form.get('description');
   const description =
     typeof descRaw === 'string' && descRaw.trim().length > 0 ? descRaw.trim() : null;
+  const collectionIds = parseCollectionIds(form.get('collection_ids') as string | null);
 
   const { db } = getDb();
   const result = await createBookIfNew(db, {
@@ -198,6 +214,25 @@ export async function POST(request: Request): Promise<NextResponse> {
       });
     } catch (err) {
       console.error('Failed to write upload audit row', err);
+    }
+  }
+
+  // Epic B — join the book to any selected 书单 (collections). Runs on both
+  // create + dedupe paths: re-uploading an existing book to add it to a new
+  // collection is a valid flow. `addBooksToCollection` is idempotent
+  // (composite-PK `ON CONFLICT DO NOTHING`), so re-adding is a no-op. Best
+  // effort — a collection-write failure must not fail the upload (the book +
+  // file are already committed); we log + still return the book.
+  if (collectionIds.length > 0) {
+    try {
+      for (const collectionId of collectionIds) {
+        await addBooksToCollection(db, collectionId, [result.book.id]);
+      }
+      triggerCollectionChangeAsync('membership', {
+        bookIds: [result.book.id],
+      });
+    } catch (err) {
+      console.error('Failed to add uploaded book to collections', { collectionIds, err });
     }
   }
 

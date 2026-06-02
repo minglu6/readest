@@ -29,6 +29,13 @@
       "when": 1747785600000,
       "tag": "0003_sync_log_and_dlq",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1748822400000,
+      "tag": "0004_book_collections",
+      "breakpoints": true
     }
   ]
 }
