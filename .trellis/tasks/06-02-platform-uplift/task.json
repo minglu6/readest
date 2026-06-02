@@ -1,0 +1,30 @@
+{
+  "id": "platform-uplift",
+  "name": "platform-uplift",
+  "title": "Readest 阅读平台体验升级（书单/封面/水印/计时排行榜/UI）",
+  "description": "参照微信读书重设计管理端+用户端：书单合集体系、封面与水印修复、读书计时与时长排行榜、整体UI美化",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "luming",
+  "assignee": "luming",
+  "createdAt": "2026-06-02",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "06-02-uplift-a-cover-watermark",
+    "06-02-uplift-b-collections",
+    "06-02-uplift-c-reading-stats"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}
