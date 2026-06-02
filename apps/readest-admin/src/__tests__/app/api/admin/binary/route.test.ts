@@ -30,8 +30,10 @@ const logSyncEventMock = vi.mocked(logSyncEvent);
 
 // Build a chainable drizzle-style `select(...).from(...).where(...).limit(...)`
 // that resolves to the supplied rows. Mirrors `lookupBookByHash`.
-function buildSelectChain(rows: Array<{ fileKey: string; fileSize: number; format: string }>) {
-  const limitMock = vi.fn().mockResolvedValue(rows);
+function buildSelectChain(
+  rows: Array<{ fileKey: string; fileSize: number; format: string; coverKey?: string | null }>,
+) {
+  const limitMock = vi.fn().mockResolvedValue(rows.map((r) => ({ coverKey: null, ...r })));
   const whereMock = vi.fn().mockReturnValue({ limit: limitMock });
   const fromMock = vi.fn().mockReturnValue({ where: whereMock });
   const selectMock = vi.fn().mockReturnValue({ from: fromMock });
@@ -42,11 +44,18 @@ function buildSelectChain(rows: Array<{ fileKey: string; fileSize: number; forma
 }
 
 function makeReq(
-  init: { method?: 'GET' | 'HEAD'; headers?: Record<string, string>; hash?: string } = {},
+  init: {
+    method?: 'GET' | 'HEAD';
+    headers?: Record<string, string>;
+    hash?: string;
+    kind?: 'raw' | 'cover';
+  } = {},
 ): Request {
-  const url = init.hash
-    ? `http://localhost/api/admin/binary?hash=${encodeURIComponent(init.hash)}`
-    : 'http://localhost/api/admin/binary';
+  const params = new URLSearchParams();
+  if (init.hash) params.set('hash', init.hash);
+  if (init.kind) params.set('kind', init.kind);
+  const qs = params.toString();
+  const url = qs ? `http://localhost/api/admin/binary?${qs}` : 'http://localhost/api/admin/binary';
   return new Request(url, {
     method: init.method ?? 'GET',
     headers: new Headers(init.headers ?? {}),
@@ -238,5 +247,143 @@ describe('GET|HEAD /api/admin/binary', () => {
       }) as unknown as Parameters<typeof GET>[0],
     );
     expect(res.status).toBe(502);
+  });
+
+  // ---- kind=cover (Epic A3) ----------------------------------------------
+
+  it('G. GET kind=cover streams the cover with an image content-type from the key ext', async () => {
+    process.env['CRON_SECRET'] = 'right-secret';
+    getDbMock.mockReturnValue(
+      buildSelectChain([
+        {
+          fileKey: 'books/raw/h5.pdf',
+          fileSize: 100,
+          format: 'PDF',
+          coverKey: 'books/cover/h5.jpg',
+        },
+      ]),
+    );
+    const fakeStream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array([9, 8, 7]));
+        controller.close();
+      },
+    });
+    getObjectStreamMock.mockResolvedValueOnce({ body: fakeStream, contentLength: 3 });
+
+    const res = await GET(
+      makeReq({
+        hash: 'h5',
+        kind: 'cover',
+        headers: { authorization: 'Bearer right-secret' },
+      }) as unknown as Parameters<typeof GET>[0],
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('image/jpeg');
+    expect(res.headers.get('content-length')).toBe('3');
+    // It streams the COVER key, not the raw file key.
+    expect(getObjectStreamMock).toHaveBeenCalledWith('books/cover/h5.jpg');
+    expect(logSyncEventMock).toHaveBeenCalledWith(
+      'info',
+      'adminCoverServed',
+      expect.objectContaining({ hash: 'h5' }),
+    );
+  });
+
+  it('G2. GET kind=cover derives image/png from a .png cover key', async () => {
+    process.env['CRON_SECRET'] = 'right-secret';
+    getDbMock.mockReturnValue(
+      buildSelectChain([
+        {
+          fileKey: 'books/raw/h6.epub',
+          fileSize: 100,
+          format: 'EPUB',
+          coverKey: 'books/cover/h6.png',
+        },
+      ]),
+    );
+    const fakeStream = new ReadableStream({
+      start(controller) {
+        controller.close();
+      },
+    });
+    getObjectStreamMock.mockResolvedValueOnce({ body: fakeStream, contentLength: undefined });
+
+    const res = await GET(
+      makeReq({
+        hash: 'h6',
+        kind: 'cover',
+        headers: { authorization: 'Bearer right-secret' },
+      }) as unknown as Parameters<typeof GET>[0],
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('image/png');
+    expect(res.headers.get('content-length')).toBeNull();
+  });
+
+  it('G3. GET kind=cover returns 404 when the book has no cover key', async () => {
+    process.env['CRON_SECRET'] = 'right-secret';
+    getDbMock.mockReturnValue(
+      buildSelectChain([
+        { fileKey: 'books/raw/h7.pdf', fileSize: 100, format: 'PDF', coverKey: null },
+      ]),
+    );
+
+    const res = await GET(
+      makeReq({
+        hash: 'h7',
+        kind: 'cover',
+        headers: { authorization: 'Bearer right-secret' },
+      }) as unknown as Parameters<typeof GET>[0],
+    );
+    expect(res.status).toBe(404);
+    expect(getObjectStreamMock).not.toHaveBeenCalled();
+    expect(logSyncEventMock).toHaveBeenCalledWith(
+      'warn',
+      'adminCoverNotFound',
+      expect.objectContaining({ hash: 'h7', method: 'GET' }),
+    );
+  });
+
+  it('G4. HEAD kind=cover returns 200 + content-type when a cover exists, 404 otherwise', async () => {
+    process.env['CRON_SECRET'] = 'right-secret';
+    getDbMock.mockReturnValue(
+      buildSelectChain([
+        {
+          fileKey: 'books/raw/h8.epub',
+          fileSize: 100,
+          format: 'EPUB',
+          coverKey: 'books/cover/h8.webp',
+        },
+      ]),
+    );
+
+    const ok = await HEAD(
+      makeReq({
+        method: 'HEAD',
+        hash: 'h8',
+        kind: 'cover',
+        headers: { authorization: 'Bearer right-secret' },
+      }) as unknown as Parameters<typeof HEAD>[0],
+    );
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('content-type')).toBe('image/webp');
+
+    getDbMock.mockReturnValue(
+      buildSelectChain([
+        { fileKey: 'books/raw/h9.pdf', fileSize: 100, format: 'PDF', coverKey: null },
+      ]),
+    );
+    const missing = await HEAD(
+      makeReq({
+        method: 'HEAD',
+        hash: 'h9',
+        kind: 'cover',
+        headers: { authorization: 'Bearer right-secret' },
+      }) as unknown as Parameters<typeof HEAD>[0],
+    );
+    expect(missing.status).toBe(404);
   });
 });

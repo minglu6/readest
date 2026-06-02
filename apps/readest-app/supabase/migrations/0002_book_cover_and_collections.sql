@@ -1,0 +1,31 @@
+-- 0002_book_cover_and_collections.sql
+--
+-- Adds the columns the admin → Supabase sync worker (Epic A3 + B3) fans out:
+-- a remote cover URL and a denormalised collection-membership blob.
+--
+-- Purpose
+--   Admin-uploaded books carry a cover (MinIO `books/cover/<hash>.<ext>`) and
+--   may belong to one or more 书单/合集 (book collections, possibly 精选/featured).
+--   The user-app reads books per-user from Supabase, so rather than replicate
+--   the admin's normalised `book_collections` / `book_collection_items` tables
+--   (which would require per-user fan-out of join rows), we denormalise:
+--
+--     * `cover_url`    — relative user-app proxy path the reader resolves to a
+--       cover image (the consuming `/api/storage/cover` route lands in B4).
+--       NULL when the admin book has no cover.
+--     * `collections` — a jsonb array of `{ name, is_featured }` objects, one
+--       per collection the book belongs to. `[]` when the book is unfiled.
+--       A book in multiple collections yields multiple array elements, so the
+--       many-to-many relationship survives the denormalisation (read-only on
+--       the user side — admin remains the source of truth).
+--
+-- Notes
+--   * Idempotent: `ADD COLUMN IF NOT EXISTS` so re-running on an environment
+--     that already has the columns is a no-op.
+--   * `collections` is `NOT NULL DEFAULT '[]'::jsonb` so user-side readers can
+--     iterate it without a null guard; the sync worker always writes an array.
+--   * The user-app `books` table has no RLS policy here (server-side service
+--     role writes), matching the existing migration convention.
+
+ALTER TABLE books ADD COLUMN IF NOT EXISTS cover_url text;
+ALTER TABLE books ADD COLUMN IF NOT EXISTS collections jsonb NOT NULL DEFAULT '[]'::jsonb;

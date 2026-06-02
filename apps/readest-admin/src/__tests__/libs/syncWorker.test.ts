@@ -53,6 +53,7 @@ function makeChainable(resolveTo: unknown, calls: DbCall[]): unknown {
     'select',
     'from',
     'leftJoin',
+    'innerJoin',
     'where',
     'limit',
     'orderBy',
@@ -226,6 +227,8 @@ describe('transformAdminBookForSupabase', () => {
     title: '测试书',
     author: '张三',
     uploadedAt,
+    coverKey: 'books/cover/abc123.jpg',
+    collections: [{ name: '曹老师书单', is_featured: true }],
     metadata: { departments: ['HR'], description: '一段简介' },
   };
 
@@ -275,6 +278,43 @@ describe('transformAdminBookForSupabase', () => {
     expect(row.source_title).toBeNull();
     expect(row.deleted_at).toBeNull();
   });
+
+  it('maps cover_url to the user-app proxy path when the book has a cover key', () => {
+    const row = transformAdminBookForSupabase(baseBook, 'user-42');
+    expect(row.cover_url).toBe('/api/storage/cover?hash=abc123');
+  });
+
+  it('emits null cover_url when the book has no cover key', () => {
+    const row = transformAdminBookForSupabase({ ...baseBook, coverKey: null }, 'user-42');
+    expect(row.cover_url).toBeNull();
+  });
+
+  it('passes through the denormalised collections array', () => {
+    const row = transformAdminBookForSupabase(baseBook, 'user-42');
+    expect(row.collections).toEqual([{ name: '曹老师书单', is_featured: true }]);
+  });
+
+  it('preserves multiple collection memberships (many-to-many)', () => {
+    const row = transformAdminBookForSupabase(
+      {
+        ...baseBook,
+        collections: [
+          { name: '曹老师书单', is_featured: true },
+          { name: '推荐', is_featured: false },
+        ],
+      },
+      'user-42',
+    );
+    expect(row.collections).toEqual([
+      { name: '曹老师书单', is_featured: true },
+      { name: '推荐', is_featured: false },
+    ]);
+  });
+
+  it('emits an empty collections array when the book is unfiled', () => {
+    const row = transformAdminBookForSupabase({ ...baseBook, collections: [] }, 'user-42');
+    expect(row.collections).toEqual([]);
+  });
 });
 
 // =========================================================================
@@ -310,12 +350,14 @@ describe('runSyncTick', () => {
       title: 'T',
       author: 'A',
       uploadedAt: new Date('2026-05-20T00:00:00Z'),
+      coverKey: null,
       departments: ['HR'],
       description: null,
     };
     const { db } = makeDb([
       [], // 0. dlq candidates (none)
       [bookRow], // 1. admin books (one)
+      [], // 1b. collection memberships for the loaded books (none)
       [], // 2. sync_log (no existing pairs)
       [], // 3. sync_dlq pair-set lookup (none)
     ]);
@@ -340,6 +382,49 @@ describe('runSyncTick', () => {
     expect(upsertOpts).toEqual({ onConflict: 'user_id,book_hash' });
   });
 
+  it('D2. book with cover + collection memberships → upsert carries cover_url + collections', async () => {
+    const bookRow = {
+      id: 'book-1',
+      hash: 'h1',
+      format: 'PDF',
+      title: 'T',
+      author: 'A',
+      uploadedAt: new Date('2026-05-20T00:00:00Z'),
+      coverKey: 'books/cover/h1.jpg',
+      departments: ['HR'],
+      description: null,
+    };
+    const { db } = makeDb([
+      [], // 0. dlq candidates (none)
+      [bookRow], // 1. admin books (one, has a cover)
+      // 1b. collection memberships — the book is in two collections (m2m)
+      [
+        { bookId: 'book-1', name: '曹老师书单', isFeatured: true },
+        { bookId: 'book-1', name: '推荐', isFeatured: false },
+      ],
+      [], // 2. sync_log (no existing pairs)
+      [], // 3. sync_dlq pair-set lookup (none)
+    ]);
+    const { client, perTable } = makeSupabase({
+      users: [{ user_no: 'u1', departments: ['HR'] }],
+    });
+    getDbMock.mockReturnValue({ db } as ReturnType<typeof getDb>);
+    getSupabaseAdminMock.mockReturnValue(client as ReturnType<typeof getSupabaseAdmin>);
+
+    const metrics = await runSyncTick();
+    expect(metrics.succeeded).toBe(1);
+
+    const booksStub = perTable.get('books')!;
+    const [upsertRow] = booksStub.upsert.mock.calls[0]!;
+    expect((upsertRow as { cover_url: string | null }).cover_url).toBe(
+      '/api/storage/cover?hash=h1',
+    );
+    expect((upsertRow as { collections: unknown }).collections).toEqual([
+      { name: '曹老师书单', is_featured: true },
+      { name: '推荐', is_featured: false },
+    ]);
+  });
+
   it('E. pair already in sync_log → skipped + fannedOut=0', async () => {
     const bookRow = {
       id: 'book-1',
@@ -348,12 +433,14 @@ describe('runSyncTick', () => {
       title: 'T',
       author: 'A',
       uploadedAt: new Date('2026-05-20T00:00:00Z'),
+      coverKey: null,
       departments: ['HR'],
       description: null,
     };
     const { db } = makeDb([
       [], // dlq
       [bookRow], // admin books
+      [], // collection memberships (none)
       [{ bookId: 'book-1', userNo: 'u1' }], // sync_log existing pair
       [], // sync_dlq pair-set lookup (none)
     ]);
@@ -382,12 +469,14 @@ describe('runSyncTick', () => {
       title: 'T',
       author: 'A',
       uploadedAt: new Date('2026-05-20T00:00:00Z'),
+      coverKey: null,
       departments: ['HR'],
       description: null,
     };
     const { db, stub } = makeDb([
       [], // dlq retry pass — none
       [bookRow], // admin books
+      [], // collection memberships (none)
       [], // sync_log existing pairs — none
       [], // sync_dlq pair-set lookup — none (this is a first-time failure)
     ]);
@@ -422,12 +511,14 @@ describe('runSyncTick', () => {
       title: 'T',
       author: 'A',
       uploadedAt: new Date('2026-05-20T00:00:00Z'),
+      coverKey: null,
       departments: ['HR'],
       description: null,
     };
     const { db } = makeDb([
       [], // 0. dlq candidates (none eligible — still in cooldown)
       [bookRow], // 1. admin books
+      [], // 1b. collection memberships (none)
       [], // 2. sync_log (no successful syncs yet)
       [{ bookId: 'book-1', userNo: 'u1' }], // 3. sync_dlq pair-set lookup → matches pair
     ]);
@@ -465,12 +556,14 @@ describe('runSyncTick', () => {
       title: 'T',
       author: 'A',
       uploadedAt: new Date('2026-05-20T00:00:00Z'),
+      coverKey: null,
       departments: ['HR'],
       description: null,
     };
     const { db, stub } = makeDb([
       [dlqRow], // 0. dlq candidates
       [bookRow], // 0.5 dlq books-by-id hydration
+      [], // 0.6 collection memberships for the dlq book (none)
       [], // 1. admin books (already covered by dlq pass; new scan still runs)
       // (sync_log fetch is skipped because adminBooks is [])
     ]);
@@ -691,6 +784,7 @@ describe('runDepartmentsChangeSync', () => {
     title: 'T',
     author: 'A',
     uploadedAt: new Date('2026-05-20T00:00:00Z'),
+    coverKey: null,
     departments: ['HR'],
     description: null,
   };
@@ -698,6 +792,7 @@ describe('runDepartmentsChangeSync', () => {
   it('I1. old=null new=["HR"] + HR user → added=1, removed=0; upsert + sync_log insert', async () => {
     const { db, stub } = makeDb([
       [bookRowForJoin], // loadBooksByIds → 1 row
+      [], // collection memberships (none)
     ]);
     getDbMock.mockReturnValue({ db } as ReturnType<typeof getDb>);
     const { client, calls } = makeP4Supabase({
@@ -719,6 +814,7 @@ describe('runDepartmentsChangeSync', () => {
   it('I2. old=["HR"] new=["ENG"] + 2 users → added=1, removed=1; upsert + supabase delete + admin cleanup', async () => {
     const { db, stub } = makeDb([
       [bookRowForJoin], // loadBooksByIds
+      [], // collection memberships (none)
     ]);
     getDbMock.mockReturnValue({ db } as ReturnType<typeof getDb>);
     const { client, calls } = makeP4Supabase({
@@ -743,6 +839,7 @@ describe('runDepartmentsChangeSync', () => {
   it('I3. old=["HR"] new=["HR"] + 1 user in HR → added=0 removed=0 (no-op diff)', async () => {
     const { db, stub } = makeDb([
       [bookRowForJoin], // loadBooksByIds
+      [], // collection memberships (none)
     ]);
     getDbMock.mockReturnValue({ db } as ReturnType<typeof getDb>);
     const { client, calls } = makeP4Supabase({
@@ -804,6 +901,7 @@ describe('runUserBackfillSync', () => {
       title: 'A',
       author: null,
       uploadedAt: new Date('2026-05-20T00:00:00Z'),
+      coverKey: null,
       departments: ['HR'],
       description: null,
     };
@@ -814,12 +912,15 @@ describe('runUserBackfillSync', () => {
       title: 'B',
       author: null,
       uploadedAt: new Date('2026-05-20T00:00:00Z'),
+      coverKey: null,
       departments: ['HR'],
       description: null,
     };
     const { db, stub } = makeDb([
       // 1. loadAdminBooks (no narrow: 2 rows)
       [bookA, bookB],
+      // 1b. collection memberships for the loaded books (none)
+      [],
       // 2. sync_log existing pairs (book-a already synced for u-hr)
       [{ bookId: 'book-a', userNo: 'u-hr' }],
       // 3. sync_dlq pair set
@@ -848,11 +949,13 @@ describe('runUserBackfillSync', () => {
       title: 'A',
       author: null,
       uploadedAt: new Date('2026-05-20T00:00:00Z'),
+      coverKey: null,
       departments: ['HR'],
       description: null,
     };
     const { db } = makeDb([
       [bookA], // admin books
+      [], // collection memberships (none)
       [], // sync_log
       [{ bookId: 'book-a', userNo: 'u-hr' }], // sync_dlq
     ]);
@@ -875,11 +978,13 @@ describe('runUserBackfillSync', () => {
       title: 'A',
       author: null,
       uploadedAt: new Date('2026-05-20T00:00:00Z'),
+      coverKey: null,
       departments: ['HR'],
       description: null,
     };
     const { db, stub } = makeDb([
       [bookA], // admin books
+      [], // collection memberships (none)
       [], // sync_log
       [], // sync_dlq
     ]);
@@ -904,10 +1009,11 @@ describe('runUserBackfillSync', () => {
       title: 'A',
       author: null,
       uploadedAt: new Date('2026-05-20T00:00:00Z'),
+      coverKey: null,
       departments: ['ENG'], // user is HR — not visible
       description: null,
     };
-    const { db } = makeDb([[bookA], [], []]);
+    const { db } = makeDb([[bookA], [], [], []]);
     getDbMock.mockReturnValue({ db } as ReturnType<typeof getDb>);
     const { client, calls } = makeP4Supabase({
       users: [{ user_no: 'u-hr', departments: ['HR'] }],

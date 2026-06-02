@@ -27,7 +27,15 @@
 
 import { and, eq, inArray, isNull, lt, or } from 'drizzle-orm';
 import { getDb } from '@/db/client';
-import { books as booksTable, bookMetadata, syncDlq, syncLog, type SyncDlqRow } from '@/db/schema';
+import {
+  bookCollectionItems,
+  bookCollections,
+  books as booksTable,
+  bookMetadata,
+  syncDlq,
+  syncLog,
+  type SyncDlqRow,
+} from '@/db/schema';
 import { logSyncEvent } from '@/libs/syncLogger';
 import { getSupabaseAdmin } from '@/libs/supabaseAdmin';
 
@@ -59,6 +67,12 @@ export type UserRegistryRow = {
  * book rows (shouldn't happen in production but we still handle it
  * defensively — orphans are simply skipped by `expandDepartments`).
  */
+/** One denormalised collection membership the user-app surfaces per book. */
+export type BookCollectionRef = {
+  name: string;
+  is_featured: boolean;
+};
+
 export type BookForFanout = {
   id: string;
   hash: string;
@@ -66,6 +80,10 @@ export type BookForFanout = {
   title: string;
   author: string | null;
   uploadedAt: Date;
+  /** MinIO cover object key (`books/cover/<hash>.<ext>`) or null when no cover. */
+  coverKey: string | null;
+  /** Collections (书单/合集) this book belongs to; `[]` when unfiled. */
+  collections: BookCollectionRef[];
   metadata: {
     departments: string[] | null;
     description: string | null;
@@ -96,6 +114,18 @@ export type SupabaseBookRow = {
   reading_status: null;
   source_title: null;
   metadata: string | null;
+  /**
+   * Remote cover path the user-app proxy resolves (Epic A3), or null when the
+   * admin book has no cover. Relative so it works behind the user-app domain;
+   * the consuming `/api/storage/cover` route lands in B4.
+   */
+  cover_url: string | null;
+  /**
+   * Denormalised collection membership (Epic B3). Array of `{ name,
+   * is_featured }`; `[]` when the book is unfiled. supabase-js serialises the
+   * array straight into the `jsonb` column.
+   */
+  collections: BookCollectionRef[];
 };
 
 /** DLQ retry policy — keep in lockstep with the cron tick cadence. */
@@ -155,6 +185,14 @@ export function expandDepartments(bookDepts: string[] | null, users: UserRegistr
  *   - timestamps    = ISO strings (`uploaded_at` from admin, `created_at` and
  *                     `updated_at` set to the upload time so the user-side
  *                     library sort order is stable).
+ *   - `cover_url`    = a relative user-app proxy path (`/api/storage/cover?hash=
+ *                     <hash>`) when the admin book has a cover, else `null`.
+ *                     We emit a path (not a presigned MinIO URL) because the
+ *                     two MinIO instances have different credentials; the
+ *                     user-app proxies the bytes via `GET /api/admin/binary?
+ *                     hash=<hash>&kind=cover` server-side (route added in B4).
+ *   - `collections` = the book's denormalised collection memberships
+ *                     (`[{ name, is_featured }]`); `[]` when unfiled.
  *   - everything else (`meta_hash`, `group_id`, `tags`, `progress`, …) is
  *                     `null` — those are per-user reading state, not
  *                     fan-out concerns.
@@ -167,6 +205,7 @@ export function transformAdminBookForSupabase(
   const description = book.metadata?.description;
   const metadataJson =
     description !== null && description !== undefined ? JSON.stringify({ description }) : null;
+  const coverUrl = book.coverKey ? `/api/storage/cover?hash=${book.hash}` : null;
   return {
     user_id: userNo,
     book_hash: book.hash,
@@ -185,6 +224,8 @@ export function transformAdminBookForSupabase(
     reading_status: null,
     source_title: null,
     metadata: metadataJson,
+    cover_url: coverUrl,
+    collections: book.collections,
   };
 }
 
@@ -368,12 +409,17 @@ async function loadAdminBooks(
       title: booksTable.title,
       author: booksTable.author,
       uploadedAt: booksTable.uploadedAt,
+      coverKey: booksTable.coverKey,
       departments: bookMetadata.departments,
       description: bookMetadata.description,
     })
     .from(booksTable)
     .leftJoin(bookMetadata, eq(bookMetadata.bookId, booksTable.id));
   const rows = await (bookId ? baseQuery.where(eq(booksTable.id, bookId)) : baseQuery);
+  const collectionsByBook = await loadCollectionsForBooks(
+    db,
+    rows.map((r) => r.id),
+  );
   return rows.map((r) => ({
     id: r.id,
     hash: r.hash,
@@ -381,6 +427,8 @@ async function loadAdminBooks(
     title: r.title,
     author: r.author,
     uploadedAt: r.uploadedAt,
+    coverKey: r.coverKey,
+    collections: collectionsByBook.get(r.id) ?? [],
     metadata:
       r.departments !== null || r.description !== null
         ? { departments: r.departments, description: r.description }
@@ -406,12 +454,17 @@ async function loadBooksByIds(
       title: booksTable.title,
       author: booksTable.author,
       uploadedAt: booksTable.uploadedAt,
+      coverKey: booksTable.coverKey,
       departments: bookMetadata.departments,
       description: bookMetadata.description,
     })
     .from(booksTable)
     .leftJoin(bookMetadata, eq(bookMetadata.bookId, booksTable.id))
     .where(inArray(booksTable.id, ids));
+  const collectionsByBook = await loadCollectionsForBooks(
+    db,
+    rows.map((r) => r.id),
+  );
   return rows.map((r) => ({
     id: r.id,
     hash: r.hash,
@@ -419,11 +472,43 @@ async function loadBooksByIds(
     title: r.title,
     author: r.author,
     uploadedAt: r.uploadedAt,
+    coverKey: r.coverKey,
+    collections: collectionsByBook.get(r.id) ?? [],
     metadata:
       r.departments !== null || r.description !== null
         ? { departments: r.departments, description: r.description }
         : null,
   }));
+}
+
+/**
+ * Load the denormalised collection memberships for a set of books in one
+ * query, returning a `bookId -> BookCollectionRef[]` map. A book in multiple
+ * collections gets multiple entries (preserving the many-to-many relationship
+ * once it lands in the Supabase `collections` jsonb column). Books with no
+ * membership simply don't appear in the map (callers default to `[]`).
+ */
+async function loadCollectionsForBooks(
+  db: ReturnType<typeof getDb>['db'],
+  bookIds: string[],
+): Promise<Map<string, BookCollectionRef[]>> {
+  const byBook = new Map<string, BookCollectionRef[]>();
+  if (bookIds.length === 0) return byBook;
+  const rows = await db
+    .select({
+      bookId: bookCollectionItems.bookId,
+      name: bookCollections.name,
+      isFeatured: bookCollections.isFeatured,
+    })
+    .from(bookCollectionItems)
+    .innerJoin(bookCollections, eq(bookCollections.id, bookCollectionItems.collectionId))
+    .where(inArray(bookCollectionItems.bookId, bookIds));
+  for (const r of rows) {
+    const list = byBook.get(r.bookId) ?? [];
+    list.push({ name: r.name, is_featured: r.isFeatured });
+    byBook.set(r.bookId, list);
+  }
+  return byBook;
 }
 
 /**
