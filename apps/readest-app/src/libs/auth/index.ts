@@ -14,8 +14,8 @@ import type { AuthProvider } from '@/types/auth';
  *
  * ─────────────────────────── DEV-ONLY ESCAPE HATCH ───────────────────────────
  * To validate the user-facing app locally WITHOUT a live iSungrow SSO portal,
- * a `MockAuthProvider` (local-Supabase sign-in) can be selected, but ONLY when
- * BOTH of these are true:
+ * a `MockAuthProvider` (pure-localStorage mock session, no Supabase) can be
+ * selected, but ONLY when BOTH of these are true:
  *
  *   1. `process.env.NODE_ENV !== 'production'`   (never in a prod build), AND
  *   2. `process.env.NEXT_PUBLIC_AUTH_PROVIDER === 'mock'` (explicit opt-in).
