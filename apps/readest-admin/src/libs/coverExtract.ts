@@ -23,6 +23,26 @@ const MAX_COVER_WIDTH = 600;
 const PDF_COVER_QUALITY = 0.82;
 
 /**
+ * Per-book extraction timeout (ms) for the batch cover-backfill. A single
+ * pathological file — e.g. a 75MB scanned PDF that makes pdfjs hang — must not
+ * stall the whole sequential batch. After this window the book is treated as
+ * skipped and the loop moves on.
+ */
+export const COVER_EXTRACT_TIMEOUT_MS = 45_000;
+
+/**
+ * Hard size ceiling (bytes) for batch cover extraction. Files larger than this
+ * are skipped up-front instead of fed to pdfjs — a huge scanned PDF can pin the
+ * tab's memory before the timeout even fires, so a cheap byte-size predicate is
+ * the first line of defence. The timeout above is the safety net for anything
+ * under the ceiling that still misbehaves.
+ */
+export const COVER_EXTRACT_MAX_BYTES = 40 * 1024 * 1024;
+
+/** A unique sentinel so callers can distinguish a timeout from a `null` result. */
+export const COVER_EXTRACT_TIMEOUT = Symbol('cover-extract-timeout');
+
+/**
  * Copy bytes into a fresh, non-shared `ArrayBuffer`. fflate returns
  * `Uint8Array<ArrayBufferLike>` (the backing buffer could in principle be a
  * `SharedArrayBuffer`), which the DOM `BlobPart` type rejects. Copying through
@@ -66,6 +86,45 @@ export async function extractCover(file: File): Promise<Blob | null> {
     return null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * Race {@link extractCover} against a timeout so a single hanging file (a giant
+ * scanned PDF that pdfjs can't render in bounded time) can't stall the batch.
+ *
+ * Resolves to:
+ *   - a `Blob` on success,
+ *   - `null` when extraction completes but yields no cover (unsupported / parse
+ *     failure — same contract as `extractCover`),
+ *   - the {@link COVER_EXTRACT_TIMEOUT} sentinel when the timeout fires first.
+ *
+ * Never throws. The timeout doesn't *cancel* the underlying pdfjs work (it can't
+ * — pdfjs offers no abort here), but it frees the caller's loop to move on; the
+ * orphaned work is GC'd with the document.
+ *
+ * @param timeoutMs override the default window (used by tests with a tiny value).
+ * @param extract injectable extractor — defaults to {@link extractCover}; tests
+ *   pass a never-resolving stub to exercise the timeout branch deterministically.
+ */
+export async function extractCoverWithTimeout(
+  file: File,
+  timeoutMs: number = COVER_EXTRACT_TIMEOUT_MS,
+  extract: (file: File) => Promise<Blob | null> = extractCover,
+): Promise<Blob | null | typeof COVER_EXTRACT_TIMEOUT> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<typeof COVER_EXTRACT_TIMEOUT>((resolve) => {
+    timer = setTimeout(() => resolve(COVER_EXTRACT_TIMEOUT), timeoutMs);
+  });
+  try {
+    return await Promise.race([
+      Promise.resolve()
+        .then(() => extract(file))
+        .catch(() => null),
+      timeout,
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
   }
 }
 

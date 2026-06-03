@@ -150,4 +150,10 @@ export const COVER_LABELS = {
   succeeded: '成功',
   failed: '失败',
   skipped: '跳过',
+  /**
+   * Reason hint appended to the summary when at least one book was skipped
+   * because extraction timed out or the file exceeded the size ceiling — so the
+   * operator understands oversized/scanned files were left without a cover.
+   */
+  skippedHint: '（含超时或文件过大已跳过）',
 } as const;

@@ -32,7 +32,12 @@ import SecrecyBadge from '@/components/SecrecyBadge';
 import Table, { type ColumnDef } from '@/components/Table';
 import { DetailIcon, DownloadIcon } from '@/components/icons';
 import { COLLECTION_LABELS, COVER_LABELS, type SecrecyLevel } from '@/libs/business';
-import { extractCover } from '@/libs/coverExtract';
+import {
+  COVER_EXTRACT_MAX_BYTES,
+  COVER_EXTRACT_TIMEOUT,
+  COVER_EXTRACT_TIMEOUT_MS,
+  extractCoverWithTimeout,
+} from '@/libs/coverExtract';
 import { formatBytes, formatDateTime } from '@/libs/format';
 import type { SerializedBook, SerializedCollection } from './page';
 
@@ -225,15 +230,26 @@ export default function BooksListClient({
   ];
 
   /**
-   * Batch cover generation (A2 follow-up).
+   * Batch cover generation (A2 follow-up; A1 robustness hardening).
    *
    * For each book with no `coverKey`: fetch its raw bytes from the
    * SUPER_ADMIN-only proxy (`GET /api/admin/books/:id/raw` — never exposes the
    * CRON secret to the browser), run the client cover extractor (pdfjs for PDF,
    * fflate for EPUB/CBZ), then POST the resulting blob to
-   * `POST /api/admin/books/:id/cover`. Books whose extraction fails (e.g. a PDF
-   * that pdfjs can't render) are skipped, not aborted. Refreshes once at the
-   * end so newly-covered books re-render.
+   * `POST /api/admin/books/:id/cover`. Refreshes once at the end so newly-covered
+   * books re-render.
+   *
+   * Robustness (so one pathological file can't stall the whole sequential run):
+   *   1. **Oversize pre-check** — books whose recorded `fileSize` exceeds
+   *      {@link COVER_EXTRACT_MAX_BYTES} are skipped before any download. A 75MB
+   *      scanned PDF can pin the tab's memory inside pdfjs; never even fetch it.
+   *   2. **Raw-fetch abort** — the download is bound to an `AbortController` on
+   *      the same timeout budget, so a slow/huge transfer can't hang forever.
+   *   3. **Extraction timeout** — `extractCoverWithTimeout` races pdfjs against
+   *      {@link COVER_EXTRACT_TIMEOUT_MS}; a hang resolves to the timeout
+   *      sentinel and the loop moves to the next book.
+   * Skipped books (oversize, timeout, or no extractable cover) count as
+   * `skipped`; genuine errors (HTTP failures, POST failures) count as `failed`.
    */
   const handleGenerateCovers = async () => {
     const targets = booksMissingCover;
@@ -251,20 +267,42 @@ export default function BooksListClient({
     let skipped = 0;
     for (const book of targets) {
       try {
-        const rawRes = await fetch(`/api/admin/books/${book.id}/raw`);
-        if (!rawRes.ok) {
-          failed++;
+        // (1) Oversize pre-check — skip before downloading anything.
+        if (book.fileSize > COVER_EXTRACT_MAX_BYTES) {
+          skipped++;
           continue;
         }
-        const blob = await rawRes.blob();
+
+        // (2) Abort the raw download if it overruns the per-book budget.
+        const controller = new AbortController();
+        const abortTimer = setTimeout(() => controller.abort(), COVER_EXTRACT_TIMEOUT_MS);
+        let blob: Blob;
+        try {
+          const rawRes = await fetch(`/api/admin/books/${book.id}/raw`, {
+            signal: controller.signal,
+          });
+          if (!rawRes.ok) {
+            failed++;
+            continue;
+          }
+          blob = await rawRes.blob();
+        } catch {
+          // Aborted (timeout) or network failure → skip, don't abort the batch.
+          skipped++;
+          continue;
+        } finally {
+          clearTimeout(abortTimer);
+        }
+
         // `extractCover` keys off the File name extension, so reconstruct a
         // File with the book's format so PDF/EPUB/CBZ dispatch correctly.
         const ext = book.format.toLowerCase();
         const file = new File([blob], `${book.hash}.${ext}`, {
           type: blob.type || 'application/octet-stream',
         });
-        const cover = await extractCover(file).catch(() => null);
-        if (!cover) {
+        // (3) Extraction with timeout — a pdfjs hang resolves to the sentinel.
+        const cover = await extractCoverWithTimeout(file);
+        if (cover === COVER_EXTRACT_TIMEOUT || cover === null) {
           skipped++;
           continue;
         }
@@ -388,7 +426,7 @@ export default function BooksListClient({
               {coverGen?.running
                 ? `${COVER_LABELS.progressPrefix} ${coverGen.done}/${coverGen.total}`
                 : coverGen && !coverGen.running
-                  ? `${COVER_LABELS.generateCovers}：${COVER_LABELS.succeeded} ${coverGen.succeeded}、${COVER_LABELS.failed} ${coverGen.failed}、${COVER_LABELS.skipped} ${coverGen.skipped}`
+                  ? `${COVER_LABELS.generateCovers}：${COVER_LABELS.succeeded} ${coverGen.succeeded}、${COVER_LABELS.failed} ${coverGen.failed}、${COVER_LABELS.skipped} ${coverGen.skipped}${coverGen.skipped > 0 ? COVER_LABELS.skippedHint : ''}`
                   : selectedCount > 0
                     ? `已选 ${selectedCount} 项`
                     : ''}

@@ -12,9 +12,14 @@
  * EPUB/CBZ branch never touches `document`, and the PDF branch short-circuits
  * to `null` when `document` is undefined — both safe under node.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { zipSync, strToU8 } from 'fflate';
-import { detectFormatFromFile, extractCover } from '../../libs/coverExtract';
+import {
+  COVER_EXTRACT_TIMEOUT,
+  detectFormatFromFile,
+  extractCover,
+  extractCoverWithTimeout,
+} from '../../libs/coverExtract';
 
 /** Wrap zip bytes in a File via a plain ArrayBuffer (satisfies BlobPart typing). */
 function u8ToFile(bytes: Uint8Array, name: string): File {
@@ -73,5 +78,64 @@ describe('extractCover (EPUB/CBZ + fallthrough)', () => {
   it('returns null (never throws) on a corrupt epub', async () => {
     const file = new File([new Uint8Array([1, 2, 3])], 'broken.epub');
     expect(await extractCover(file)).toBeNull();
+  });
+});
+
+describe('extractCoverWithTimeout', () => {
+  const file = new File([new Uint8Array([1])], 'huge.pdf');
+
+  it('returns the timeout sentinel when extraction never resolves', async () => {
+    // A scanned-PDF hang is modelled by an extractor that never settles.
+    const neverResolves = vi.fn<(file: File) => Promise<Blob | null>>(
+      () => new Promise<Blob | null>(() => {}),
+    );
+    const result = await extractCoverWithTimeout(file, 10, neverResolves);
+    expect(result).toBe(COVER_EXTRACT_TIMEOUT);
+    expect(neverResolves).toHaveBeenCalledOnce();
+  });
+
+  it('returns the extracted blob when it resolves before the timeout', async () => {
+    const blob = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/jpeg' });
+    const fast = vi.fn<(file: File) => Promise<Blob | null>>(() => Promise.resolve(blob));
+    const result = await extractCoverWithTimeout(file, 5_000, fast);
+    expect(result).toBe(blob);
+  });
+
+  it('returns null (not the sentinel) when extraction yields no cover', async () => {
+    const empty = vi.fn<(file: File) => Promise<Blob | null>>(() => Promise.resolve(null));
+    expect(await extractCoverWithTimeout(file, 5_000, empty)).toBeNull();
+  });
+
+  it('returns null (never throws) when extraction rejects', async () => {
+    const boom = vi.fn<(file: File) => Promise<Blob | null>>(() =>
+      Promise.reject(new Error('pdfjs exploded')),
+    );
+    expect(await extractCoverWithTimeout(file, 5_000, boom)).toBeNull();
+  });
+});
+
+describe('batch skip semantics (simulated loop)', () => {
+  // Mirrors the BooksListClient batch loop's success/skip/fail accounting so a
+  // never-resolving extract is provably skipped *and* the batch continues to the
+  // next book — the core robustness guarantee of this slice.
+  it('skips a hanging book and still processes the rest', async () => {
+    const blob = new Blob([new Uint8Array([9])], { type: 'image/jpeg' });
+    const extractors: Array<(file: File) => Promise<Blob | null>> = [
+      () => new Promise<Blob | null>(() => {}), // book 1 hangs
+      () => Promise.resolve(blob), // book 2 succeeds
+    ];
+    let succeeded = 0;
+    let skipped = 0;
+    for (const extract of extractors) {
+      const cover = await extractCoverWithTimeout(
+        new File([new Uint8Array([1])], 'b.pdf'),
+        10,
+        extract,
+      );
+      if (cover === COVER_EXTRACT_TIMEOUT || cover === null) skipped++;
+      else succeeded++;
+    }
+    expect(skipped).toBe(1);
+    expect(succeeded).toBe(1);
   });
 });
