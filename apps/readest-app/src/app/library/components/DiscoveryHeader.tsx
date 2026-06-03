@@ -80,7 +80,7 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
     <div className='discovery-header flex flex-col gap-6 px-4 pb-4 pt-3 sm:gap-7 sm:px-6 sm:pt-4'>
       {continueReading.length > 0 && (
         <Section title={_('Continue Reading')}>
-          <HorizontalRail>
+          <CardGrid>
             {continueReading.map((book) => (
               <CompactBookCard
                 key={book.hash}
@@ -89,7 +89,7 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
                 progressLabel={formatProgress(book)}
               />
             ))}
-          </HorizontalRail>
+          </CardGrid>
         </Section>
       )}
 
@@ -100,7 +100,7 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
         >
           {featuredGroups.map(([collectionName, books]) => (
             <SubRail key={collectionName || '__featured__'} title={collectionName || _('Featured')}>
-              <HorizontalRail>
+              <CoverGrid>
                 {books.map((book) => (
                   <LargeBookCard
                     key={book.hash}
@@ -109,12 +109,12 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
                     onShowDetails={onShowDetails}
                   />
                 ))}
-              </HorizontalRail>
+              </CoverGrid>
             </SubRail>
           ))}
           {latestUploaded.length > 0 && (
             <SubRail title={_('Recently Added')}>
-              <HorizontalRail>
+              <CoverGrid>
                 {latestUploaded.map((book) => (
                   <LargeBookCard
                     key={book.hash}
@@ -123,7 +123,7 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
                     onShowDetails={onShowDetails}
                   />
                 ))}
-              </HorizontalRail>
+              </CoverGrid>
             </SubRail>
           )}
         </Section>
@@ -210,21 +210,26 @@ const SubRail: React.FC<{ title: string; children: React.ReactNode }> = ({ title
 );
 
 /**
- * Horizontal scrolling rail. The trailing edge padding leaves a "peek" so the
- * next card is partly visible (a scroll affordance, weread-style). On e-ink (no
- * smooth scroll, no hover scrollbars) the content wraps instead so every card
- * stays reachable.
+ * Fill-width cover grid for the recommended / recently-added rails. Auto-fill
+ * columns at the compact ~104px cover width tile across the whole content width
+ * and wrap as needed, so a rail with few books still left-aligns into a tidy
+ * grid (no trailing scroll "peek" void on wide screens) and a rail with many
+ * books fills every column before wrapping. Logical gaps stay RTL-safe; e-ink
+ * gets the same grid (no horizontal scroll to begin with), so no special-casing.
  */
-const HorizontalRail: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div
-    className={clsx(
-      // Trailing "peek" (pe-8) leaves the next card partly visible as a scroll
-      // affordance; the snug gap keeps the compact cards reading as one tidy rail
-      // (weread density) instead of drifting apart.
-      'flex gap-3 pb-2 pe-8 sm:gap-4',
-      'eink:flex-wrap eink:overflow-x-visible eink:pe-0 overflow-x-auto',
-    )}
-  >
+const CoverGrid: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div className='grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-x-4 gap-y-5'>
+    {children}
+  </div>
+);
+
+/**
+ * Fill-width responsive grid for the wide info cards (Continue Reading). Cards
+ * stretch to fill each column so a handful of them span the full content width
+ * instead of clustering at the start with empty space trailing.
+ */
+const CardGrid: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div className='grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'>
     {children}
   </div>
 );
@@ -243,7 +248,7 @@ const CompactBookCard: React.FC<CompactBookCardProps> = ({ book, onOpenBook, pro
       onClick={() => onOpenBook(book)}
       aria-label={book.title}
       className={clsx(
-        'group flex w-44 shrink-0 items-center gap-2.5 sm:w-48',
+        'group flex w-full items-center gap-2.5',
         'eink-bordered border-base-200 bg-base-100 rounded-xl border p-2.5',
         'not-eink:shadow-sm not-eink:hover:shadow-md hover:bg-base-200/60',
         'transition-all duration-150',
@@ -294,9 +299,9 @@ interface LargeBookCardProps {
 }
 
 const LargeBookCard: React.FC<LargeBookCardProps> = ({ book, onOpenBook, onShowDetails }) => (
-  // Compact weread-scale cover (~96px → ~112px) so a 2-book sub-rail no longer
-  // leaves a gaping void and every rail reads at the same tidy density.
-  <div className='flex w-24 shrink-0 flex-col gap-1.5 sm:w-28'>
+  // Fills its grid cell; the CoverGrid's minmax(6.5rem,1fr) keeps the cover at
+  // the compact weread scale (~104px+) while letting columns tile the full width.
+  <div className='flex w-full flex-col gap-1.5'>
     <button
       type='button'
       onClick={() => onOpenBook(book)}
