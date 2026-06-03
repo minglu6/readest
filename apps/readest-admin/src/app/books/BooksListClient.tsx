@@ -510,6 +510,9 @@ export default function BooksListClient({
         open={uploadOpen}
         mode={{ kind: 'create' }}
         collections={collectionsForDrawer}
+        // Standing in a specific collection's filter view? Default-check it so
+        // the upload lands in that collection (tag model — still editable).
+        defaultCollectionIds={typeof filter === 'object' ? [filter.collectionId] : undefined}
         onClose={() => setUploadOpen(false)}
         onSuccess={() => {
           router.refresh();

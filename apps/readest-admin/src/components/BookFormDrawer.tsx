@@ -101,6 +101,14 @@ export interface BookFormDrawerProps {
    * the parent hasn't loaded collections yet.
    */
   collections?: CollectionOption[];
+  /**
+   * Epic B — create mode only. Pre-checks these 书单 when the drawer opens so a
+   * book uploaded while standing in a collection's filter view lands in that
+   * collection by default (it remains a multi-select — the user can change it).
+   * Re-seeds on every re-open (not just first mount). Ignored in edit mode,
+   * which seeds from `mode.initial.collectionIds`.
+   */
+  defaultCollectionIds?: string[];
 }
 
 const EMPTY: BookFormValues = {
@@ -201,8 +209,15 @@ export default function BookFormDrawer({
   onUploaded,
   onCoverSettled,
   collections = [],
+  defaultCollectionIds,
 }: BookFormDrawerProps) {
-  const initial = mode.kind === 'edit' ? mode.initial : EMPTY;
+  // Create mode seeds `collectionIds` from `defaultCollectionIds` (so a book
+  // uploaded inside a collection filter lands there by default); edit mode
+  // seeds from `mode.initial`. A stable scalar derived from the ids drives the
+  // reset effect so re-opening the drawer in a different collection re-seeds.
+  const defaultIdsKey = (defaultCollectionIds ?? []).join(',');
+  const initial: BookFormValues =
+    mode.kind === 'edit' ? mode.initial : { ...EMPTY, collectionIds: defaultCollectionIds ?? [] };
   const [values, setValues] = useState<BookFormValues>(initial);
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
@@ -215,7 +230,7 @@ export default function BookFormDrawer({
   // create to edit" and "edit a different book". `initial` is derived from
   // `mode` so we don't depend on it directly — read the latest snapshot
   // through a ref instead.
-  const modeKey = mode.kind === 'edit' ? `edit:${mode.bookId}` : 'create';
+  const modeKey = mode.kind === 'edit' ? `edit:${mode.bookId}` : `create:${defaultIdsKey}`;
   const initialRef = useRef<BookFormValues>(initial);
   initialRef.current = initial;
   useEffect(() => {

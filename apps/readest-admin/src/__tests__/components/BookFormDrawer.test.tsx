@@ -242,6 +242,121 @@ describe('<BookFormDrawer /> create mode', () => {
   });
 });
 
+describe('<BookFormDrawer /> create mode — defaultCollectionIds preselect', () => {
+  const collections = [
+    { id: 'c1', name: '期刊' },
+    { id: 'c2', name: '推荐' },
+  ];
+
+  /** Find a 书单 checkbox by its visible label text. */
+  function collectionCheckbox(label: string): HTMLInputElement {
+    const node = screen.getByText(label).closest('label');
+    if (!node) throw new Error(`no <label> wrapping "${label}"`);
+    const input = node.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
+    if (!input) throw new Error(`no checkbox inside "${label}" label`);
+    return input;
+  }
+
+  it('preselects the given collection when defaultCollectionIds is set', () => {
+    render(
+      <BookFormDrawer
+        open
+        mode={{ kind: 'create' }}
+        collections={collections}
+        defaultCollectionIds={['c1']}
+        onClose={() => undefined}
+        onSuccess={() => undefined}
+      />,
+    );
+    expect(collectionCheckbox('期刊').checked).toBe(true);
+    expect(collectionCheckbox('推荐').checked).toBe(false);
+  });
+
+  it('selects nothing by default when defaultCollectionIds is absent', () => {
+    render(
+      <BookFormDrawer
+        open
+        mode={{ kind: 'create' }}
+        collections={collections}
+        onClose={() => undefined}
+        onSuccess={() => undefined}
+      />,
+    );
+    expect(collectionCheckbox('期刊').checked).toBe(false);
+    expect(collectionCheckbox('推荐').checked).toBe(false);
+  });
+
+  it('re-seeds the preselection every time the drawer re-opens', () => {
+    const { rerender } = render(
+      <BookFormDrawer
+        open={false}
+        mode={{ kind: 'create' }}
+        collections={collections}
+        defaultCollectionIds={['c1']}
+        onClose={() => undefined}
+        onSuccess={() => undefined}
+      />,
+    );
+    // Open with c1 as the active filter → c1 preselected.
+    rerender(
+      <BookFormDrawer
+        open
+        mode={{ kind: 'create' }}
+        collections={collections}
+        defaultCollectionIds={['c1']}
+        onClose={() => undefined}
+        onSuccess={() => undefined}
+      />,
+    );
+    expect(collectionCheckbox('期刊').checked).toBe(true);
+    expect(collectionCheckbox('推荐').checked).toBe(false);
+
+    // Close, then re-open while standing in a different collection (c2).
+    rerender(
+      <BookFormDrawer
+        open={false}
+        mode={{ kind: 'create' }}
+        collections={collections}
+        defaultCollectionIds={['c2']}
+        onClose={() => undefined}
+        onSuccess={() => undefined}
+      />,
+    );
+    rerender(
+      <BookFormDrawer
+        open
+        mode={{ kind: 'create' }}
+        collections={collections}
+        defaultCollectionIds={['c2']}
+        onClose={() => undefined}
+        onSuccess={() => undefined}
+      />,
+    );
+    expect(collectionCheckbox('期刊').checked).toBe(false);
+    expect(collectionCheckbox('推荐').checked).toBe(true);
+  });
+
+  it('submits the preselected collection in the upload body', async () => {
+    extractCoverWithTimeoutMock.mockResolvedValue(null);
+    const fetchSpy = mockFetchOk({ id: 'abc' });
+    render(
+      <BookFormDrawer
+        open
+        mode={{ kind: 'create' }}
+        collections={collections}
+        defaultCollectionIds={['c1']}
+        onClose={() => undefined}
+        onSuccess={() => undefined}
+      />,
+    );
+    attachFile();
+    fireEvent.click(screen.getByRole('button', { name: '上传' }));
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+    const [, init] = fetchSpy.mock.calls[0]!;
+    expect(((init as RequestInit).body as FormData).get('collection_ids')).toBe('c1');
+  });
+});
+
 describe('<BookFormDrawer /> edit mode', () => {
   const initial: BookFormValues = {
     title: '示例标题',
