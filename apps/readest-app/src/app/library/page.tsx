@@ -79,6 +79,7 @@ import {
   shouldShowDiscovery,
 } from './utils/libraryUtils';
 import DiscoveryHeader from './components/DiscoveryHeader';
+import LibraryHero from './components/LibraryHero';
 import Spinner from '@/components/Spinner';
 import LibraryHeader from './components/LibraryHeader';
 import Bookshelf from './components/Bookshelf';
@@ -1124,12 +1125,15 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
             >
               <DropIndicator />
               {showDiscovery && !isSelectMode && (
-                <DiscoveryHeader
-                  libraryBooks={libraryBooks}
-                  onOpenBook={handleOpenBook}
-                  onShowDetails={handleShowDetailsBook}
-                  onSelectCollection={handleSelectCollection}
-                />
+                <>
+                  <LibraryHero libraryBooks={libraryBooks} />
+                  <DiscoveryHeader
+                    libraryBooks={libraryBooks}
+                    onOpenBook={handleOpenBook}
+                    onShowDetails={handleShowDetailsBook}
+                    onSelectCollection={handleSelectCollection}
+                  />
+                </>
               )}
               <Bookshelf
                 libraryBooks={libraryBooks}

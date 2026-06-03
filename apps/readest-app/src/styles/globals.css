@@ -593,6 +593,17 @@ input[type='range'].slider-input {
   border: 1px solid theme('colors.base-content') !important;
 }
 
+/* Generative placeholder covers (BookCover fallback) set a colour gradient via
+   an inline `background-image`. On e-ink we force a flat white card + crisp 1px
+   border + dark ink text instead — the gradient has no place on monochrome and
+   the inline background-image would otherwise survive the `eink:!bg-base-100`
+   utility (which only overrides background-color, a different property). */
+[data-eink='true'] .fallback-cover {
+  background-image: none !important;
+  background-color: theme('colors.base-100') !important;
+  border: 1px solid theme('colors.base-content') !important;
+}
+
 [data-eink='true'] .popup-container {
   border: 1px solid theme('colors.base-content') !important;
   background-color: theme('colors.base-100') !important;

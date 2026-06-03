@@ -187,9 +187,13 @@ interface SectionProps {
 }
 
 const Section: React.FC<SectionProps> = ({ title, description, children }) => (
-  <section className='flex flex-col gap-3'>
+  <section className='flex flex-col gap-3.5'>
     <div className='flex flex-col gap-1'>
-      <h2 className='text-bold-in-eink text-base-content text-lg font-bold tracking-tight'>
+      <h2 className='text-bold-in-eink text-base-content flex items-center gap-2.5 text-xl font-bold tracking-tight'>
+        {/* Small accent bar gives the section title presence and a controlled
+            dab of the brand colour; e-ink drops the colour band (bold text +
+            border conventions carry hierarchy there instead). */}
+        <span aria-hidden className='bg-primary not-eink:block hidden h-5 w-1 rounded-full' />
         {title}
       </h2>
       {description && <p className='text-base-content/60 text-sm leading-relaxed'>{description}</p>}
@@ -214,7 +218,9 @@ const SubRail: React.FC<{ title: string; children: React.ReactNode }> = ({ title
 const HorizontalRail: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div
     className={clsx(
-      'flex gap-3 pb-1 pe-6 sm:gap-4',
+      // Wider trailing "peek" (pe-10) leaves the next card clearly half-visible
+      // as a scroll affordance; the extra gap keeps the enlarged cards breathing.
+      'flex gap-4 pb-2 pe-10 sm:gap-5',
       'eink:flex-wrap eink:overflow-x-visible eink:pe-0 overflow-x-auto',
     )}
   >
@@ -236,13 +242,14 @@ const CompactBookCard: React.FC<CompactBookCardProps> = ({ book, onOpenBook, pro
       onClick={() => onOpenBook(book)}
       aria-label={book.title}
       className={clsx(
-        'group flex w-40 shrink-0 items-center gap-3 sm:w-44',
-        'eink-bordered border-base-200 bg-base-100 rounded-lg border p-2.5',
-        'not-eink:shadow-sm hover:bg-base-200/60 transition-colors duration-150',
+        'group flex w-44 shrink-0 items-center gap-3 sm:w-52',
+        'eink-bordered border-base-200 bg-base-100 rounded-xl border p-3',
+        'not-eink:shadow-sm not-eink:hover:shadow-md hover:bg-base-200/60',
+        'transition-all duration-150',
         'focus-visible:ring-base-content/15 focus-visible:outline-none focus-visible:ring-2',
       )}
     >
-      <div className='bookitem-main relative aspect-[28/41] w-11 shrink-0 overflow-hidden rounded-md'>
+      <div className='bookitem-main not-eink:shadow-sm relative aspect-[28/41] w-12 shrink-0 overflow-hidden rounded-md'>
         <BookCover book={book} mode='grid' coverFit='crop' imageClassName='rounded-md' />
       </div>
       <div className='flex min-w-0 flex-1 flex-col items-start gap-1'>
@@ -286,7 +293,7 @@ interface LargeBookCardProps {
 }
 
 const LargeBookCard: React.FC<LargeBookCardProps> = ({ book, onOpenBook, onShowDetails }) => (
-  <div className='flex w-28 shrink-0 flex-col gap-1.5 sm:w-32'>
+  <div className='flex w-32 shrink-0 flex-col gap-2 sm:w-40'>
     <button
       type='button'
       onClick={() => onOpenBook(book)}
@@ -296,11 +303,11 @@ const LargeBookCard: React.FC<LargeBookCardProps> = ({ book, onOpenBook, onShowD
       }}
       aria-label={book.title}
       className={clsx(
-        'bookitem-main relative aspect-[28/41] w-full overflow-hidden rounded-md',
-        // Colored themes lift slightly on hover; e-ink no-ops the transform and
-        // keeps its 1px border instead of a shadow.
-        'not-eink:shadow-md not-eink:hover:-translate-y-0.5 not-eink:hover:shadow-lg',
-        'transition-all duration-150',
+        'bookitem-main relative aspect-[28/41] w-full overflow-hidden rounded-lg',
+        // Colored themes lift + slightly enlarge on hover for a tactile, glossy
+        // shelf feel; e-ink no-ops the transform/shadow and keeps its 1px border.
+        'not-eink:shadow-md not-eink:hover:-translate-y-1 not-eink:hover:scale-[1.02] not-eink:hover:shadow-xl',
+        'transition-all duration-200 ease-out',
         'focus-visible:ring-base-content/15 focus-visible:outline-none focus-visible:ring-2',
       )}
     >
@@ -308,14 +315,14 @@ const LargeBookCard: React.FC<LargeBookCardProps> = ({ book, onOpenBook, onShowD
         book={book}
         mode='grid'
         coverFit='crop'
-        imageClassName='rounded-md not-eink:shadow-md'
+        imageClassName='rounded-lg not-eink:shadow-md'
       />
     </button>
-    <span className='text-base-content line-clamp-2 text-xs font-medium leading-snug'>
+    <span className='text-base-content line-clamp-2 text-sm font-semibold leading-snug'>
       {book.title}
     </span>
     {book.author && (
-      <span className='text-base-content/60 -mt-0.5 line-clamp-1 text-[0.65rem] leading-tight'>
+      <span className='text-base-content/55 -mt-0.5 line-clamp-1 text-xs leading-tight'>
         {formatAuthors(book.author, book.primaryLanguage)}
       </span>
     )}

@@ -71,12 +71,14 @@ const BookItem: React.FC<BookItemProps> = ({
     >
       <div
         className={clsx(
-          'bookitem-main relative flex aspect-[28/41] justify-center overflow-hidden rounded-md',
-          // Colored themes get a soft shadow for depth; e-ink swaps it for a
+          'bookitem-main relative flex aspect-[28/41] justify-center overflow-hidden rounded-lg',
+          // Colored themes get a soft shadow for depth + a gentle hover lift
+          // (grid only) so the shelf feels tactile; e-ink swaps the shadow for a
           // crisp 1px border (`.bookitem-main` already has an eink border rule
-          // in globals.css), so the cover stays delineated without shadows.
+          // in globals.css) and no-ops the transform, staying delineated and flat.
           coverFit === 'crop' && 'not-eink:shadow-md',
-          mode === 'grid' && 'items-end',
+          mode === 'grid' &&
+            'not-eink:transition-all not-eink:duration-200 not-eink:ease-out not-eink:group-hover:-translate-y-0.5 not-eink:group-hover:shadow-lg items-end',
           mode === 'list' && 'min-w-20 items-center',
           isNotDownloaded && 'opacity-70 grayscale',
         )}
@@ -86,7 +88,7 @@ const BookItem: React.FC<BookItemProps> = ({
           book={book}
           coverFit={coverFit}
           showSpine={false}
-          imageClassName='rounded-md not-eink:shadow-md'
+          imageClassName='rounded-lg not-eink:shadow-md'
         />
         {bookSelected && (
           <>

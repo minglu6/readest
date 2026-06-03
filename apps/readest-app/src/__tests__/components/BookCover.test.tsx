@@ -86,6 +86,46 @@ describe('BookCover', () => {
     });
   });
 
+  // Generative placeholder cover: when there is no real art the fallback paints
+  // a stable, title-derived gradient (not a flat white card) plus a left spine.
+  describe('generative placeholder fallback', () => {
+    const noCover = (overrides?: Partial<Book>): Book =>
+      makeBook({ coverImageUrl: undefined, metadata: undefined, ...overrides });
+
+    it('paints an inline gradient background on the fallback', () => {
+      const { container } = render(<BookCover book={noCover()} coverFit='crop' />);
+      const fallback = container.querySelector<HTMLDivElement>('.fallback-cover');
+      expect(fallback).toBeTruthy();
+      expect(fallback?.style.backgroundImage).toContain('linear-gradient');
+      // jsdom normalises inline hsl() to rgb(); just assert a colour is set.
+      expect(fallback?.style.backgroundColor).toBeTruthy();
+    });
+
+    it('renders both the title and author on the placeholder', () => {
+      const { container } = render(
+        <BookCover
+          book={noCover({ title: 'Hashed Title', author: 'Some Author' })}
+          coverFit='crop'
+        />,
+      );
+      const fallback = container.querySelector('.fallback-cover');
+      expect(fallback?.textContent).toContain('Hashed Title');
+      expect(fallback?.textContent).toContain('Some Author');
+    });
+
+    it('uses the same gradient for the same book (stable, one book one colour)', () => {
+      const a = render(<BookCover book={noCover({ title: 'Stable' })} coverFit='crop' />);
+      const aBg =
+        a.container.querySelector<HTMLDivElement>('.fallback-cover')?.style.backgroundImage;
+      cleanup();
+      const b = render(<BookCover book={noCover({ title: 'Stable' })} coverFit='crop' />);
+      const bBg =
+        b.container.querySelector<HTMLDivElement>('.fallback-cover')?.style.backgroundImage;
+      expect(aBg).toBe(bBg);
+      expect(aBg).toBeTruthy();
+    });
+  });
+
   describe('A1: cover URL present', () => {
     it('renders an <img> with a defined src equal to coverImageUrl', () => {
       const book = makeBook({ coverImageUrl: 'https://example.com/c.jpg' });
