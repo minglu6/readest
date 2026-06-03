@@ -71,6 +71,12 @@ interface BookshelfProps {
   handleLibraryNavigation: (targetGroup: string) => void;
   handlePushLibrary: () => Promise<void>;
   booksTransferProgress: { [key: string]: number | null };
+  /**
+   * Discovery rails (hero + recommendations) rendered as the Virtuoso header so
+   * they share the single Virtuoso/OverlayScrollbars scroller with the book grid
+   * and scroll together (weread-style full-page scroll). Pass `null` to hide.
+   */
+  discoveryHeader?: React.ReactNode;
 }
 
 /**
@@ -81,6 +87,7 @@ interface BookshelfProps {
 type BookshelfListContext = {
   autoColumns: boolean;
   fixedColumns: number;
+  discoveryHeader?: React.ReactNode;
 };
 
 // Responsive column scale tuned for cover legibility (weread-style): phones get
@@ -88,10 +95,12 @@ type BookshelfListContext = {
 // the previous 12 so covers stay large enough to read. Fixed columns (set via
 // settings.libraryColumns) override this through the inline gridTemplateColumns.
 const BOOKSHELF_GRID_CLASSES =
-  'bookshelf-items transform-wrapper grid gap-x-4 gap-y-1 px-4 sm:gap-x-5 sm:px-4 ' +
+  'bookshelf-items transform-wrapper mx-auto grid w-full max-w-screen-xl gap-x-4 gap-y-1 px-4 ' +
+  'sm:gap-x-5 sm:px-4 ' +
   'grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 2xl:grid-cols-10';
 
-const BOOKSHELF_LIST_CLASSES = 'bookshelf-items transform-wrapper flex flex-col';
+const BOOKSHELF_LIST_CLASSES =
+  'bookshelf-items transform-wrapper mx-auto flex w-full max-w-screen-xl flex-col';
 
 const BookshelfGridList: GridComponents<BookshelfListContext>['List'] = React.forwardRef<
   HTMLDivElement,
@@ -123,12 +132,20 @@ const BookshelfLinearList: Components['List'] = React.forwardRef<HTMLDivElement,
 );
 BookshelfLinearList.displayName = 'BookshelfLinearList';
 
+// Discovery rails are rendered through Virtuoso's `Header` slot so they live
+// inside the same scroller as the grid/list and scroll together. Defined once
+// at module scope (stable identity) so Virtuoso never tears down its scroller.
+const BookshelfHeader = ({ context }: { context?: BookshelfListContext }) =>
+  context?.discoveryHeader ? <>{context.discoveryHeader}</> : null;
+
 const GRID_VIRTUOSO_COMPONENTS: GridComponents<BookshelfListContext> = {
   List: BookshelfGridList,
+  Header: BookshelfHeader,
   Footer: () => <div style={{ height: 34 }} />,
 };
-const LIST_VIRTUOSO_COMPONENTS: Components = {
+const LIST_VIRTUOSO_COMPONENTS: Components<unknown, BookshelfListContext> = {
   List: BookshelfLinearList,
+  Header: BookshelfHeader,
   Footer: () => <div style={{ height: 34 }} />,
 };
 
@@ -147,6 +164,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   handleLibraryNavigation,
   handlePushLibrary,
   booksTransferProgress,
+  discoveryHeader,
 }) => {
   const _ = useTranslation();
   const router = useRouter();
@@ -524,8 +542,9 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     () => ({
       autoColumns: settings.libraryAutoColumns,
       fixedColumns: settings.libraryColumns,
+      discoveryHeader,
     }),
-    [settings.libraryAutoColumns, settings.libraryColumns],
+    [settings.libraryAutoColumns, settings.libraryColumns, discoveryHeader],
   );
 
   const renderBookshelfItem = useCallback(
@@ -640,10 +659,11 @@ const Bookshelf: React.FC<BookshelfProps> = ({
           />
         )}
         {hasItems && !isGridMode && (
-          <Virtuoso
+          <Virtuoso<unknown, BookshelfListContext>
             overscan={200}
             totalCount={sortedBookshelfItems.length}
             components={LIST_VIRTUOSO_COMPONENTS}
+            context={listContext}
             computeItemKey={computeItemKey}
             itemContent={renderBookshelfItem}
             scrollerRef={handleScrollerRef}

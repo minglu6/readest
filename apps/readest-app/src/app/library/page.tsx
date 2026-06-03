@@ -998,6 +998,26 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       groupBy: activeGroupBy,
     }) && libraryBooks.some((book) => !book.deletedAt);
 
+  // Discovery rails are rendered inside the Bookshelf's Virtuoso scroller (as its
+  // `Header`) so the hero + recommendations + book grid live in one scroller and
+  // scroll together (weread-style). Rendering them as a sibling above a `height:0`
+  // Bookshelf previously killed the only scroller, breaking wheel scroll. The
+  // `mx-auto max-w-screen-xl` wrapper centers them in the same column as the grid
+  // (LibraryHero/DiscoveryHeader carry their own px-* gutters). Hidden in select
+  // mode and whenever discovery is gated off.
+  const discoveryNode =
+    showDiscovery && !isSelectMode ? (
+      <div className='mx-auto w-full max-w-screen-xl'>
+        <LibraryHero libraryBooks={libraryBooks} />
+        <DiscoveryHeader
+          libraryBooks={libraryBooks}
+          onOpenBook={handleOpenBook}
+          onShowDetails={handleShowDetailsBook}
+          onSelectCollection={handleSelectCollection}
+        />
+      </div>
+    ) : null;
+
   return (
     <div
       ref={pageRef}
@@ -1124,42 +1144,28 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
               }}
             >
               <DropIndicator />
-              {/* Centered fixed-width content column (weread-style门面): the hero,
-                  discovery rails, and bookshelf all share one `mx-auto max-w`
-                  wrapper so on wide viewports the content sits in a comfortable
-                  centered column with symmetric side gutters instead of stretching
-                  edge-to-edge. The wrapper keeps `flex min-h-0 flex-grow flex-col`
-                  so the Bookshelf's internal Virtuoso scroller still fills the
-                  remaining height and virtualizes normally. */}
-              <div className='mx-auto flex min-h-0 w-full max-w-screen-xl flex-grow flex-col'>
-                {showDiscovery && !isSelectMode && (
-                  <>
-                    <LibraryHero libraryBooks={libraryBooks} />
-                    <DiscoveryHeader
-                      libraryBooks={libraryBooks}
-                      onOpenBook={handleOpenBook}
-                      onShowDetails={handleShowDetailsBook}
-                      onSelectCollection={handleSelectCollection}
-                    />
-                  </>
-                )}
-                <Bookshelf
-                  libraryBooks={libraryBooks}
-                  isSelectMode={isSelectMode}
-                  isSelectAll={isSelectAll}
-                  isSelectNone={isSelectNone}
-                  onScrollerRef={handleScrollerRef}
-                  handleImportBooks={handleImportBooksFromFiles}
-                  handleBookUpload={handleBookUpload}
-                  handleBookDownload={handleBookDownload}
-                  handleBookDelete={handleBookDelete('both')}
-                  handleSetSelectMode={handleSetSelectMode}
-                  handleShowDetailsBook={handleShowDetailsBook}
-                  handleLibraryNavigation={handleLibraryNavigation}
-                  booksTransferProgress={booksTransferProgress}
-                  handlePushLibrary={pushLibrary}
-                />
-              </div>
+              {/* The Bookshelf fills the remaining height (`flex-grow min-h-0`) so
+                  its internal Virtuoso/OverlayScrollbars scroller gets a real,
+                  non-zero height. The discovery rails ride inside that scroller as
+                  the Virtuoso `Header` (passed via `discoveryHeader`) so hero +
+                  recommendations + grid scroll together as one weread-style page. */}
+              <Bookshelf
+                libraryBooks={libraryBooks}
+                isSelectMode={isSelectMode}
+                isSelectAll={isSelectAll}
+                isSelectNone={isSelectNone}
+                onScrollerRef={handleScrollerRef}
+                handleImportBooks={handleImportBooksFromFiles}
+                handleBookUpload={handleBookUpload}
+                handleBookDownload={handleBookDownload}
+                handleBookDelete={handleBookDelete('both')}
+                handleSetSelectMode={handleSetSelectMode}
+                handleShowDetailsBook={handleShowDetailsBook}
+                handleLibraryNavigation={handleLibraryNavigation}
+                booksTransferProgress={booksTransferProgress}
+                handlePushLibrary={pushLibrary}
+                discoveryHeader={discoveryNode}
+              />
             </div>
           </div>
         ) : (
