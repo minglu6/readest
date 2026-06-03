@@ -86,19 +86,22 @@ describe('BookCover', () => {
     });
   });
 
-  // Generative placeholder cover: when there is no real art the fallback paints
-  // a stable, title-derived gradient (not a flat white card) plus a left spine.
-  describe('generative placeholder fallback', () => {
+  // Neutral placeholder cover: when there is no real art the fallback paints a
+  // single restrained neutral surface (`bg-base-200`) — deliberately NOT a
+  // hash-derived colour gradient (product direction: "no colourful covers").
+  describe('neutral placeholder fallback', () => {
     const noCover = (overrides?: Partial<Book>): Book =>
       makeBook({ coverImageUrl: undefined, metadata: undefined, ...overrides });
 
-    it('paints an inline gradient background on the fallback', () => {
+    it('uses a neutral base surface, not an inline colour gradient', () => {
       const { container } = render(<BookCover book={noCover()} coverFit='crop' />);
       const fallback = container.querySelector<HTMLDivElement>('.fallback-cover');
       expect(fallback).toBeTruthy();
-      expect(fallback?.style.backgroundImage).toContain('linear-gradient');
-      // jsdom normalises inline hsl() to rgb(); just assert a colour is set.
-      expect(fallback?.style.backgroundColor).toBeTruthy();
+      // No hash-driven inline gradient / background colour.
+      expect(fallback?.style.backgroundImage).toBe('');
+      expect(fallback?.style.backgroundColor).toBe('');
+      // Neutral token surface class instead.
+      expect(fallback?.classList.contains('bg-base-200')).toBe(true);
     });
 
     it('renders both the title and author on the placeholder', () => {
@@ -113,16 +116,14 @@ describe('BookCover', () => {
       expect(fallback?.textContent).toContain('Some Author');
     });
 
-    it('uses the same gradient for the same book (stable, one book one colour)', () => {
-      const a = render(<BookCover book={noCover({ title: 'Stable' })} coverFit='crop' />);
-      const aBg =
-        a.container.querySelector<HTMLDivElement>('.fallback-cover')?.style.backgroundImage;
+    it('does not set any per-book inline colour (every cover-less book looks the same)', () => {
+      const a = render(<BookCover book={noCover({ title: 'Book One' })} coverFit='crop' />);
+      const aStyle = a.container.querySelector<HTMLDivElement>('.fallback-cover')?.style.cssText;
       cleanup();
-      const b = render(<BookCover book={noCover({ title: 'Stable' })} coverFit='crop' />);
-      const bBg =
-        b.container.querySelector<HTMLDivElement>('.fallback-cover')?.style.backgroundImage;
-      expect(aBg).toBe(bBg);
-      expect(aBg).toBeTruthy();
+      const b = render(<BookCover book={noCover({ title: 'Book Two' })} coverFit='crop' />);
+      const bStyle = b.container.querySelector<HTMLDivElement>('.fallback-cover')?.style.cssText;
+      // Different titles, identical (empty) inline style — no hash-driven colour.
+      expect(aStyle).toBe(bStyle);
     });
   });
 

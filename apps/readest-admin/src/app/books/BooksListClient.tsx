@@ -31,7 +31,8 @@ import Pagination from '@/components/Pagination';
 import SecrecyBadge from '@/components/SecrecyBadge';
 import Table, { type ColumnDef } from '@/components/Table';
 import { DetailIcon, DownloadIcon } from '@/components/icons';
-import { COLLECTION_LABELS, type SecrecyLevel } from '@/libs/business';
+import { COLLECTION_LABELS, COVER_LABELS, type SecrecyLevel } from '@/libs/business';
+import { extractCover } from '@/libs/coverExtract';
 import { formatBytes, formatDateTime } from '@/libs/format';
 import type { SerializedBook, SerializedCollection } from './page';
 
@@ -67,6 +68,18 @@ export default function BooksListClient({
   const [deletingCollection, setDeletingCollection] = useState<SerializedCollection | null>(null);
   // Bulk "加入书单" drawer state.
   const [bulkAddOpen, setBulkAddOpen] = useState(false);
+  // Batch cover-generation state (A2 follow-up).
+  const [coverGen, setCoverGen] = useState<{
+    running: boolean;
+    done: number;
+    total: number;
+    succeeded: number;
+    failed: number;
+    skipped: number;
+  } | null>(null);
+
+  // Books still missing a cover — the targets of the 生成封面 batch action.
+  const booksMissingCover = useMemo(() => initialBooks.filter((b) => !b.coverKey), [initialBooks]);
 
   const ungroupedCount = useMemo(
     () => initialBooks.filter((b) => (collectionIdsByBook[b.id]?.length ?? 0) === 0).length,
@@ -211,6 +224,72 @@ export default function BooksListClient({
     },
   ];
 
+  /**
+   * Batch cover generation (A2 follow-up).
+   *
+   * For each book with no `coverKey`: fetch its raw bytes from the
+   * SUPER_ADMIN-only proxy (`GET /api/admin/books/:id/raw` — never exposes the
+   * CRON secret to the browser), run the client cover extractor (pdfjs for PDF,
+   * fflate for EPUB/CBZ), then POST the resulting blob to
+   * `POST /api/admin/books/:id/cover`. Books whose extraction fails (e.g. a PDF
+   * that pdfjs can't render) are skipped, not aborted. Refreshes once at the
+   * end so newly-covered books re-render.
+   */
+  const handleGenerateCovers = async () => {
+    const targets = booksMissingCover;
+    if (targets.length === 0 || coverGen?.running) return;
+    setCoverGen({
+      running: true,
+      done: 0,
+      total: targets.length,
+      succeeded: 0,
+      failed: 0,
+      skipped: 0,
+    });
+    let succeeded = 0;
+    let failed = 0;
+    let skipped = 0;
+    for (const book of targets) {
+      try {
+        const rawRes = await fetch(`/api/admin/books/${book.id}/raw`);
+        if (!rawRes.ok) {
+          failed++;
+          continue;
+        }
+        const blob = await rawRes.blob();
+        // `extractCover` keys off the File name extension, so reconstruct a
+        // File with the book's format so PDF/EPUB/CBZ dispatch correctly.
+        const ext = book.format.toLowerCase();
+        const file = new File([blob], `${book.hash}.${ext}`, {
+          type: blob.type || 'application/octet-stream',
+        });
+        const cover = await extractCover(file).catch(() => null);
+        if (!cover) {
+          skipped++;
+          continue;
+        }
+        const coverExt =
+          cover.type === 'image/png' ? 'png' : cover.type === 'image/webp' ? 'webp' : 'jpg';
+        const fd = new FormData();
+        fd.set('cover', cover, `cover.${coverExt}`);
+        const postRes = await fetch(`/api/admin/books/${book.id}/cover`, {
+          method: 'POST',
+          body: fd,
+        });
+        if (postRes.ok) succeeded++;
+        else failed++;
+      } catch {
+        failed++;
+      } finally {
+        setCoverGen((prev) =>
+          prev ? { ...prev, done: prev.done + 1, succeeded, failed, skipped } : prev,
+        );
+      }
+    }
+    setCoverGen((prev) => (prev ? { ...prev, running: false, succeeded, failed, skipped } : prev));
+    router.refresh();
+  };
+
   const handleReset = () => {
     setSearch('');
     setPage(1);
@@ -306,9 +385,24 @@ export default function BooksListClient({
           {/* Action zone — SGTP §8.1.2. */}
           <section className='flex items-center justify-between gap-2'>
             <div className='text-body-sm text-text-secondary'>
-              {selectedCount > 0 ? `已选 ${selectedCount} 项` : ''}
+              {coverGen?.running
+                ? `${COVER_LABELS.progressPrefix} ${coverGen.done}/${coverGen.total}`
+                : coverGen && !coverGen.running
+                  ? `${COVER_LABELS.generateCovers}：${COVER_LABELS.succeeded} ${coverGen.succeeded}、${COVER_LABELS.failed} ${coverGen.failed}、${COVER_LABELS.skipped} ${coverGen.skipped}`
+                  : selectedCount > 0
+                    ? `已选 ${selectedCount} 项`
+                    : ''}
             </div>
             <div className='flex gap-2'>
+              <Button
+                variant='secondary'
+                disabled={booksMissingCover.length === 0 || coverGen?.running}
+                onClick={handleGenerateCovers}
+              >
+                {coverGen?.running
+                  ? COVER_LABELS.generating
+                  : `${COVER_LABELS.generateCovers}（${booksMissingCover.length}）`}
+              </Button>
               <Button
                 variant='secondary'
                 disabled={selectedCount === 0 || initialCollections.length === 0}

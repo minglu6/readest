@@ -129,3 +129,25 @@ export const COLLECTION_LABELS = {
   /** Count suffix, e.g. "12 本". */
   bookCountUnit: '本',
 } as const;
+
+/**
+ * Cover-backfill UI labels (A2 follow-up). The books list page exposes a batch
+ * action that re-extracts real covers for books missing one (existing books
+ * uploaded before client cover extraction landed). As with every other Chinese
+ * label in the admin app, these live here so the button + progress text never
+ * drift across components.
+ */
+export const COVER_LABELS = {
+  /** Batch action button — generate covers for books that have none. */
+  generateCovers: '生成封面',
+  /** Button label while a batch is running. */
+  generating: '生成中…',
+  /** Progress text, e.g. "正在生成封面 2/5". */
+  progressPrefix: '正在生成封面',
+  /** Toast / status: no covers left to generate. */
+  allCovered: '所有书目均已有封面',
+  /** Result summary suffix counts. */
+  succeeded: '成功',
+  failed: '失败',
+  skipped: '跳过',
+} as const;

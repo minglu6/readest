@@ -565,6 +565,62 @@ export type BackfillMetrics = {
   failed: number;
 };
 
+/** Metrics for `runCoverUrlPropagation`. */
+export type CoverPropagationMetrics = {
+  /** Number of Supabase `books` rows whose `cover_url` was updated. */
+  coverUpdated: number;
+};
+
+/**
+ * Cover backfill (A2 follow-up) — propagate a freshly-written cover to the
+ * already-synced Supabase rows.
+ *
+ * When an operator backfills a cover onto an existing book (POST
+ * `/api/admin/books/:id/cover`), the admin `coverKey` is set but every
+ * Supabase `books` row already fanned out for that hash still carries
+ * `cover_url = null` (the normal `runSyncTick` fan-out is idempotent and skips
+ * pairs already in `sync_log`, so it never re-touches the existing rows).
+ *
+ * This helper closes that gap by issuing a **narrow UPDATE** that touches ONLY
+ * the `cover_url` column for every live row of the hash:
+ *
+ *   UPDATE books SET cover_url = '/api/storage/cover?hash=<hash>'
+ *   WHERE book_hash = <hash> AND deleted_at IS NULL
+ *
+ * ⚠️ It MUST stay an UPDATE, never an upsert: the existing rows hold per-user
+ * reading state (`progress`, `reading_status`, `group_id`, `tags`, …) that a
+ * full-row upsert would clobber. Scoping the `.update()` to the single
+ * `cover_url` column guarantees we never disturb that state.
+ *
+ * Failures are LOGGED, not retried — a missing cover propagation just means
+ * the user keeps seeing the placeholder until the next cron tick or a manual
+ * re-run; it never corrupts data.
+ */
+export async function runCoverUrlPropagation(bookHash: string): Promise<CoverPropagationMetrics> {
+  const supabase = getSupabaseAdmin();
+  const metrics: CoverPropagationMetrics = { coverUpdated: 0 };
+  const coverUrl = `/api/storage/cover?hash=${bookHash}`;
+  // `.update()` with a single-column payload + `.select()` so Supabase returns
+  // the affected rows for the count. Scoped to live rows only so a soft-deleted
+  // book doesn't get a stale cover resurrected.
+  const { data, error } = await supabase
+    .from('books')
+    .update({ cover_url: coverUrl })
+    .eq('book_hash', bookHash)
+    .is('deleted_at', null)
+    .select('user_id');
+  if (error) {
+    logSyncEvent('error', 'coverPropagationSupabaseUpdateFailed', {
+      bookHash,
+      error: error.message,
+    });
+    return metrics;
+  }
+  metrics.coverUpdated = Array.isArray(data) ? data.length : 0;
+  logSyncEvent('info', 'coverPropagation', { bookHash, metrics });
+  return metrics;
+}
+
 /**
  * P4 — DELETE propagation.
  *

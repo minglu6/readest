@@ -22,7 +22,12 @@
  */
 
 import { logSyncEvent } from '@/libs/syncLogger';
-import { runBookDeletionSync, runDepartmentsChangeSync, runSyncTick } from '@/libs/syncWorker';
+import {
+  runBookDeletionSync,
+  runCoverUrlPropagation,
+  runDepartmentsChangeSync,
+  runSyncTick,
+} from '@/libs/syncWorker';
 
 /**
  * Fire-and-forget `runSyncTick` for the given book id.
@@ -75,6 +80,25 @@ export function triggerDepartmentsChangeAsync(
   void runDepartmentsChangeSync(bookId, oldDepts, newDepts).catch((err) => {
     logSyncEvent('error', 'triggerDepartmentsChangeFailed', {
       bookId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  });
+}
+
+/**
+ * Cover backfill (A2 follow-up) — fire-and-forget propagation of a freshly
+ * written cover to the user-side Supabase `books` rows.
+ *
+ * Called by POST `/api/admin/books/:id/cover` AFTER the admin `coverKey` is
+ * written. The underlying `runCoverUrlPropagation` issues a narrow,
+ * single-column UPDATE (`cover_url` only) so it never disturbs per-user reading
+ * state. Any failure is logged but never surfaced — the worst case is the user
+ * keeps seeing the placeholder until the next cron tick.
+ */
+export function triggerCoverPropagationAsync(bookHash: string): void {
+  void runCoverUrlPropagation(bookHash).catch((err) => {
+    logSyncEvent('error', 'triggerCoverPropagationFailed', {
+      bookHash,
       error: err instanceof Error ? err.message : String(err),
     });
   });

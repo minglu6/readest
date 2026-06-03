@@ -37,11 +37,15 @@ vi.mock('../../../../../libs/storage', () => ({
 
 vi.mock('../../../../../libs/syncTrigger', () => ({
   triggerSyncTickAsync: vi.fn(),
+  triggerCoverPropagationAsync: vi.fn(),
 }));
 
 import { findBookById, setBookCoverKey } from '../../../../../libs/books';
 import { getObjectBuffer, putObject } from '../../../../../libs/storage';
-import { triggerSyncTickAsync } from '../../../../../libs/syncTrigger';
+import {
+  triggerCoverPropagationAsync,
+  triggerSyncTickAsync,
+} from '../../../../../libs/syncTrigger';
 import { POST } from '../../../../../app/api/admin/books/[id]/cover/route';
 
 const findBookByIdMock = vi.mocked(findBookById);
@@ -49,6 +53,7 @@ const setBookCoverKeyMock = vi.mocked(setBookCoverKey);
 const getObjectBufferMock = vi.mocked(getObjectBuffer);
 const putObjectMock = vi.mocked(putObject);
 const triggerSyncTickAsyncMock = vi.mocked(triggerSyncTickAsync);
+const triggerCoverPropagationAsyncMock = vi.mocked(triggerCoverPropagationAsync);
 
 function makeBook(overrides: Partial<BookWithMetadata> = {}): BookWithMetadata {
   return {
@@ -93,12 +98,26 @@ function makeReq(opts: { user?: string } = {}) {
   return new Request('http://localhost/api/admin/books/book-1/cover', { method: 'POST', headers });
 }
 
+/** A multipart request carrying a client-extracted `cover` blob. */
+function makeClientCoverReq(opts: { user?: string; cover: Blob; filename?: string }) {
+  const headers = new Headers();
+  if (opts.user) headers.set('X-Mock-User', opts.user);
+  const fd = new FormData();
+  fd.set('cover', opts.cover, opts.filename ?? 'cover.jpg');
+  return new Request('http://localhost/api/admin/books/book-1/cover', {
+    method: 'POST',
+    headers,
+    body: fd,
+  });
+}
+
 beforeEach(() => {
   findBookByIdMock.mockResolvedValue(makeBook());
   setBookCoverKeyMock.mockImplementation(async (_db, _id, coverKey) => makeBook({ coverKey }));
   getObjectBufferMock.mockResolvedValue(makeEpubWithCover());
   putObjectMock.mockResolvedValue(undefined);
   triggerSyncTickAsyncMock.mockReturnValue(undefined);
+  triggerCoverPropagationAsyncMock.mockReturnValue(undefined);
 });
 
 afterEach(() => {
@@ -124,7 +143,7 @@ describe('POST /api/admin/books/:id/cover', () => {
     expect(res.status).toBe(404);
   });
 
-  it('422s for a PDF (server cannot render)', async () => {
+  it('422s for a PDF with no client cover (server cannot render)', async () => {
     findBookByIdMock.mockResolvedValueOnce(makeBook({ format: 'PDF' }));
     const res = await POST(makeReq({ user: 'admin' }), {
       params: Promise.resolve({ id: 'book-1' }),
@@ -155,8 +174,41 @@ describe('POST /api/admin/books/:id/cover', () => {
       'books/cover/h1.png',
     );
     expect(triggerSyncTickAsyncMock).toHaveBeenCalledWith('book-1');
+    // Cover propagation runs on the book hash so already-synced rows get the URL.
+    expect(triggerCoverPropagationAsyncMock).toHaveBeenCalledWith('h1');
     const body = (await res.json()) as { coverKey: string };
     expect(body.coverKey).toBe('books/cover/h1.png');
+  });
+
+  it('accepts a client-extracted cover blob for a PDF (multipart path)', async () => {
+    findBookByIdMock.mockResolvedValueOnce(
+      makeBook({ format: 'PDF', fileKey: 'books/raw/h1.pdf' }),
+    );
+    const cover = new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: 'image/jpeg' });
+    const res = await POST(makeClientCoverReq({ user: 'admin', cover, filename: 'cover.jpg' }), {
+      params: Promise.resolve({ id: 'book-1' }),
+    });
+    expect(res.status).toBe(200);
+    // Server-side raw read is skipped — the client supplied the cover bytes.
+    expect(getObjectBufferMock).not.toHaveBeenCalled();
+    expect(putObjectMock).toHaveBeenCalledTimes(1);
+    expect(putObjectMock.mock.calls[0]![0]).toBe('books/cover/h1.jpg');
+    expect(putObjectMock.mock.calls[0]![2]).toBe('image/jpeg');
+    expect(setBookCoverKeyMock).toHaveBeenCalledWith(
+      expect.anything(),
+      'book-1',
+      'books/cover/h1.jpg',
+    );
+    expect(triggerCoverPropagationAsyncMock).toHaveBeenCalledWith('h1');
+  });
+
+  it('400s when a multipart cover field is present but empty', async () => {
+    const cover = new Blob([], { type: 'image/jpeg' });
+    const res = await POST(makeClientCoverReq({ user: 'admin', cover }), {
+      params: Promise.resolve({ id: 'book-1' }),
+    });
+    expect(res.status).toBe(400);
+    expect(putObjectMock).not.toHaveBeenCalled();
   });
 
   it('404s when the raw file is missing from storage', async () => {

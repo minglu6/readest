@@ -26,6 +26,7 @@ import { getSupabaseAdmin } from '@/libs/supabaseAdmin';
 import {
   expandDepartments,
   runBookDeletionSync,
+  runCoverUrlPropagation,
   runDepartmentsChangeSync,
   runSyncTick,
   runUserBackfillSync,
@@ -768,6 +769,90 @@ describe('runBookDeletionSync', () => {
 
     const metrics = await runBookDeletionSync('hash-x');
     expect(metrics.booksDeleted).toBe(0);
+    expect(errSpy).toHaveBeenCalled();
+  });
+});
+
+// =========================================================================
+// H'. runCoverUrlPropagation
+// =========================================================================
+
+/**
+ * Self-contained supabase stub for the cover-url propagation path. The worker
+ * builds `books.update({ cover_url }).eq('book_hash', h).is('deleted_at',
+ * null).select('user_id')`; we log every filter so the test can assert the
+ * UPDATE touches ONLY `cover_url` and is scoped to live rows of the hash.
+ */
+function makeCoverPropagationSupabase(
+  impl: () => Promise<{
+    data: Array<{ user_id: string }> | null;
+    error: { message: string } | null;
+  }>,
+): { client: unknown; calls: SupabaseCall[]; updatePayloads: unknown[] } {
+  const calls: SupabaseCall[] = [];
+  const updatePayloads: unknown[] = [];
+  const booksHandle: Record<string, unknown> = {};
+  booksHandle['update'] = (...args: unknown[]) => {
+    calls.push({ method: 'update', args });
+    updatePayloads.push(args[0]);
+    const chain: Record<string, unknown> = {};
+    chain['eq'] = (...eqArgs: unknown[]) => {
+      calls.push({ method: 'eq', args: eqArgs });
+      return chain;
+    };
+    chain['is'] = (...isArgs: unknown[]) => {
+      calls.push({ method: 'is', args: isArgs });
+      return chain;
+    };
+    chain['select'] = (...selArgs: unknown[]) => {
+      calls.push({ method: 'select', args: selArgs });
+      return chain;
+    };
+    chain['then'] = (onFulfilled: (v: unknown) => unknown) => impl().then(onFulfilled);
+    return chain;
+  };
+  const client = {
+    from: (table: string) => {
+      if (table === 'books') return booksHandle;
+      throw new Error(`Unexpected supabase.from('${table}')`);
+    },
+  };
+  return { client, calls, updatePayloads };
+}
+
+describe('runCoverUrlPropagation', () => {
+  it("H'1. UPDATEs only cover_url, scoped to live rows of the hash, counts affected", async () => {
+    const { client, calls, updatePayloads } = makeCoverPropagationSupabase(async () => ({
+      data: [{ user_id: 'u1' }, { user_id: 'u2' }, { user_id: 'u3' }],
+      error: null,
+    }));
+    getSupabaseAdminMock.mockReturnValue(client as ReturnType<typeof getSupabaseAdmin>);
+
+    const metrics = await runCoverUrlPropagation('hash-cover');
+    expect(metrics.coverUpdated).toBe(3);
+
+    // Single-column UPDATE — never an upsert that would clobber reading state.
+    expect(updatePayloads).toEqual([{ cover_url: '/api/storage/cover?hash=hash-cover' }]);
+
+    // Scoped to the hash + live rows only.
+    const eqCalls = calls.filter((c) => c.method === 'eq');
+    expect(eqCalls).toHaveLength(1);
+    expect(eqCalls[0]!.args).toEqual(['book_hash', 'hash-cover']);
+    const isCalls = calls.filter((c) => c.method === 'is');
+    expect(isCalls).toHaveLength(1);
+    expect(isCalls[0]!.args).toEqual(['deleted_at', null]);
+  });
+
+  it("H'2. supabase error → coverUpdated=0, swallowed not thrown", async () => {
+    const { client } = makeCoverPropagationSupabase(async () => ({
+      data: null,
+      error: { message: 'supabase 500' },
+    }));
+    getSupabaseAdminMock.mockReturnValue(client as ReturnType<typeof getSupabaseAdmin>);
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const metrics = await runCoverUrlPropagation('hash-x');
+    expect(metrics.coverUpdated).toBe(0);
     expect(errSpy).toHaveBeenCalled();
   });
 });

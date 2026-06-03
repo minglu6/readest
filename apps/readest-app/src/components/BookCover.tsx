@@ -1,10 +1,9 @@
 import clsx from 'clsx';
 import Image from 'next/image';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Book } from '@/types/book';
 import { LibraryCoverFitType, LibraryViewModeType } from '@/types/settings';
 import { formatAuthors, formatTitle } from '@/utils/book';
-import { generateCoverPalette } from '@/utils/coverColor';
 
 interface BookCoverProps {
   book: Book;
@@ -34,14 +33,6 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
 
     const fallbackTitle = formatTitle(book.title);
     const fallbackAuthor = formatAuthors(book.author || book.metadata?.author || '');
-    // A stable, muted gradient derived from title+author so each cover-less book
-    // gets its own calm colour (Apple Books / WeChat Reading style). E-ink
-    // ignores this and renders white + 1px border via the `eink:` overrides
-    // below, so the palette only matters for colour themes.
-    const palette = useMemo(
-      () => generateCoverPalette(fallbackTitle, fallbackAuthor),
-      [fallbackTitle, fallbackAuthor],
-    );
 
     // Precedence: metadata-provider cover, then the local/transient blob, then
     // the stable platform-served cover URL (B4a `coverUrl`, e.g.
@@ -142,35 +133,28 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
             </div>
           ))}
 
-        {/* Generative placeholder cover (no real art). Colour themes get a soft,
-            title-derived gradient + a left book-spine edge + precise typography;
-            e-ink degrades to white + 1px border + dark serif text (set via the
-            `eink:` overrides) so the title still reads crisply on monochrome. */}
+        {/* Neutral placeholder cover (no real art). A single, restrained neutral
+            surface (`bg-base-200`) + a thin left book-spine edge + precise
+            typography — deliberately NOT a hash-derived colour, per product
+            direction ("no colourful covers"). E-ink degrades to white + 1px
+            border + dark serif text (set via the `eink:` overrides) so the title
+            still reads crisply on monochrome. */}
         <div
           className={clsx(
-            'fallback-cover absolute inset-0 flex flex-col overflow-hidden',
+            'fallback-cover bg-base-200 absolute inset-0 flex flex-col overflow-hidden',
             // With a cover URL the fallback starts hidden (image onLoad/onError
             // toggles it). Without one, it is the visible content.
             hasCoverUrl && 'invisible',
-            // E-ink: flat white + crisp border, no gradient, dark ink text.
+            // E-ink: flat white + crisp border, dark ink text.
             'eink:border eink:border-base-content eink:!bg-base-100',
             imageClassName,
           )}
-          style={{
-            // Vertical gradient (colour themes only — `eink:!bg-base-100` wins on
-            // e-ink). A soft inner top highlight adds a subtle paper sheen.
-            backgroundColor: palette.gradientTop,
-            backgroundImage: `linear-gradient(160deg, ${palette.gradientTop} 0%, ${palette.gradientBottom} 100%)`,
-          }}
         >
-          {/* Left book-spine edge: a thin darker band for a touch of depth.
-              Hidden on e-ink (no colour bands, the border carries delineation). */}
+          {/* Left book-spine edge: a thin neutral band for a touch of depth.
+              Hidden on e-ink (the border carries delineation). */}
           <span
             aria-hidden
-            className='not-eink:block absolute inset-y-0 start-0 hidden w-[5%] min-w-[3px] max-w-[10px]'
-            style={{
-              backgroundImage: `linear-gradient(90deg, ${palette.spineColor} 0%, transparent 100%)`,
-            }}
+            className='not-eink:block bg-base-300 absolute inset-y-0 start-0 hidden w-[5%] min-w-[3px] max-w-[10px] opacity-60'
           />
           <div
             className={clsx(
@@ -183,7 +167,7 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
           >
             <span
               className={clsx(
-                'font-serif font-semibold leading-tight tracking-tight',
+                'text-base-content font-serif font-semibold leading-tight tracking-tight',
                 'eink:!text-base-content',
                 isPreview
                   ? 'line-clamp-2 text-[0.55em]'
@@ -191,14 +175,13 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
                     ? 'line-clamp-3 text-[0.95rem] sm:text-base'
                     : 'line-clamp-2 text-sm',
               )}
-              style={{ color: palette.titleColor }}
             >
               {fallbackTitle}
             </span>
             {fallbackAuthor && (
               <span
                 className={clsx(
-                  'mt-auto font-sans font-medium',
+                  'text-base-content/60 mt-auto font-sans font-medium',
                   'eink:!text-base-content',
                   isPreview
                     ? 'line-clamp-1 pt-1 text-[0.4em]'
@@ -206,7 +189,6 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
                       ? 'line-clamp-1 pt-2 text-[0.7rem]'
                       : 'line-clamp-1 pt-1.5 text-xs',
                 )}
-                style={{ color: palette.subtitleColor }}
               >
                 {fallbackAuthor}
               </span>
