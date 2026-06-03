@@ -224,14 +224,13 @@ const CoverGrid: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 );
 
 /**
- * Fill-width responsive grid for the wide info cards (Continue Reading). Cards
- * stretch to fill each column so a handful of them span the full content width
- * instead of clustering at the start with empty space trailing.
+ * Responsive grid for the Continue Reading info cards (weread-style). Up to four
+ * moderate columns (2 → 3 → 4) so each card is about a quarter of the content
+ * width — never stretched edge-to-edge. With only a few books the last cells
+ * stay empty rather than ballooning the cards, matching the reference layout.
  */
 const CardGrid: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className='grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'>
-    {children}
-  </div>
+  <div className='grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-4'>{children}</div>
 );
 
 interface CompactBookCardProps {
@@ -248,46 +247,56 @@ const CompactBookCard: React.FC<CompactBookCardProps> = ({ book, onOpenBook, pro
       onClick={() => onOpenBook(book)}
       aria-label={book.title}
       className={clsx(
-        'group flex w-full items-center gap-2.5',
-        'eink-bordered border-base-200 bg-base-100 rounded-xl border p-2.5',
+        // Moderate weread-style info card: small cover hugging the start, title +
+        // author packed right next to it, no edge-to-edge stretch. The bottom
+        // padding leaves room for the hairline progress bar.
+        'group relative flex w-full items-start gap-3 overflow-hidden',
+        'eink-bordered border-base-200 bg-base-100 rounded-2xl border p-4 pb-5',
         'not-eink:shadow-sm not-eink:hover:shadow-md hover:bg-base-200/60',
         'transition-all duration-150',
         'focus-visible:ring-base-content/15 focus-visible:outline-none focus-visible:ring-2',
       )}
     >
-      <div className='bookitem-main not-eink:shadow-sm relative aspect-[28/41] w-11 shrink-0 overflow-hidden rounded-md'>
+      <div className='bookitem-main not-eink:shadow-sm relative aspect-[3/4] w-16 shrink-0 overflow-hidden rounded-md'>
         <BookCover book={book} mode='grid' coverFit='crop' imageClassName='rounded-md' />
       </div>
       <div className='flex min-w-0 flex-1 flex-col items-start gap-1'>
-        <span className='text-base-content line-clamp-2 text-start text-xs font-medium leading-snug'>
+        <span className='text-base-content line-clamp-2 text-start text-sm font-semibold leading-snug'>
           {book.title}
         </span>
-        {/* Progress bar + label — never color/text alone (WCAG 1.4.1, e-ink). */}
-        {pct !== null && (
-          <div
-            className='flex w-full items-center gap-1.5'
-            role='progressbar'
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={pct}
-            aria-label={progressLabel ?? `${pct}%`}
+        {/* Author packs directly under the title (no progress label floated to the
+            far edge — the hairline bar at the card bottom carries progress instead,
+            so short titles don't read as a stretched "dumbbell"). */}
+        {book.author && (
+          <span className='text-base-content/55 line-clamp-1 text-start text-xs leading-tight'>
+            {formatAuthors(book.author, book.primaryLanguage)}
+          </span>
+        )}
+      </div>
+      {/* Hairline progress bar pinned to the card's bottom edge — weread-soft, no
+          long bar bisecting the card. Keeps the progressbar role + aria so screen
+          readers and e-ink (eink-bordered + width fill) still convey progress. */}
+      {pct !== null && (
+        <span
+          className='absolute inset-x-0 bottom-0'
+          role='progressbar'
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={pct}
+          aria-label={progressLabel ?? `${pct}%`}
+        >
+          <span
+            aria-hidden
+            className='bg-base-content/10 eink-bordered relative block h-0.5 w-full overflow-hidden'
           >
             <span
               aria-hidden
-              className='bg-base-content/15 eink-bordered relative h-1 min-w-0 flex-1 overflow-hidden rounded-full'
-            >
-              <span
-                aria-hidden
-                className='bg-primary absolute inset-y-0 start-0 rounded-full'
-                style={{ width: `${pct}%` }}
-              />
-            </span>
-            <span className='text-base-content/60 shrink-0 text-[0.65rem] tabular-nums'>
-              {pct}%
-            </span>
-          </div>
-        )}
-      </div>
+              className='bg-primary absolute inset-y-0 start-0'
+              style={{ width: `${pct}%` }}
+            />
+          </span>
+        </span>
+      )}
     </button>
   );
 };
