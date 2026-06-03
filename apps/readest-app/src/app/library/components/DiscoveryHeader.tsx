@@ -77,7 +77,7 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
   if (!hasAnything) return null;
 
   return (
-    <div className='discovery-header flex flex-col gap-7 px-4 pb-4 pt-3 sm:gap-8 sm:px-6 sm:pt-4'>
+    <div className='discovery-header flex flex-col gap-6 px-4 pb-4 pt-3 sm:gap-7 sm:px-6 sm:pt-4'>
       {continueReading.length > 0 && (
         <Section title={_('Continue Reading')}>
           <HorizontalRail>
@@ -187,7 +187,7 @@ interface SectionProps {
 }
 
 const Section: React.FC<SectionProps> = ({ title, description, children }) => (
-  <section className='flex flex-col gap-3.5'>
+  <section className='flex flex-col gap-3'>
     <div className='flex flex-col gap-1'>
       <h2 className='text-bold-in-eink text-base-content flex items-center gap-2.5 text-xl font-bold tracking-tight'>
         {/* Small accent bar gives the section title presence and a controlled
@@ -203,7 +203,7 @@ const Section: React.FC<SectionProps> = ({ title, description, children }) => (
 );
 
 const SubRail: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
-  <div className='flex flex-col gap-2.5'>
+  <div className='flex flex-col gap-2'>
     <h3 className='text-base-content/75 text-sm font-semibold'>{title}</h3>
     {children}
   </div>
@@ -218,9 +218,10 @@ const SubRail: React.FC<{ title: string; children: React.ReactNode }> = ({ title
 const HorizontalRail: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div
     className={clsx(
-      // Wider trailing "peek" (pe-10) leaves the next card clearly half-visible
-      // as a scroll affordance; the extra gap keeps the enlarged cards breathing.
-      'flex gap-4 pb-2 pe-10 sm:gap-5',
+      // Trailing "peek" (pe-8) leaves the next card partly visible as a scroll
+      // affordance; the snug gap keeps the compact cards reading as one tidy rail
+      // (weread density) instead of drifting apart.
+      'flex gap-3 pb-2 pe-8 sm:gap-4',
       'eink:flex-wrap eink:overflow-x-visible eink:pe-0 overflow-x-auto',
     )}
   >
@@ -242,14 +243,14 @@ const CompactBookCard: React.FC<CompactBookCardProps> = ({ book, onOpenBook, pro
       onClick={() => onOpenBook(book)}
       aria-label={book.title}
       className={clsx(
-        'group flex w-44 shrink-0 items-center gap-3 sm:w-52',
-        'eink-bordered border-base-200 bg-base-100 rounded-xl border p-3',
+        'group flex w-44 shrink-0 items-center gap-2.5 sm:w-48',
+        'eink-bordered border-base-200 bg-base-100 rounded-xl border p-2.5',
         'not-eink:shadow-sm not-eink:hover:shadow-md hover:bg-base-200/60',
         'transition-all duration-150',
         'focus-visible:ring-base-content/15 focus-visible:outline-none focus-visible:ring-2',
       )}
     >
-      <div className='bookitem-main not-eink:shadow-sm relative aspect-[28/41] w-12 shrink-0 overflow-hidden rounded-md'>
+      <div className='bookitem-main not-eink:shadow-sm relative aspect-[28/41] w-11 shrink-0 overflow-hidden rounded-md'>
         <BookCover book={book} mode='grid' coverFit='crop' imageClassName='rounded-md' />
       </div>
       <div className='flex min-w-0 flex-1 flex-col items-start gap-1'>
@@ -293,7 +294,9 @@ interface LargeBookCardProps {
 }
 
 const LargeBookCard: React.FC<LargeBookCardProps> = ({ book, onOpenBook, onShowDetails }) => (
-  <div className='flex w-32 shrink-0 flex-col gap-2 sm:w-40'>
+  // Compact weread-scale cover (~96px → ~112px) so a 2-book sub-rail no longer
+  // leaves a gaping void and every rail reads at the same tidy density.
+  <div className='flex w-24 shrink-0 flex-col gap-1.5 sm:w-28'>
     <button
       type='button'
       onClick={() => onOpenBook(book)}
@@ -304,9 +307,9 @@ const LargeBookCard: React.FC<LargeBookCardProps> = ({ book, onOpenBook, onShowD
       aria-label={book.title}
       className={clsx(
         'bookitem-main relative aspect-[28/41] w-full overflow-hidden rounded-lg',
-        // Colored themes lift + slightly enlarge on hover for a tactile, glossy
+        // Colored themes get a soft shadow + a gentle hover lift for a tactile
         // shelf feel; e-ink no-ops the transform/shadow and keeps its 1px border.
-        'not-eink:shadow-md not-eink:hover:-translate-y-1 not-eink:hover:scale-[1.02] not-eink:hover:shadow-xl',
+        'not-eink:shadow not-eink:hover:-translate-y-0.5 not-eink:hover:shadow-lg',
         'transition-all duration-200 ease-out',
         'focus-visible:ring-base-content/15 focus-visible:outline-none focus-visible:ring-2',
       )}
@@ -315,14 +318,14 @@ const LargeBookCard: React.FC<LargeBookCardProps> = ({ book, onOpenBook, onShowD
         book={book}
         mode='grid'
         coverFit='crop'
-        imageClassName='rounded-lg not-eink:shadow-md'
+        imageClassName='rounded-lg not-eink:shadow'
       />
     </button>
-    <span className='text-base-content line-clamp-2 text-sm font-semibold leading-snug'>
+    <span className='text-base-content line-clamp-2 text-xs font-semibold leading-snug sm:text-sm'>
       {book.title}
     </span>
     {book.author && (
-      <span className='text-base-content/55 -mt-0.5 line-clamp-1 text-xs leading-tight'>
+      <span className='text-base-content/55 -mt-0.5 line-clamp-1 text-[11px] leading-tight'>
         {formatAuthors(book.author, book.primaryLanguage)}
       </span>
     )}
