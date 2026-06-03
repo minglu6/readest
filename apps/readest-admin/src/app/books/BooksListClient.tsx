@@ -48,9 +48,10 @@ interface Props {
   collectionIdsByBook?: Record<string, string[]>;
 }
 
-// Grid-friendly page size — a 5-wide grid fills cleanly at 10/15/20; 15 keeps
-// the page short while still showing three rows on a wide screen.
-const PAGE_SIZE = 15;
+// Grid-friendly page size — the WeChat-Reading-style dense grid runs up to 7
+// columns on a wide screen; 28 fills four clean rows there while staying short
+// on smaller breakpoints.
+const PAGE_SIZE = 28;
 
 /** Chip-bar filter selection — a sentinel or a concrete collection id. */
 type CollectionFilter = 'all' | 'ungrouped' | { collectionId: string };
@@ -406,7 +407,7 @@ export default function BooksListClient({
         </section>
       ) : (
         <section
-          className='grid grid-cols-2 gap-4 rounded-lg p-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5'
+          className='grid grid-cols-3 gap-x-4 gap-y-6 rounded-lg p-4 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7'
           style={{
             // Extremely light warm wash + a hair of inset warm shading at the
             // bottom — enough to suggest "shelf" without looking like a texture.

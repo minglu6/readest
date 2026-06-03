@@ -115,7 +115,9 @@ describe('<BooksListClient /> card grid', () => {
     expect(screen.getByText('封面占位')).toBeTruthy();
   });
 
-  it('renders the SecrecyBadge on each card', () => {
+  it('shows the secrecy corner badge only for non-公开 books', () => {
+    // WeChat-Reading-style cards keep the resting tile clean: 公开 (level 0)
+    // hides the badge entirely; only elevated levels (>0) show a corner badge.
     const books = [
       makeBook({
         id: 'a',
@@ -145,22 +147,24 @@ describe('<BooksListClient /> card grid', () => {
       }),
     ];
     render(<BooksListClient initialBooks={books} />);
-    expect(screen.getByText(getSecrecyLabel(0))).toBeTruthy();
+    // 公开 (level 0) no longer renders a badge — keeps the card clean.
+    expect(screen.queryByText(getSecrecyLabel(0))).toBeNull();
+    // 核心 (level 3) still gets its corner badge.
     expect(screen.getByText(getSecrecyLabel(3))).toBeTruthy();
   });
 
-  it('paginates at 15 per page', () => {
-    const books = Array.from({ length: 17 }, (_, i) =>
+  it('paginates at 28 per page', () => {
+    const books = Array.from({ length: 30 }, (_, i) =>
       makeBook({ id: `b${i + 1}`, title: `Title ${String(i + 1).padStart(2, '0')}` }),
     );
     render(<BooksListClient initialBooks={books} />);
     expect(screen.queryByText('Title 01')).toBeTruthy();
-    expect(screen.queryByText('Title 15')).toBeTruthy();
-    expect(screen.queryByText('Title 16')).toBeNull();
+    expect(screen.queryByText('Title 28')).toBeTruthy();
+    expect(screen.queryByText('Title 29')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: '2' }));
-    expect(screen.queryByText('Title 16')).toBeTruthy();
-    expect(screen.queryByText('Title 17')).toBeTruthy();
+    expect(screen.queryByText('Title 29')).toBeTruthy();
+    expect(screen.queryByText('Title 30')).toBeTruthy();
     expect(screen.queryByText('Title 01')).toBeNull();
   });
 

@@ -1,23 +1,25 @@
 'use client';
 /**
- * `<BookCard />` — a single book tile in the admin books grid (Dify-knowledge-
- * base style + a light bookshelf feel).
+ * `<BookCard />` — a single book tile in the admin books grid, restyled to the
+ * dense, cover-first WeChat-Reading (微读) shelf look.
  *
- * Replaces the old SGTP table row. Shows the real cover (presigned MinIO URL,
- * 3:4 ratio) or a neutral placeholder, the title + author, a meta line
- * (format · size · secrecy badge), the book's 书单 chips, a select checkbox, and
- * a `⋯` action menu (详情 / 下载 / 编辑 / 加入书单).
+ * The cover is the visual subject (3:4, light book-spine shadow). Below it sits
+ * only the title (≤2 lines) + author (1 line, muted) — no permanent meta row.
+ * Admin chrome stays out of the way until you reach for it:
+ *   - The multi-select checkbox (top-left) and the `⋯` action menu (top-right)
+ *     are **hover-revealed** (the checkbox also stays visible while selected).
+ *   - Secrecy is a **tiny corner badge** shown only for non-公开 books
+ *     (`secrecyLevel > 0`); public books stay clean.
+ *   - 书单 membership floats up as a small chip row over the cover bottom **on
+ *     hover** only, so the resting card stays uncluttered.
  *
  * Visual contract: SGTP tokens drive the structural colors. The "bookshelf"
- * texture (a faint warm wood divider rendered by the parent grid + a soft cover
- * shadow here) is the only place we allow a sliver of custom color — the card
- * is treated as an atomic visual component, kept deliberately light so it reads
- * as "clean shelf", not heavy skeuomorphism. Chinese labels come from
- * `libs/business.ts`.
+ * texture (a soft cover shadow here) is the only place we allow a sliver of
+ * custom color — the card is treated as an atomic visual component, kept
+ * deliberately light. Chinese labels come from `libs/business.ts`.
  */
 import { useEffect, useId, useRef, useState } from 'react';
 import { COLLECTION_LABELS, type SecrecyLevel } from '@/libs/business';
-import { formatBytes } from '@/libs/format';
 import SecrecyBadge from './SecrecyBadge';
 import { DetailIcon, DownloadIcon, EditIcon, MoreIcon, PlusIcon } from './icons';
 
@@ -50,8 +52,6 @@ export default function BookCard({
   id,
   title,
   author,
-  format,
-  fileSize,
   secrecyLevel,
   coverUrl,
   collections,
@@ -82,135 +82,150 @@ export default function BookCard({
     };
   }, [menuOpen]);
 
-  return (
-    <article
-      className={[
-        'bg-surface group relative flex flex-col rounded-lg border p-3 transition-colors',
-        selected ? 'border-primary' : 'border-border-light hover:border-border',
-      ].join(' ')}
-    >
-      {/* Select checkbox — top-left, always visible so multi-select is obvious. */}
-      <label
-        htmlFor={checkboxId}
-        className='bg-surface/80 absolute left-2 top-2 z-10 inline-flex cursor-pointer items-center rounded-sm p-1'
-      >
-        <input
-          id={checkboxId}
-          type='checkbox'
-          aria-label={`选择 ${title}`}
-          checked={selected}
-          onChange={onToggleSelect}
-          className='border-border accent-primary h-4 w-4 rounded-sm border'
-        />
-      </label>
+  // Secrecy is shown only for non-公开 books (level > 0). Public stays clean.
+  const showSecrecy = secrecyLevel > 0;
 
-      {/* Action menu — top-right `⋯`. */}
-      <div ref={menuRef} className='absolute right-2 top-2 z-10'>
-        <button
-          type='button'
-          aria-label={`${title} 操作`}
-          aria-haspopup='menu'
-          aria-expanded={menuOpen}
-          onClick={() => setMenuOpen((v) => !v)}
-          className='text-text-tip hover:text-primary bg-surface/80 inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[#FFF1E5]'
+  return (
+    <article className='group relative flex flex-col'>
+      {/* Cover frame — the visual subject. Hover-only chrome lives inside. */}
+      <div className='relative'>
+        {/* Cover — real presigned image or a neutral placeholder. 3:4 ratio. */}
+        {coverUrl ? (
+          // biome-ignore lint/performance/noImgElement: presigned MinIO URLs are short-lived + external; next/image optimization is not configured for them.
+          <img
+            src={coverUrl}
+            alt={`${title} 封面`}
+            className='aspect-[3/4] w-full rounded-md bg-[#F9F9FB] object-cover shadow-[0_4px_10px_-5px_rgba(56,63,76,0.35)]'
+          />
+        ) : (
+          <div className='flex aspect-[3/4] w-full items-center justify-center rounded-md bg-[#F9F9FB] shadow-[0_4px_10px_-5px_rgba(56,63,76,0.2)]'>
+            <span className='text-caption text-text-tip'>封面占位</span>
+          </div>
+        )}
+
+        {/* Select checkbox — top-left. Hover-revealed; stays visible while
+            selected so the multi-select state is never ambiguous. */}
+        <label
+          htmlFor={checkboxId}
+          className={[
+            'bg-surface/85 absolute left-1.5 top-1.5 z-10 inline-flex cursor-pointer items-center rounded-sm p-0.5 backdrop-blur-sm transition-opacity',
+            selected ? 'opacity-100' : 'opacity-0 focus-within:opacity-100 group-hover:opacity-100',
+          ].join(' ')}
         >
-          <MoreIcon width={18} height={18} />
-        </button>
-        {menuOpen ? (
-          <div
-            role='menu'
-            className='border-border-light bg-surface absolute right-0 top-8 z-20 w-32 overflow-hidden rounded-md border py-1 shadow-[0_4px_16px_rgba(56,63,76,0.12)]'
+          <input
+            id={checkboxId}
+            type='checkbox'
+            aria-label={`选择 ${title}`}
+            checked={selected}
+            onChange={onToggleSelect}
+            className='border-border accent-primary h-4 w-4 rounded-sm border'
+          />
+        </label>
+
+        {/* Secrecy corner badge — bottom-left, tiny, only for non-公开. */}
+        {showSecrecy ? (
+          <div className='absolute bottom-1.5 left-1.5 z-10 origin-bottom-left scale-[0.78]'>
+            <SecrecyBadge level={secrecyLevel} />
+          </div>
+        ) : null}
+
+        {/* Action menu — top-right `⋯`. Hover-revealed (kept visible while the
+            menu is open so it doesn't vanish under the pointer). */}
+        <div
+          ref={menuRef}
+          className={[
+            'absolute right-1.5 top-1.5 z-20 transition-opacity',
+            menuOpen ? 'opacity-100' : 'opacity-0 focus-within:opacity-100 group-hover:opacity-100',
+          ].join(' ')}
+        >
+          <button
+            type='button'
+            aria-label={`${title} 操作`}
+            aria-haspopup='menu'
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((v) => !v)}
+            className='text-text-tip hover:text-primary bg-surface/85 inline-flex h-6 w-6 items-center justify-center rounded-md backdrop-blur-sm transition-colors hover:bg-[#FFF1E5]'
           >
-            <a
-              role='menuitem'
-              href={`/books/${id}`}
-              className='text-body-sm text-text-primary flex items-center gap-2 px-3 py-1.5 hover:bg-[#F9F9FB]'
+            <MoreIcon width={16} height={16} />
+          </button>
+          {menuOpen ? (
+            <div
+              role='menu'
+              className='border-border-light bg-surface absolute right-0 top-7 z-30 w-32 overflow-hidden rounded-md border py-1 shadow-[0_4px_16px_rgba(56,63,76,0.12)]'
             >
-              <DetailIcon width={16} height={16} />
-              详情
-            </a>
-            <a
-              role='menuitem'
-              href={`/opds/v1/books/${id}/file`}
-              className='text-body-sm text-text-primary flex items-center gap-2 px-3 py-1.5 hover:bg-[#F9F9FB]'
-            >
-              <DownloadIcon width={16} height={16} />
-              下载
-            </a>
-            <button
-              type='button'
-              role='menuitem'
-              onClick={() => {
-                setMenuOpen(false);
-                onEdit();
-              }}
-              className='text-body-sm text-text-primary flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-[#F9F9FB]'
-            >
-              <EditIcon width={16} height={16} />
-              编辑
-            </button>
-            <button
-              type='button'
-              role='menuitem'
-              onClick={() => {
-                setMenuOpen(false);
-                onAddToCollection();
-              }}
-              className='text-body-sm text-text-primary flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-[#F9F9FB]'
-            >
-              <PlusIcon width={16} height={16} />
-              {COLLECTION_LABELS.addToCollection}
-            </button>
+              <a
+                role='menuitem'
+                href={`/books/${id}`}
+                className='text-body-sm text-text-primary flex items-center gap-2 px-3 py-1.5 hover:bg-[#F9F9FB]'
+              >
+                <DetailIcon width={16} height={16} />
+                详情
+              </a>
+              <a
+                role='menuitem'
+                href={`/opds/v1/books/${id}/file`}
+                className='text-body-sm text-text-primary flex items-center gap-2 px-3 py-1.5 hover:bg-[#F9F9FB]'
+              >
+                <DownloadIcon width={16} height={16} />
+                下载
+              </a>
+              <button
+                type='button'
+                role='menuitem'
+                onClick={() => {
+                  setMenuOpen(false);
+                  onEdit();
+                }}
+                className='text-body-sm text-text-primary flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-[#F9F9FB]'
+              >
+                <EditIcon width={16} height={16} />
+                编辑
+              </button>
+              <button
+                type='button'
+                role='menuitem'
+                onClick={() => {
+                  setMenuOpen(false);
+                  onAddToCollection();
+                }}
+                className='text-body-sm text-text-primary flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-[#F9F9FB]'
+              >
+                <PlusIcon width={16} height={16} />
+                {COLLECTION_LABELS.addToCollection}
+              </button>
+            </div>
+          ) : null}
+        </div>
+
+        {/* 书单 chips — float over the cover bottom on hover only, so the resting
+            card stays clean. Hidden entirely when the book is in no collection. */}
+        {collections.length > 0 ? (
+          <div className='absolute inset-x-0 bottom-0 z-10 flex flex-wrap gap-1 rounded-b-md bg-gradient-to-t from-black/55 to-transparent p-1.5 opacity-0 transition-opacity group-hover:opacity-100'>
+            {collections.map((c) => (
+              <span
+                key={c.id}
+                className='text-caption inline-flex items-center gap-1 rounded bg-white/85 px-1.5 py-0.5 text-[#383F4C] backdrop-blur-sm'
+              >
+                <span className='max-w-[6rem] truncate'>{c.name}</span>
+                {c.isFeatured ? (
+                  <span className='text-primary border-primary rounded border px-1 leading-none'>
+                    {COLLECTION_LABELS.featured}
+                  </span>
+                ) : null}
+              </span>
+            ))}
           </div>
         ) : null}
       </div>
 
-      {/* Cover — real presigned image or a neutral placeholder. 3:4 ratio. */}
-      {coverUrl ? (
-        // biome-ignore lint/performance/noImgElement: presigned MinIO URLs are short-lived + external; next/image optimization is not configured for them.
-        <img
-          src={coverUrl}
-          alt={`${title} 封面`}
-          className='mb-3 aspect-[3/4] w-full rounded-md bg-[#F9F9FB] object-contain shadow-[0_6px_14px_-6px_rgba(56,63,76,0.35)]'
-        />
-      ) : (
-        <div className='mb-3 flex aspect-[3/4] w-full items-center justify-center rounded-md bg-[#F9F9FB] shadow-[0_6px_14px_-6px_rgba(56,63,76,0.2)]'>
-          <span className='text-caption text-text-tip'>封面占位</span>
-        </div>
-      )}
-
-      {/* Title (≤2 lines) + author. */}
-      <h3 className='text-body-sm text-text-primary line-clamp-2 font-medium' title={title}>
+      {/* Title (≤2 lines) + author — the only resting text. */}
+      <h3 className='text-caption text-text-primary mt-2 line-clamp-2 font-medium' title={title}>
         {title}
       </h3>
-      {author ? <p className='text-caption text-text-tip mt-0.5 truncate'>{author}</p> : null}
-
-      {/* Meta line: format · size · secrecy badge. */}
-      <div className='text-caption text-text-secondary mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1'>
-        <span>{format}</span>
-        <span aria-hidden='true'>·</span>
-        <span>{formatBytes(fileSize)}</span>
-        <SecrecyBadge level={secrecyLevel} />
-      </div>
-
-      {/* 书单 chips — small, featured ones tagged. Hidden when the book is in
-          no collection (keeps the card clean). */}
-      {collections.length > 0 ? (
-        <div className='mt-2 flex flex-wrap gap-1'>
-          {collections.map((c) => (
-            <span
-              key={c.id}
-              className='border-border-light bg-table-head-background text-caption text-text-secondary inline-flex items-center gap-1 rounded px-1.5 py-0.5'
-            >
-              <span className='max-w-[7rem] truncate'>{c.name}</span>
-              {c.isFeatured ? (
-                <span className='text-primary border-primary rounded border px-1 leading-none'>
-                  {COLLECTION_LABELS.featured}
-                </span>
-              ) : null}
-            </span>
-          ))}
-        </div>
+      {author ? (
+        <p className='text-caption text-text-tip mt-0.5 truncate' title={author}>
+          {author}
+        </p>
       ) : null}
     </article>
   );
