@@ -153,18 +153,18 @@ describe('<BooksListClient /> card grid', () => {
     expect(screen.getByText(getSecrecyLabel(3))).toBeTruthy();
   });
 
-  it('paginates at 28 per page', () => {
-    const books = Array.from({ length: 30 }, (_, i) =>
+  it('paginates at 40 per page', () => {
+    const books = Array.from({ length: 42 }, (_, i) =>
       makeBook({ id: `b${i + 1}`, title: `Title ${String(i + 1).padStart(2, '0')}` }),
     );
     render(<BooksListClient initialBooks={books} />);
     expect(screen.queryByText('Title 01')).toBeTruthy();
-    expect(screen.queryByText('Title 28')).toBeTruthy();
-    expect(screen.queryByText('Title 29')).toBeNull();
+    expect(screen.queryByText('Title 40')).toBeTruthy();
+    expect(screen.queryByText('Title 41')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: '2' }));
-    expect(screen.queryByText('Title 29')).toBeTruthy();
-    expect(screen.queryByText('Title 30')).toBeTruthy();
+    expect(screen.queryByText('Title 41')).toBeTruthy();
+    expect(screen.queryByText('Title 42')).toBeTruthy();
     expect(screen.queryByText('Title 01')).toBeNull();
   });
 

@@ -86,7 +86,9 @@ export default function BookCard({
   const showSecrecy = secrecyLevel > 0;
 
   return (
-    <article className='group relative flex flex-col'>
+    // `max-w-[8.5rem]` caps the tile (~136px) so a sparse final row can't
+    // stretch a single cell wide and blow the cover up; the grid centers it.
+    <article className='group relative mx-auto flex w-full max-w-[8.5rem] flex-col'>
       {/* Cover frame — the visual subject. Hover-only chrome lives inside. */}
       <div className='relative'>
         {/* Cover — real presigned image or a neutral placeholder. 3:4 ratio. */}
@@ -218,12 +220,16 @@ export default function BookCard({
         ) : null}
       </div>
 
-      {/* Title (≤2 lines) + author — the only resting text. */}
-      <h3 className='text-caption text-text-primary mt-2 line-clamp-2 font-medium' title={title}>
+      {/* Title (≤2 lines) + author — the only resting text. Sized down a notch
+          to match the denser ~120px tile. */}
+      <h3
+        className='text-text-primary mt-1.5 line-clamp-2 text-[11px] font-medium leading-snug'
+        title={title}
+      >
         {title}
       </h3>
       {author ? (
-        <p className='text-caption text-text-tip mt-0.5 truncate' title={author}>
+        <p className='text-text-tip mt-0.5 truncate text-[10px] leading-tight' title={author}>
           {author}
         </p>
       ) : null}
