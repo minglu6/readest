@@ -37,9 +37,29 @@ import { useThemeStore } from '@/store/themeStore';
  * watermark on the bookshelf / detail / cover view. Reader only.
  */
 
-const PATTERN_WIDTH = 200;
-const PATTERN_HEIGHT = 100;
-const FONT_SIZE = 14;
+// Pattern tile geometry. The previous implementation used a single <text>
+// inside one 200×100 tile rotated -30°: after rotation the text only covered
+// a thin diagonal band of the tile, so CSS `repeat` reproduced the band *and*
+// the surrounding emptiness → the reading area looked sparse with big blank
+// gaps in the middle (the reported bug).
+//
+// The fix fills every tile densely with a regular lattice of text, then
+// rotates the whole pattern via `patternTransform`. Because the lattice is the
+// repeating unit and the rotation is applied to the entire (already-tiled)
+// plane — not per tile — the result tiles seamlessly: text crossing a tile
+// edge continues into the neighbouring tile with no visible seam.
+//
+// The lattice is brick-offset (every other row shifted by half a column) so
+// diagonal runs interlock and there are no straight blank channels between
+// columns once rotated.
+const COL_GAP = 150; // horizontal period of the text lattice (px)
+const ROW_GAP = 44; // vertical period of the text lattice (px)
+// Tile holds a whole number of lattice cells; two columns × four rows keeps the
+// data-URI small while guaranteeing the tile itself is fully populated.
+const PATTERN_WIDTH = COL_GAP * 2; // 300
+const PATTERN_HEIGHT = ROW_GAP * 4; // 176
+const TEXT_BASELINE_OFFSET = 14; // baseline nudge so text sits inside its row
+const FONT_SIZE = 13;
 const FILL_OPACITY = 0.08;
 
 // Match the canonical inline style so the MutationObserver can re-apply
@@ -65,15 +85,41 @@ const escapeHtml = (input: string): string =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
+// Build a brick-offset lattice of <text> elements that fully populate one
+// pattern tile. Each row is shifted by half a column relative to the previous
+// one, and rows/columns are over-drawn by one cell beyond the tile bounds so a
+// glyph straddling an edge is also painted on the opposite edge — the pattern
+// then tiles with no seam.
+const buildTextLattice = (safe: string, fillColor: string): string => {
+  const cols = Math.ceil(PATTERN_WIDTH / COL_GAP);
+  const rows = Math.ceil(PATTERN_HEIGHT / ROW_GAP);
+  const texts: string[] = [];
+  // `-1 .. rows`/`cols` over-draw one ring outside the tile for seamless wrap.
+  for (let r = -1; r <= rows; r += 1) {
+    const rowOffset = (r & 1) === 0 ? 0 : COL_GAP / 2;
+    const y = r * ROW_GAP + TEXT_BASELINE_OFFSET;
+    for (let c = -1; c <= cols; c += 1) {
+      const x = c * COL_GAP + rowOffset;
+      texts.push(`<text x="${x}" y="${y}">${safe}</text>`);
+    }
+  }
+  return (
+    `<g font-size="${FONT_SIZE}" font-family="sans-serif" ` +
+    `fill="${fillColor}" fill-opacity="${FILL_OPACITY}">` +
+    texts.join('') +
+    `</g>`
+  );
+};
+
 const buildPatternUrl = (text: string, fillColor: string): string => {
   const safe = escapeHtml(text);
+  const lattice = buildTextLattice(safe, fillColor);
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${PATTERN_WIDTH}" height="${PATTERN_HEIGHT}">` +
     `<defs>` +
     `<pattern id="wm" width="${PATTERN_WIDTH}" height="${PATTERN_HEIGHT}" ` +
     `patternUnits="userSpaceOnUse" patternTransform="rotate(-30)">` +
-    `<text x="10" y="50" font-size="${FONT_SIZE}" font-family="sans-serif" ` +
-    `fill="${fillColor}" fill-opacity="${FILL_OPACITY}">${safe}</text>` +
+    lattice +
     `</pattern>` +
     `</defs>` +
     `<rect width="100%" height="100%" fill="url(#wm)"/>` +

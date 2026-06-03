@@ -161,6 +161,40 @@ describe('WatermarkOverlay', () => {
     expect(decoded).toContain('<text');
   });
 
+  it('fills the tile with a dense lattice of text so it tiles without gaps', () => {
+    // Regression: the original implementation drew a single <text> inside one
+    // rotated tile, leaving most of the tile (and therefore the reading area)
+    // blank — the watermark looked sparse with empty patches in the middle.
+    // The fix paints a multi-row / multi-column lattice that fully covers each
+    // tile, so CSS `repeat` produces a seamless, evenly-filled watermark.
+    setAuth({ userNo: 'E12345' });
+    const { container } = render(<WatermarkOverlay />);
+    const overlay = queryOverlay(container);
+    expect(overlay).not.toBeNull();
+    const decoded = decodeURIComponent(overlay!.style.backgroundImage);
+
+    const textCount = (decoded.match(/<text\b/g) ?? []).length;
+    // Many text instances (a 2D lattice with an over-drawn wrap ring), not one.
+    expect(textCount).toBeGreaterThan(8);
+    // The lattice spans multiple distinct rows (varying y) and columns
+    // (varying x), confirming 2D coverage rather than a single diagonal band.
+    const ys = new Set([...decoded.matchAll(/<text[^>]*\sy="(-?\d+)"/g)].map((m) => m[1]));
+    const xs = new Set([...decoded.matchAll(/<text[^>]*\sx="(-?\d+)"/g)].map((m) => m[1]));
+    expect(ys.size).toBeGreaterThan(2);
+    expect(xs.size).toBeGreaterThan(2);
+  });
+
+  it('declares a pattern tile whose size is a whole number of lattice cells', () => {
+    // Seamlessness depends on the tile being an exact multiple of the lattice
+    // period; an off-by-a-bit tile would re-introduce a visible seam under
+    // CSS repeat. Pin the documented geometry (300×176 = 150×2 by 44×4).
+    setAuth({ userNo: 'E12345' });
+    const { container } = render(<WatermarkOverlay />);
+    const decoded = decodeURIComponent(queryOverlay(container)!.style.backgroundImage);
+    expect(decoded).toContain('<pattern id="wm" width="300" height="176"');
+    expect(decoded).toContain('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="176"');
+  });
+
   it('uses white text in dark mode and dark text in light mode', () => {
     setAuth({ userNo: 'E12345' });
     setTheme(false);
