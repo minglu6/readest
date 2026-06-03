@@ -71,8 +71,11 @@ const BookItem: React.FC<BookItemProps> = ({
     >
       <div
         className={clsx(
-          'bookitem-main relative flex aspect-[28/41] justify-center overflow-hidden rounded',
-          coverFit === 'crop' && 'shadow-md',
+          'bookitem-main relative flex aspect-[28/41] justify-center overflow-hidden rounded-md',
+          // Colored themes get a soft shadow for depth; e-ink swaps it for a
+          // crisp 1px border (`.bookitem-main` already has an eink border rule
+          // in globals.css), so the cover stays delineated without shadows.
+          coverFit === 'crop' && 'not-eink:shadow-md',
           mode === 'grid' && 'items-end',
           mode === 'list' && 'min-w-20 items-center',
           isNotDownloaded && 'opacity-70 grayscale',
@@ -83,15 +86,20 @@ const BookItem: React.FC<BookItemProps> = ({
           book={book}
           coverFit={coverFit}
           showSpine={false}
-          imageClassName='rounded shadow-md'
+          imageClassName='rounded-md not-eink:shadow-md'
         />
         {bookSelected && (
-          <div className='absolute inset-0 bg-black opacity-30 transition-opacity duration-300'></div>
+          <>
+            <div className='absolute inset-0 bg-black opacity-30 transition-opacity duration-300'></div>
+            {/* A 1px primary ring backs the checkmark so selection reads without
+                relying on the dim overlay alone (color-independent on e-ink). */}
+            <div className='border-primary pointer-events-none absolute inset-0 rounded-md border'></div>
+          </>
         )}
         {isSelectMode && (
-          <div className='absolute bottom-1 right-1'>
+          <div className='absolute bottom-1 end-1'>
             {bookSelected ? (
-              <MdCheckCircle className='fill-blue-500' />
+              <MdCheckCircle className='fill-primary' />
             ) : (
               <MdCheckCircleOutline className='fill-gray-300 drop-shadow-sm' />
             )}
@@ -101,14 +109,15 @@ const BookItem: React.FC<BookItemProps> = ({
           <div
             className={clsx(
               'absolute end-1 top-1',
-              'rounded-sm px-1.5 py-0.5',
+              'flex items-center gap-0.5 rounded-sm px-1 py-0.5',
               'bg-base-content/70 text-base-100',
               'text-[0.6em] font-medium uppercase tracking-wide',
               'pointer-events-none',
             )}
             aria-label={_('Not Downloaded')}
           >
-            {_('Not Downloaded')}
+            <LiaCloudDownloadAltSolid aria-hidden className='h-3 w-3' />
+            <span>{_('Not Downloaded')}</span>
           </div>
         )}
       </div>
@@ -122,13 +131,20 @@ const BookItem: React.FC<BookItemProps> = ({
         <div className={clsx('min-w-0 flex-1', mode === 'list' && 'flex flex-col gap-2')}>
           <h4
             className={clsx(
-              'overflow-hidden text-ellipsis font-semibold',
-              mode === 'grid' && 'block whitespace-nowrap text-[0.6em] text-xs',
+              'overflow-hidden font-semibold',
+              // Grid: 2-line clamp (weread-style) with a steady min-height so
+              // cards keep a consistent baseline whether titles are 1 or 2 lines.
+              mode === 'grid' && 'line-clamp-2 min-h-8 text-xs leading-tight',
               mode === 'list' && 'line-clamp-2 text-base',
             )}
           >
             {book.title}
           </h4>
+          {mode === 'grid' && book.author && (
+            <p className='text-neutral-content/80 mt-0.5 line-clamp-1 text-[0.65rem] leading-tight'>
+              {formatAuthors(book.author, book.primaryLanguage) || ''}
+            </p>
+          )}
           {mode === 'list' && (
             <p className='text-neutral-content line-clamp-1 text-sm'>
               {formatAuthors(book.author, book.primaryLanguage) || ''}

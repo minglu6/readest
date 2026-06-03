@@ -1,9 +1,11 @@
 import clsx from 'clsx';
 import * as React from 'react';
 import { useMemo } from 'react';
+import { PiStarFill } from 'react-icons/pi';
 
 import { Book } from '@/types/book';
 import { useTranslation } from '@/hooks/useTranslation';
+import { formatAuthors } from '@/utils/book';
 import BookCover from '@/components/BookCover';
 import {
   deriveCollections,
@@ -75,7 +77,7 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
   if (!hasAnything) return null;
 
   return (
-    <div className='discovery-header flex flex-col gap-6 px-4 pb-2 pt-2 sm:px-6'>
+    <div className='discovery-header flex flex-col gap-7 px-4 pb-4 pt-3 sm:gap-8 sm:px-6 sm:pt-4'>
       {continueReading.length > 0 && (
         <Section title={_('Continue Reading')}>
           <HorizontalRail>
@@ -137,13 +139,21 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
                 onClick={() => onSelectCollection(collection.name)}
                 className={clsx(
                   'eink-bordered group flex items-center gap-2',
-                  'border-base-200 bg-base-100 rounded-full border px-3 py-1.5',
+                  'border-base-200 bg-base-100 rounded-full border px-3.5 py-1.5',
                   'text-base-content text-sm font-medium',
-                  'transition-colors duration-150',
+                  'not-eink:shadow-sm transition-colors duration-150',
                   'hover:border-base-300 hover:bg-base-200/60',
                   'focus-visible:ring-base-content/15 focus-visible:outline-none focus-visible:ring-2',
                 )}
               >
+                {/* Featured collections carry a star icon (not color alone) so
+                    admin-curated lists stand out on monochrome e-ink too. */}
+                {collection.isFeatured && (
+                  <PiStarFill
+                    aria-label={_('Featured')}
+                    className='text-primary eink:text-base-content h-3.5 w-3.5 shrink-0'
+                  />
+                )}
                 <span className='line-clamp-1'>{collection.name}</span>
                 <span
                   className={clsx(
@@ -178,28 +188,35 @@ interface SectionProps {
 
 const Section: React.FC<SectionProps> = ({ title, description, children }) => (
   <section className='flex flex-col gap-3'>
-    <div className='flex flex-col gap-0.5'>
-      <h2 className='text-lg font-semibold tracking-tight'>{title}</h2>
-      {description && <p className='text-base-content/70 text-sm'>{description}</p>}
+    <div className='flex flex-col gap-1'>
+      <h2 className='text-bold-in-eink text-base-content text-lg font-bold tracking-tight'>
+        {title}
+      </h2>
+      {description && <p className='text-base-content/60 text-sm leading-relaxed'>{description}</p>}
     </div>
     {children}
   </section>
 );
 
 const SubRail: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
-  <div className='flex flex-col gap-2'>
-    <h3 className='text-base-content/80 text-sm font-medium'>{title}</h3>
+  <div className='flex flex-col gap-2.5'>
+    <h3 className='text-base-content/75 text-sm font-semibold'>{title}</h3>
     {children}
   </div>
 );
 
 /**
- * Horizontal scrolling rail. On e-ink (no smooth scroll, no hover scrollbars)
- * the content wraps instead so every card stays reachable.
+ * Horizontal scrolling rail. The trailing edge padding leaves a "peek" so the
+ * next card is partly visible (a scroll affordance, weread-style). On e-ink (no
+ * smooth scroll, no hover scrollbars) the content wraps instead so every card
+ * stays reachable.
  */
 const HorizontalRail: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div
-    className={clsx('flex gap-3 pb-1', 'eink:flex-wrap eink:overflow-x-visible overflow-x-auto')}
+    className={clsx(
+      'flex gap-3 pb-1 pe-6 sm:gap-4',
+      'eink:flex-wrap eink:overflow-x-visible eink:pe-0 overflow-x-auto',
+    )}
   >
     {children}
   </div>
@@ -211,33 +228,56 @@ interface CompactBookCardProps {
   progressLabel: string | null;
 }
 
-const CompactBookCard: React.FC<CompactBookCardProps> = ({ book, onOpenBook, progressLabel }) => (
-  <button
-    type='button'
-    onClick={() => onOpenBook(book)}
-    aria-label={book.title}
-    className={clsx(
-      'group flex w-36 shrink-0 items-center gap-3',
-      'eink-bordered border-base-200 bg-base-100 rounded-lg border p-2',
-      'hover:bg-base-200/60 transition-colors duration-150',
-      'focus-visible:ring-base-content/15 focus-visible:outline-none focus-visible:ring-2',
-    )}
-  >
-    <div className='bookitem-main relative aspect-[28/41] w-10 shrink-0 overflow-hidden rounded'>
-      <BookCover book={book} mode='grid' coverFit='crop' imageClassName='rounded' />
-    </div>
-    <div className='flex min-w-0 flex-1 flex-col items-start gap-0.5'>
-      <span className='text-base-content line-clamp-2 text-start text-xs font-medium'>
-        {book.title}
-      </span>
-      {progressLabel && (
-        <span className='text-base-content/70 text-xs' role='status' aria-label={progressLabel}>
-          {progressLabel}
-        </span>
+const CompactBookCard: React.FC<CompactBookCardProps> = ({ book, onOpenBook, progressLabel }) => {
+  const pct = getProgressPercentage(book);
+  return (
+    <button
+      type='button'
+      onClick={() => onOpenBook(book)}
+      aria-label={book.title}
+      className={clsx(
+        'group flex w-40 shrink-0 items-center gap-3 sm:w-44',
+        'eink-bordered border-base-200 bg-base-100 rounded-lg border p-2.5',
+        'not-eink:shadow-sm hover:bg-base-200/60 transition-colors duration-150',
+        'focus-visible:ring-base-content/15 focus-visible:outline-none focus-visible:ring-2',
       )}
-    </div>
-  </button>
-);
+    >
+      <div className='bookitem-main relative aspect-[28/41] w-11 shrink-0 overflow-hidden rounded-md'>
+        <BookCover book={book} mode='grid' coverFit='crop' imageClassName='rounded-md' />
+      </div>
+      <div className='flex min-w-0 flex-1 flex-col items-start gap-1'>
+        <span className='text-base-content line-clamp-2 text-start text-xs font-medium leading-snug'>
+          {book.title}
+        </span>
+        {/* Progress bar + label — never color/text alone (WCAG 1.4.1, e-ink). */}
+        {pct !== null && (
+          <div
+            className='flex w-full items-center gap-1.5'
+            role='progressbar'
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={pct}
+            aria-label={progressLabel ?? `${pct}%`}
+          >
+            <span
+              aria-hidden
+              className='bg-base-content/15 eink-bordered relative h-1 min-w-0 flex-1 overflow-hidden rounded-full'
+            >
+              <span
+                aria-hidden
+                className='bg-primary absolute inset-y-0 start-0 rounded-full'
+                style={{ width: `${pct}%` }}
+              />
+            </span>
+            <span className='text-base-content/60 shrink-0 text-[0.65rem] tabular-nums'>
+              {pct}%
+            </span>
+          </div>
+        )}
+      </div>
+    </button>
+  );
+};
 
 interface LargeBookCardProps {
   book: Book;
@@ -246,7 +286,7 @@ interface LargeBookCardProps {
 }
 
 const LargeBookCard: React.FC<LargeBookCardProps> = ({ book, onOpenBook, onShowDetails }) => (
-  <div className='flex w-24 shrink-0 flex-col gap-1.5 sm:w-28'>
+  <div className='flex w-28 shrink-0 flex-col gap-1.5 sm:w-32'>
     <button
       type='button'
       onClick={() => onOpenBook(book)}
@@ -256,14 +296,29 @@ const LargeBookCard: React.FC<LargeBookCardProps> = ({ book, onOpenBook, onShowD
       }}
       aria-label={book.title}
       className={clsx(
-        'bookitem-main relative aspect-[28/41] w-full overflow-hidden rounded shadow-md',
-        'transition-colors duration-150',
+        'bookitem-main relative aspect-[28/41] w-full overflow-hidden rounded-md',
+        // Colored themes lift slightly on hover; e-ink no-ops the transform and
+        // keeps its 1px border instead of a shadow.
+        'not-eink:shadow-md not-eink:hover:-translate-y-0.5 not-eink:hover:shadow-lg',
+        'transition-all duration-150',
         'focus-visible:ring-base-content/15 focus-visible:outline-none focus-visible:ring-2',
       )}
     >
-      <BookCover book={book} mode='grid' coverFit='crop' imageClassName='rounded shadow-md' />
+      <BookCover
+        book={book}
+        mode='grid'
+        coverFit='crop'
+        imageClassName='rounded-md not-eink:shadow-md'
+      />
     </button>
-    <span className='text-base-content line-clamp-2 text-xs font-medium'>{book.title}</span>
+    <span className='text-base-content line-clamp-2 text-xs font-medium leading-snug'>
+      {book.title}
+    </span>
+    {book.author && (
+      <span className='text-base-content/60 -mt-0.5 line-clamp-1 text-[0.65rem] leading-tight'>
+        {formatAuthors(book.author, book.primaryLanguage)}
+      </span>
+    )}
   </div>
 );
 

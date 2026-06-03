@@ -1,0 +1,392 @@
+{
+  "summary": "Deep research harness — fan-out web searches, fetch sources, adversarially verify claims, synthesize a cited report.",
+  "agentCount": 108,
+  "logs": [
+    "Q: 如何把一个电子书阅读 App 的「书库/书架」页面(library/bookshelf 主页)设计得更美观、现代、易用，体验贴近微信读书？\n\n落地上下文（请让建…",
+    "Decomposed into 6 angles: 竞品信息架构拆解 (微信读书/Apple Books/Kindle), 书卡/封面网格栅格规范 (尺寸/列数/响应式), Tailwind + DaisyUI 卡片网格实现, 护眼浅色基调 + 强调色克制 + surface 分级, E-ink 墨水屏 + 深色/护眼 + 无障碍对比度, 空状态/骨架屏/错误态微交互",
+    "竞品信息架构拆解 (微信读书/Apple Books/Kindle): 6 results",
+    "书卡/封面网格栅格规范 (尺寸/列数/响应式): 6 results",
+    "Tailwind + DaisyUI 卡片网格实现: 6 results",
+    "护眼浅色基调 + 强调色克制 + surface 分级: 6 results",
+    "E-ink 墨水屏 + 深色/护眼 + 无障碍对比度: 6 results",
+    "空状态/骨架屏/错误态微交互: 6 results",
+    "Tailwind + DaisyUI 卡片网格实现: 3 novel (3 filtered)",
+    "护眼浅色基调 + 强调色克制 + surface 分级: 3 novel (3 filtered)",
+    "E-ink 墨水屏 + 深色/护眼 + 无障碍对比度: 3 novel (3 filtered)",
+    "空状态/骨架屏/错误态微交互: 4 novel (2 filtered)",
+    "Fetched 25 sources → 115 claims → verifying top 25",
+    "\"DaisyUI's card component is composed of structural…\": 2-1 ✓",
+    "\"Tailwind's grid-cols-<number> utility (e.g. grid-c…\": 3-0 ✓",
+    "\"DaisyUI provides a card-border modifier class that…\": 2-1 ✓",
+    "\"Responsive column counts are achieved by prefixing…\": 3-0 ✓",
+    "\"GNOME HIG recommends apps default to the light UI …\": 3-0 ✓",
+    "\"Adwaita defines a layered light-mode surface hiera…\": 3-0 ✓",
+    "\"Custom styling should be kept to a minimum, and de…\": 3-0 ✓",
+    "parallel[0] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[1] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[2] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "\"WCAG 2.2 Success Criterion 2.5.8 requires that poi…\": 0-0 (3 abstain) ✗",
+    "\"Color must never be the only means of conveying in…\": 3-0 ✓",
+    "parallel[0] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[1] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[2] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "\"Empty states must communicate system status rather…\": 0-0 (3 abstain) ✗",
+    "parallel[0] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[1] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[2] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "\"Empty states should display a brief, explicit syst…\": 0-0 (3 abstain) ✗",
+    "parallel[0] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[1] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[2] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "\"Empty states should include a direct actionable pa…\": 0-0 (3 abstain) ✗",
+    "parallel[0] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[1] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[2] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "\"If a page takes less than 1 second to load, neithe…\": 0-0 (3 abstain) ✗",
+    "parallel[0] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[1] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[2] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "\"Spinners (wait animations) are best for waits of r…\": 0-0 (3 abstain) ✗",
+    "parallel[0] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[1] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[2] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "\"Progress bars are strongly recommended for any loa…\": 0-0 (3 abstain) ✗",
+    "parallel[0] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[1] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[2] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "\"The Library page organizes content into top tabs l…\": 0-0 (3 abstain) ✗",
+    "parallel[0] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[1] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[2] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "\"Brand/accent color should be used sparingly (on bu…\": 0-0 (3 abstain) ✗",
+    "parallel[0] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[1] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[2] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "\"Google Play Books organizes the library page with …\": 0-0 (3 abstain) ✗",
+    "parallel[0] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[1] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[2] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "\"Skeleton screens (placeholder previews of content …\": 0-0 (3 abstain) ✗",
+    "parallel[0] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[1] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[2] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "\"Skeleton screens should mimic the actual page layo…\": 0-0 (3 abstain) ✗",
+    "parallel[0] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[1] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[2] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "\"Skeleton screens are most appropriate for content-…\": 0-0 (3 abstain) ✗",
+    "\"Use lighter neutral colors on surfaces to highligh…\": 3-0 ✓",
+    "parallel[0] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[1] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[2] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "\"微信读书书架页将信息架构分为三大模块：顶部导航(搜索框+加号同步/导入+分区筛选)、书架管理、书单管…\": 0-0 (3 abstain) ✗",
+    "parallel[0] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[1] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[2] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "\"Amazon KDP's recommended standard ebook cover size…\": 0-0 (3 abstain) ✗",
+    "parallel[1] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "parallel[2] failed: agent({schema}): subagent completed without calling StructuredOutput (after 2 in-conversation nudges)",
+    "\"Focus state should not change the control's fill c…\": 1-0 (2 abstain) ✗",
+    "Verify done: 25 claims → 9 confirmed, 16 killed"
+  ],
+  "result": {
+    "question": "如何把一个电子书阅读 App 的「书库/书架」页面(library/bookshelf 主页)设计得更美观、现代、易用，体验贴近微信读书？\n\n落地上下文（请让建议可直接套用）：技术栈 Next.js + Tailwind CSS + DaisyUI，设计语言对标 GNOME Adwaita、主色为橙色 #FF9233，必须兼容 E-ink 墨水屏（无阴影/渐变、需 1px 实线边框）与 RTL（逻辑属性）。当前页面已有：顶部大搜索框、书籍封面网格(Virtuoso 虚拟滚动)、以及发现分区(继续阅读 / 推荐书目=精选书单+最新上架 / 按书单浏览)。\n\n请研究并给出可执行的设计改进建议，覆盖：\n(1) 书架封面网格与书卡设计：封面尺寸比例/网格列数与响应式断点/间距/圆角/立体书脊与阴影/hover 与选中态/书名作者排版/进度与\"未读\"标识；\n(2) 发现/首页信息架构与分区：参照微信读书首页与书架、Apple Books、Kindle、Google Play Books 的分区组织、横向滚动 rail、推荐位呈现；\n(3) 配色、排版、视觉层级与留白：浅色护眼基调、强调色克制使用、字号层级、卡片与背景的 surface 分级；\n(4) 空状态、加载骨架屏、错误态的设计；\n(5) 深色/护眼/E-ink 模式与无障碍(对比度、可点击区域)。\n\n参照对象：微信读书、Apple Books、Kindle、Google Play Books，以及现代 bookshelf/library UI、Tailwind/DaisyUI 卡片网格、电子书阅读器 UX 的公开设计最佳实践。产出按主题归类、可直接转成实现清单的建议。",
+    "summary": "把书架/书库页面做得贴近微信读书且兼容当前技术栈(Next.js + Tailwind + DaisyUI)与约束(Adwaita 设计语言、橙色 #FF9233 主色、E-ink 兼容、RTL)，核心是用「token/变量驱动 + 克制强调色 + 分级浅色 surface + 用边框而非阴影做层级」的方式重建视觉体系：DaisyUI 的 card/card-body/card-title/card-actions 结构正好映射书卡，配合 card-border 实现 E-ink 需要的 1px 实线边框替代阴影；封面网格用 Tailwind grid-cols-N + 断点变体(grid-cols-2 sm:grid-cols-3 ... lg:grid-cols-6)做移动到桌面的响应式列数。视觉层级遵循 Adwaita 的浅色 surface 配方(窗口 #fafafb、内容/卡片 #ffffff、侧栏 #ebebed)并用「更浅的中性色突出主焦点区」(Fluent 2)制造留白与分级。配色/主题严格走 GNOME HIG：默认浅色、深色作为可选项、custom 样式最小化并复用现有 style class 与 color 变量(自动适配 light/dark/high-contrast)，强调色克制。无障碍与 E-ink 的硬约束是「颜色绝不能作为唯一信息载体」——进度/未读标识必须同时用图标/形状/位置/文字表达。下列发现可直接转成实现清单。空状态/骨架屏/加载阈值的具体数值类建议在本轮验证中未能存活，需另行确认。",
+    "findings": [
+      {
+        "claim": "书卡组件直接复用 DaisyUI card 结构并用 card-border 替代阴影满足 E-ink 1px 实线边框需求。card(容器)/card-body(内容)/card-title(书名)/card-actions(操作按钮区) 四个子类正好映射书卡的封面容器、书名、作者/元信息、操作区；封面图应放在独立的 <figure> 元素里(而非 card 类本身)，作者/元信息没有专属类、直接放在 card-body 内。card-border 为 v5 类名(v4 是 card-bordered)，其边框宽度来自主题 --border 变量(默认 1px)、默认实线，因此在默认主题下即得到 1px 实线边框；DaisyUI 实线为默认、虚线是另一个 card-dash 类。",
+        "confidence": "high",
+        "sources": ["https://daisyui.com/components/card/"],
+        "evidence": "DaisyUI 官方文档原文: 'A card component has a figure, a body part, and inside body there are title and actions parts.' 以及 'card-border (Style) – Adds border to <card>'。两条 claim 均 2-1 通过，验证者实测 WebFetch 确认四个子类与 card-border 存在且语义一致(v5)。注意点: card 是最外层包裹器、封面在 figure 中；若主题把 --border 改成非 1px 则边框非 1px；v4 项目须用 card-bordered。",
+        "vote": "2-1 (×2 merged)"
+      },
+      {
+        "claim": "封面网格用 Tailwind 原生 grid 工具实现固定/响应式列数。grid-cols-<number> 生成 grid-template-columns: repeat(N, minmax(0,1fr)) 即 N 等宽列，是固定列书封网格的标准做法；响应式列数通过断点变体前缀实现(移动优先)，例如 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6，无前缀类在所有尺寸生效、md: 等前缀类在该断点及以上生效。对于希望列数随宽度流动的书库，可改用 auto-fill/auto-fit + minmax。",
+        "confidence": "high",
+        "sources": ["https://tailwindcss.com/docs/grid-template-columns"],
+        "evidence": "Tailwind 官方文档原文映射: 'grid-cols-<number> | grid-template-columns: repeat(<number>, minmax(0, 1fr));' 与示例 '<div class=\"grid grid-cols-1 md:grid-cols-6 ...\">'，并说明 'Prefix utilities with breakpoint variants (like md:, sm:, lg:)'。一条 3-0、一条 3-0 通过，跨多源(v3 文档、第三方课程)一致，行为在 Tailwind v2/v3/v4 稳定。",
+        "vote": "3-0 (×2 merged)"
+      },
+      {
+        "claim": "视觉层级/surface 分级照搬 Adwaita 浅色配方并用更浅中性色突出焦点。Adwaita 浅色模式分层: 窗口背景 --window-bg-color #fafafb(略偏白)、内容/视图 --view-bg-color #ffffff、卡片 --card-bg-color #ffffff、headerbar/popover 也是 #ffffff、侧栏 --sidebar-bg-color #ebebed(更深中性)。配合 Fluent 2 原则'在 surface 上使用更浅的中性色来突出主焦点区、制造层级感'，可直接落成: 页面/窗口用 #fafafb 打底、书卡与内容区用纯白浮起、侧栏/分区分隔用 #ebebed，靠明度差(而非阴影)做留白与 surface 分级。",
+        "confidence": "high",
+        "sources": [
+          "https://gnome.pages.gitlab.gnome.org/libadwaita/doc/main/css-variables.html",
+          "https://fluent2.microsoft.design/color"
+        ],
+        "evidence": "libadwaita 主分支 CSS 变量文档 WebFetch 逐字确认上述全部 hex(含 quote 省略的 headerbar/popover #ffffff)，社区源(GNOME Discourse、Alice Mikhaylenko 1.0 博客)佐证语义角色。Fluent 2 官方原文: 'Use lighter neutrals on surfaces to highlight areas of primary focus and create a sense of hierarchy.' 两条 claim 均 3-0 通过。注意: 深色模式 surface 物理相反(elevation 越高越浅)，但本 App 以浅色为主基调。",
+        "vote": "3-0 (×2 merged)"
+      },
+      {
+        "claim": "主题策略与强调色克制遵循 GNOME HIG: 默认浅色、深色作为可选 opt-in、custom 样式最小化并走 token/变量。GNOME HIG 建议大多数 app 默认用浅色 UI，深色主要推荐给图片/视频等富视觉内容的 app——支撑本项目'浅色护眼基调 + 深色可选'的取舍。同时 HIG 建议把自定义样式控制到最小，尽量复用既有 style class 与 color 变量，因为这些会自动适配 light/dark/high-contrast——这论证了应做成变量/token 驱动的主题、强调色(橙色 #FF9233)克制使用而非硬编码 ad-hoc 颜色，强调色只用在按钮/CTA/选中态等小面积。",
+        "confidence": "high",
+        "sources": ["https://developer.gnome.org/hig/guidelines/ui-styling.html"],
+        "evidence": "HIG 原文: 'Most apps should use the standard light UI style by default. However, apps can alternatively choose to use the dark style by default instead.' 'This is primarily recommended for apps which display rich visual content like images or video.' 以及 'use existing style classes and color variables as much as possible, since these automatically adjust for the light, dark and high-contrast styles' / '...keep the amount of this custom styling to a minimum...'。两条 claim 均 3-0 通过(权威一手 HIG)。'强调色克制'为合理设计外推(HIG 以维护性/bug/主题兼容论证复用，未直接谈强调色频率)。",
+        "vote": "3-0 (×2 merged)"
+      },
+      {
+        "claim": "进度/未读等状态标识绝不能只靠颜色——必须叠加图标/形状/位置/文字，这同时满足无障碍(WCAG 1.4.1)与 E-ink(单色屏)硬约束。GNOME HIG 与 WCAG 2.x SC 1.4.1(Level A)都要求颜色不能作为传达信息的唯一手段，信息至少要再用形状/位置/文字描述之一表达。对书架意味着: 阅读进度用进度条/百分比文字/角标，'未读/NEW'用文字标签或图标点而非仅靠橙色，选中态用 1px 边框/勾选图标而非仅改色。WCAG 'Who Benefits' 明确点名单色显示器，E-ink 属单色屏，故与 E-ink 相关性是直接的而非推断。",
+        "confidence": "high",
+        "sources": [
+          "https://developer.gnome.org/hig/guidelines/ui-styling.html",
+          "https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html"
+        ],
+        "evidence": "GNOME HIG 原文: 'all information should be provided by at least one other method, such as shape, position or text description.' WCAG 1.4.1 原文: 'Color is not used as the only visual means of conveying information...' 且 Who Benefits 节点名 monochrome displays。3-0 通过，一手 GNOME + 一手 W3C 双重佐证，规范现行未过时。",
+        "vote": "3-0"
+      }
+    ],
+    "caveats": "本报告所有存活结论集中在 DaisyUI/Tailwind 实现机制、Adwaita/Fluent surface 分级、GNOME/WCAG 主题与无障碍原则——这五块证据强(全为一手官方文档、多为 3-0)。但研究问题里很多具体设计数值/做法在本轮对抗验证中未存活(0 票或被驳)，包括: 微信读书书架页的具体信息架构(三大模块/五种排序)、Apple/Kindle/Google Play Books 的分区组织与横向 rail 具体形态、电子书封面推荐比例(如 1.6:1 / 2560×1600)、空状态三要素(状态提示/明确文案/行动入口)、骨架屏的适用场景与外观、以及加载指示阈值(<1s 不显示、2–10s 用 spinner、>10s 用进度条)。这些虽是业界常识，但来源为二手/博客或未被本轮复核通过，未纳入高置信发现，落地前需另行确认。时间敏感性: DaisyUI v4→v5 类名变更(card-bordered→card-border)需确认项目实际版本; Adwaita CSS 变量取自 main 分支，发布版应核对; border 宽度依赖主题 --border 默认值。强调色'克制使用'与'仅用于小面积'是基于 HIG 维护性论证的合理外推，非逐字引用。",
+    "openQuestions": [
+      "微信读书书架页的精确信息架构(顶部导航 + 书架管理 + 书单管理、五种排序: 默认/更新/进度/已购/分类)以及首页与书架的分区差异——此 claim 本轮 0 票未存活，需要重新取证以指导本项目'发现/继续阅读/推荐书目/按书单浏览'分区的组织与横向 rail 设计。",
+      "Apple Books / Kindle / Google Play Books 的书库分区组织、横向滚动 rail、推荐位呈现的当前形态(含 Google Play Books 是否已正式上线 Shelves/Series/Upcoming 等 tab)——相关 claim 均未存活，跨平台对标需补充一手或近期来源。",
+      "电子书封面在书架网格中的推荐宽高比与最小列宽(用于设定 grid 的 minmax 值、圆角、书脊立体效果在 E-ink 下的取舍)——KDP 2560×1600(1.6:1)claim 未存活，需确认适用于网格展示而非出版规格。",
+      "空状态、骨架屏、错误态、加载指示器阈值的权威设计依据(NN/g 等)在本轮全部未存活——这是研究问题明确要求的第(4)块，需要单独一轮取证才能给出可落地的空状态/骨架屏/错误态实现规范。"
+    ],
+    "refuted": [
+      {
+        "claim": "Brand/accent color should be used sparingly (on buttons, CTAs, selected states) and NOT on large surfaces, because overuse dilutes hierarchy and harms navigability — directly supports '强调色克制使用' (restrained accent color, orange #FF9233).",
+        "vote": "0-0",
+        "source": "https://fluent2.microsoft.design/color"
+      },
+      {
+        "claim": "Focus state should not change the control's fill color but instead apply a thicker stroke/border to the container — directly applicable to E-ink-compatible focus/selected states using 1px solid borders instead of shadows.",
+        "vote": "1-0",
+        "source": "https://fluent2.microsoft.design/color"
+      },
+      {
+        "claim": "WCAG 2.2 Success Criterion 2.5.8 requires that pointer-input targets be at least 24 by 24 CSS pixels, verified by drawing a solid 24x24 CSS pixel square fully within the target.",
+        "vote": "0-0",
+        "source": "https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html"
+      },
+      {
+        "claim": "Empty states must communicate system status rather than appear blank, because a totally blank space leaves users unable to tell whether content is loading, an error occurred, or filters returned nothing.",
+        "vote": "0-0",
+        "source": "https://www.nngroup.com/articles/empty-state-interface-design/"
+      },
+      {
+        "claim": "Empty states should display a brief, explicit system message describing why the area is empty (e.g. no records for the selected range) instead of vague guidance.",
+        "vote": "0-0",
+        "source": "https://www.nngroup.com/articles/empty-state-interface-design/"
+      },
+      {
+        "claim": "Empty states should include a direct actionable pathway (button or link) to the key task that would populate them, such as a Create button, plus optional Learn more links and demo-data exploration.",
+        "vote": "0-0",
+        "source": "https://www.nngroup.com/articles/empty-state-interface-design/"
+      },
+      {
+        "claim": "If a page takes less than 1 second to load, neither skeleton screens nor spinners are necessary because they won't change the user experience. This sets a lower bound for when to show any loading indicator on the library/bookshelf page.",
+        "vote": "0-0",
+        "source": "https://www.nngroup.com/videos/skeleton-screens-vs-progress-bars-vs-spinners/"
+      },
+      {
+        "claim": "Spinners (wait animations) are best for waits of roughly 2–10 seconds, and skeleton screens should also be used only when the wait is under 10 seconds.",
+        "vote": "0-0",
+        "source": "https://www.nngroup.com/videos/skeleton-screens-vs-progress-bars-vs-spinners/"
+      },
+      {
+        "claim": "Progress bars are strongly recommended for any load exceeding 10 seconds because they convey system state and remaining wait time. This means a virtualized cover grid that may take long to load large libraries should escalate from skeleton to a determinate progress indicator past ~10s.",
+        "vote": "0-0",
+        "source": "https://www.nngroup.com/videos/skeleton-screens-vs-progress-bars-vs-spinners/"
+      },
+      {
+        "claim": "The Library page organizes content into top tabs labeled Your books, Shelves, Series, and Upcoming.",
+        "vote": "0-0",
+        "source": "https://9to5google.com/2024/03/18/google-play-books-material-you-redesign/"
+      },
+      {
+        "claim": "Google Play Books organizes the library page with a dedicated 'Shelves' tab placed near the top of the Library page, used for user-created collections.",
+        "vote": "0-0",
+        "source": "https://chromeunboxed.com/at-long-last-google-play-books-is-bringing-user-created-bookshelves-out-of-beta/"
+      },
+      {
+        "claim": "Amazon KDP's recommended standard ebook cover size is 2,560 x 1,600 pixels, with a 1.6:1 height-to-width aspect ratio (i.e. height = 1.6 x width), at a minimum of 300 PPI.",
+        "vote": "0-0",
+        "source": "https://reedsy.com/studio/resources/book-cover-dimensions"
+      },
+      {
+        "claim": "Skeleton screens (placeholder previews of content rendered as light grey boxes mimicking the page layout) increase users' perceived performance compared to a blank screen or a loading indicator/spinner.",
+        "vote": "0-0",
+        "source": "https://mobbin.com/glossary/skeleton"
+      },
+      {
+        "claim": "Skeleton screens should mimic the actual page layout, typically using light grey boxes that represent where content will appear, so the placeholder structurally matches the real content.",
+        "vote": "0-0",
+        "source": "https://mobbin.com/glossary/skeleton"
+      },
+      {
+        "claim": "Skeleton screens are most appropriate for content-rich pages with many elements (images, text, lists) and image-heavy pages with longer load times, where they indicate structure while loading.",
+        "vote": "0-0",
+        "source": "https://mobbin.com/glossary/skeleton"
+      },
+      {
+        "claim": "微信读书书架页将信息架构分为三大模块：顶部导航(搜索框+加号同步/导入+分区筛选)、书架管理、书单管理，其中书架管理提供五种组织方式：默认、更新、阅读进度、已购、分类。",
+        "vote": "0-0",
+        "source": "https://www.woshipm.com/evaluating/5237152.html"
+      }
+    ],
+    "sources": [
+      {
+        "url": "https://www.woshipm.com/evaluating/5237152.html",
+        "quality": "blog",
+        "angle": "竞品信息架构拆解 (微信读书/Apple Books/Kindle)",
+        "claimCount": 4
+      },
+      {
+        "url": "https://blog.the-ebook-reader.com/2025/06/06/kindles-have-the-worst-home-screen-layout-by-far/",
+        "quality": "blog",
+        "angle": "竞品信息架构拆解 (微信读书/Apple Books/Kindle)",
+        "claimCount": 5
+      },
+      {
+        "url": "https://9to5google.com/2024/03/18/google-play-books-material-you-redesign/",
+        "quality": "secondary",
+        "angle": "竞品信息架构拆解 (微信读书/Apple Books/Kindle)",
+        "claimCount": 5
+      },
+      {
+        "url": "https://chromeunboxed.com/at-long-last-google-play-books-is-bringing-user-created-bookshelves-out-of-beta/",
+        "quality": "secondary",
+        "angle": "竞品信息架构拆解 (微信读书/Apple Books/Kindle)",
+        "claimCount": 4
+      },
+      {
+        "url": "https://ixd.prattsi.org/2022/09/design-critique-apple-books-desktop-app/",
+        "quality": "blog",
+        "angle": "竞品信息架构拆解 (微信读书/Apple Books/Kindle)",
+        "claimCount": 5
+      },
+      {
+        "url": "https://zhuanlan.zhihu.com/p/364886455",
+        "quality": "unreliable",
+        "angle": "竞品信息架构拆解 (微信读书/Apple Books/Kindle)",
+        "claimCount": 1
+      },
+      {
+        "url": "https://reedsy.com/studio/resources/book-cover-dimensions",
+        "quality": "secondary",
+        "angle": "书卡/封面网格栅格规范 (尺寸/列数/响应式)",
+        "claimCount": 4
+      },
+      {
+        "url": "https://www.jakubpelak.com/snippets/responsive-auto-fill-grid-with-tailwind-utility",
+        "quality": "blog",
+        "angle": "书卡/封面网格栅格规范 (尺寸/列数/响应式)",
+        "claimCount": 3
+      },
+      {
+        "url": "https://stevekinney.com/courses/tailwind/grid-auto-fit-and-auto-fill-patterns",
+        "quality": "blog",
+        "angle": "书卡/封面网格栅格规范 (尺寸/列数/响应式)",
+        "claimCount": 5
+      },
+      {
+        "url": "https://www.uxpin.com/studio/blog/ui-grids-how-to-guide/",
+        "quality": "blog",
+        "angle": "书卡/封面网格栅格规范 (尺寸/列数/响应式)",
+        "claimCount": 5
+      },
+      {
+        "url": "https://blog.prototypr.io/ui-case-study-state-styles-of-card-component-with-accessibility-in-mind-2f30137c6108",
+        "quality": "blog",
+        "angle": "书卡/封面网格栅格规范 (尺寸/列数/响应式)",
+        "claimCount": 5
+      },
+      {
+        "url": "https://medium.com/design-bootcamp/building-a-consistent-corner-radius-system-in-ui-1f86eed56dd3",
+        "quality": "blog",
+        "angle": "书卡/封面网格栅格规范 (尺寸/列数/响应式)",
+        "claimCount": 5
+      },
+      {
+        "url": "https://daisyui.com/components/card/",
+        "quality": "primary",
+        "angle": "Tailwind + DaisyUI 卡片网格实现",
+        "claimCount": 5
+      },
+      {
+        "url": "https://kombai.com/tailwind/aspect-ratio/",
+        "quality": "blog",
+        "angle": "Tailwind + DaisyUI 卡片网格实现",
+        "claimCount": 5
+      },
+      {
+        "url": "https://tailwindcss.com/docs/grid-template-columns",
+        "quality": "primary",
+        "angle": "Tailwind + DaisyUI 卡片网格实现",
+        "claimCount": 5
+      },
+      {
+        "url": "https://gnome.pages.gitlab.gnome.org/libadwaita/doc/main/css-variables.html",
+        "quality": "primary",
+        "angle": "护眼浅色基调 + 强调色克制 + surface 分级",
+        "claimCount": 5
+      },
+      {
+        "url": "https://developer.gnome.org/hig/guidelines/ui-styling.html",
+        "quality": "primary",
+        "angle": "护眼浅色基调 + 强调色克制 + surface 分级",
+        "claimCount": 5
+      },
+      {
+        "url": "https://fluent2.microsoft.design/color",
+        "quality": "primary",
+        "angle": "护眼浅色基调 + 强调色克制 + surface 分级",
+        "claimCount": 5
+      },
+      {
+        "url": "https://www.withintent.com/blog/e-ink-design/",
+        "quality": "blog",
+        "angle": "E-ink 墨水屏 + 深色/护眼 + 无障碍对比度",
+        "claimCount": 5
+      },
+      {
+        "url": "https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html",
+        "quality": "primary",
+        "angle": "E-ink 墨水屏 + 深色/护眼 + 无障碍对比度",
+        "claimCount": 5
+      },
+      {
+        "url": "https://atmos.style/blog/dark-mode-ui-best-practices",
+        "quality": "blog",
+        "angle": "E-ink 墨水屏 + 深色/护眼 + 无障碍对比度",
+        "claimCount": 5
+      },
+      {
+        "url": "https://www.nngroup.com/articles/empty-state-interface-design/",
+        "quality": "primary",
+        "angle": "空状态/骨架屏/错误态微交互",
+        "claimCount": 5
+      },
+      {
+        "url": "https://blog.logrocket.com/ui-design-best-practices-loading-error-empty-state-react/",
+        "quality": "blog",
+        "angle": "空状态/骨架屏/错误态微交互",
+        "claimCount": 4
+      },
+      {
+        "url": "https://www.nngroup.com/videos/skeleton-screens-vs-progress-bars-vs-spinners/",
+        "quality": "primary",
+        "angle": "空状态/骨架屏/错误态微交互",
+        "claimCount": 5
+      },
+      {
+        "url": "https://mobbin.com/glossary/skeleton",
+        "quality": "secondary",
+        "angle": "空状态/骨架屏/错误态微交互",
+        "claimCount": 5
+      }
+    ],
+    "stats": {
+      "angles": 6,
+      "sourcesFetched": 25,
+      "claimsExtracted": 115,
+      "claimsVerified": 25,
+      "confirmed": 9,
+      "killed": 16,
+      "afterSynthesis": 5,
+      "urlDupes": 0,
+      "budgetDropped": 11,
+      "agentCalls": 108
+    }
+  }
+}

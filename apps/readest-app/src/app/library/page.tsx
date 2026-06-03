@@ -83,6 +83,7 @@ import Spinner from '@/components/Spinner';
 import LibraryHeader from './components/LibraryHeader';
 import Bookshelf from './components/Bookshelf';
 import LibraryEmptyState from './components/LibraryEmptyState';
+import LibrarySkeleton from './components/LibrarySkeleton';
 import GroupHeader from './components/GroupHeader';
 import useShortcuts from '@/hooks/useShortcuts';
 import { useReplicaPull } from '@/hooks/useReplicaPull';
@@ -965,7 +966,12 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     return <div className={clsx('full-height', !appService?.isLinuxApp && 'bg-base-200')} />;
   }
 
+  const hasActiveBooks = libraryBooks.some((book) => !book.deletedAt);
   const showBookshelf = libraryLoaded || libraryBooks.length > 0;
+  // First load (or a first sync that hasn't produced any books yet) shows a
+  // content-shaped skeleton instead of an empty screen / bare spinner. Once the
+  // library has loaded — even to an empty state — we hand off to the real views.
+  const showSkeleton = !libraryLoaded && !hasActiveBooks && (loading || isSyncing);
 
   // The discovery rails show in the *default* browsing state. The default
   // groupBy is `Group` (see services/constants.ts), and both a flat (none) and a
@@ -1031,7 +1037,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           max='100'
         />
       </div>
-      {(loading || isSyncing) && (
+      {(loading || isSyncing) && !showSkeleton && (
         <div className='fixed inset-0 z-50 flex items-center justify-center'>
           <Spinner loading />
         </div>
@@ -1096,8 +1102,14 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           </button>
         </div>
       )}
-      {showBookshelf &&
-        (libraryBooks.some((book) => !book.deletedAt) ? (
+      {showSkeleton && (
+        <div className='flex min-h-0 flex-grow flex-col overflow-hidden'>
+          <LibrarySkeleton />
+        </div>
+      )}
+      {!showSkeleton &&
+        showBookshelf &&
+        (hasActiveBooks ? (
           <div aria-label={_('Your Bookshelf')} className='flex min-h-0 flex-grow flex-col'>
             <div
               ref={containerRef}

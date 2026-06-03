@@ -131,10 +131,12 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
               spellCheck='false'
               className={clsx(
                 'search-input input eink-bordered h-9 w-full rounded-full pe-[30%] ps-10 sm:h-7',
-                'bg-base-300/45 border-0',
+                // A soft 1px border (not just a fill) makes the search field read
+                // as the page's primary affordance; e-ink swaps to its own border.
+                'bg-base-100/80 border-base-content/10 not-eink:border',
                 'font-sans text-sm font-light',
                 'placeholder:text-base-content/50 truncate',
-                'focus:outline-none focus:ring-0',
+                'focus:border-base-content/20 focus:outline-none focus:ring-0',
               )}
             />
           </div>

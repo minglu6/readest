@@ -1,3 +1,4 @@
+import clsx from 'clsx';
 import type React from 'react';
 import { memo, useMemo } from 'react';
 import type { Book } from '@/types/book';
@@ -49,13 +50,32 @@ const ReadingProgress: React.FC<ReadingProgressProps> = memo(
       return <div className='flex justify-start'></div>;
     }
 
+    // Pair the percentage with a thin progress bar so reading progress is never
+    // conveyed by text/color alone — the bar reads on e-ink (no color) and
+    // satisfies WCAG 1.4.1 (don't rely on color to convey information).
     return (
       <div
-        className='text-neutral-content/70 flex justify-between text-xs'
-        role='status'
+        className='text-neutral-content/70 flex min-w-0 flex-1 items-center gap-1.5 text-xs'
+        role='progressbar'
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={progressPercentage}
         aria-label={`${progressPercentage}%`}
       >
-        <span>{progressPercentage}%</span>
+        <span
+          aria-hidden
+          className={clsx(
+            'eink-bordered relative h-1 min-w-6 flex-1 overflow-hidden rounded-full',
+            'bg-base-content/15',
+          )}
+        >
+          <span
+            aria-hidden
+            className='bg-primary absolute inset-y-0 start-0 rounded-full'
+            style={{ width: `${progressPercentage}%` }}
+          />
+        </span>
+        <span className='shrink-0 tabular-nums'>{progressPercentage}%</span>
       </div>
     );
   },

@@ -83,9 +83,13 @@ type BookshelfListContext = {
   fixedColumns: number;
 };
 
+// Responsive column scale tuned for cover legibility (weread-style): phones get
+// 3, tablets 4–5, desktops 6+, scaling up to 10 on very wide screens rather than
+// the previous 12 so covers stay large enough to read. Fixed columns (set via
+// settings.libraryColumns) override this through the inline gridTemplateColumns.
 const BOOKSHELF_GRID_CLASSES =
-  'bookshelf-items transform-wrapper grid gap-x-4 px-4 sm:gap-x-0 sm:px-2 ' +
-  'grid-cols-3 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-8 2xl:grid-cols-12';
+  'bookshelf-items transform-wrapper grid gap-x-4 gap-y-1 px-4 sm:gap-x-5 sm:px-4 ' +
+  'grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 2xl:grid-cols-10';
 
 const BOOKSHELF_LIST_CLASSES = 'bookshelf-items transform-wrapper flex flex-col';
 
