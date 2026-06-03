@@ -84,7 +84,7 @@ const LibraryHero: React.FC<LibraryHeroProps> = ({ libraryBooks }) => {
   );
 
   return (
-    <div className='library-hero flex flex-col gap-4 px-4 pb-1 pt-5 sm:px-6 sm:pt-6'>
+    <div className='library-hero flex flex-col items-center gap-4 px-4 pb-1 pt-5 text-center sm:px-6 sm:pt-6'>
       <div className='flex flex-col gap-1'>
         <h1 className='text-bold-in-eink text-base-content text-2xl font-bold tracking-tight sm:text-[1.75rem]'>
           {_('Your Library')}
@@ -101,7 +101,7 @@ const LibraryHero: React.FC<LibraryHeroProps> = ({ libraryBooks }) => {
           e.preventDefault();
           runSearch(value);
         }}
-        className='w-full max-w-2xl'
+        className='mx-auto w-full max-w-2xl'
       >
         <label
           className={clsx(
@@ -130,11 +130,11 @@ const LibraryHero: React.FC<LibraryHeroProps> = ({ libraryBooks }) => {
       </form>
 
       {capsules.length > 0 && (
-        <div className='flex flex-col gap-2'>
+        <div className='flex flex-col items-center gap-2'>
           <span className='text-base-content/45 text-xs font-medium uppercase tracking-wide'>
             {recent.length > 0 ? _('Recent Searches') : _('Popular')}
           </span>
-          <div className='flex flex-wrap gap-2'>
+          <div className='flex flex-wrap justify-center gap-2'>
             {capsules.map((term) => (
               <button
                 key={term}

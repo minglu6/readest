@@ -1124,33 +1124,42 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
               }}
             >
               <DropIndicator />
-              {showDiscovery && !isSelectMode && (
-                <>
-                  <LibraryHero libraryBooks={libraryBooks} />
-                  <DiscoveryHeader
-                    libraryBooks={libraryBooks}
-                    onOpenBook={handleOpenBook}
-                    onShowDetails={handleShowDetailsBook}
-                    onSelectCollection={handleSelectCollection}
-                  />
-                </>
-              )}
-              <Bookshelf
-                libraryBooks={libraryBooks}
-                isSelectMode={isSelectMode}
-                isSelectAll={isSelectAll}
-                isSelectNone={isSelectNone}
-                onScrollerRef={handleScrollerRef}
-                handleImportBooks={handleImportBooksFromFiles}
-                handleBookUpload={handleBookUpload}
-                handleBookDownload={handleBookDownload}
-                handleBookDelete={handleBookDelete('both')}
-                handleSetSelectMode={handleSetSelectMode}
-                handleShowDetailsBook={handleShowDetailsBook}
-                handleLibraryNavigation={handleLibraryNavigation}
-                booksTransferProgress={booksTransferProgress}
-                handlePushLibrary={pushLibrary}
-              />
+              {/* Centered fixed-width content column (weread-style门面): the hero,
+                  discovery rails, and bookshelf all share one `mx-auto max-w`
+                  wrapper so on wide viewports the content sits in a comfortable
+                  centered column with symmetric side gutters instead of stretching
+                  edge-to-edge. The wrapper keeps `flex min-h-0 flex-grow flex-col`
+                  so the Bookshelf's internal Virtuoso scroller still fills the
+                  remaining height and virtualizes normally. */}
+              <div className='mx-auto flex min-h-0 w-full max-w-screen-xl flex-grow flex-col'>
+                {showDiscovery && !isSelectMode && (
+                  <>
+                    <LibraryHero libraryBooks={libraryBooks} />
+                    <DiscoveryHeader
+                      libraryBooks={libraryBooks}
+                      onOpenBook={handleOpenBook}
+                      onShowDetails={handleShowDetailsBook}
+                      onSelectCollection={handleSelectCollection}
+                    />
+                  </>
+                )}
+                <Bookshelf
+                  libraryBooks={libraryBooks}
+                  isSelectMode={isSelectMode}
+                  isSelectAll={isSelectAll}
+                  isSelectNone={isSelectNone}
+                  onScrollerRef={handleScrollerRef}
+                  handleImportBooks={handleImportBooksFromFiles}
+                  handleBookUpload={handleBookUpload}
+                  handleBookDownload={handleBookDownload}
+                  handleBookDelete={handleBookDelete('both')}
+                  handleSetSelectMode={handleSetSelectMode}
+                  handleShowDetailsBook={handleShowDetailsBook}
+                  handleLibraryNavigation={handleLibraryNavigation}
+                  booksTransferProgress={booksTransferProgress}
+                  handlePushLibrary={pushLibrary}
+                />
+              </div>
             </div>
           </div>
         ) : (
