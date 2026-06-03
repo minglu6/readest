@@ -144,6 +144,13 @@ export const COVER_LABELS = {
   generating: '生成中…',
   /** Progress text, e.g. "正在生成封面 2/5". */
   progressPrefix: '正在生成封面',
+  /**
+   * Lightweight banner prefix for the automatic background cover backfill that
+   * runs on page mount (no more manual button). Rendered as
+   * "封面生成中 x/N…". The manual `generateCovers` label is kept only for the
+   * result-summary copy below.
+   */
+  autoBackfilling: '封面生成中',
   /** Toast / status: no covers left to generate. */
   allCovered: '所有书目均已有封面',
   /** Result summary suffix counts. */

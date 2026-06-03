@@ -49,3 +49,37 @@ export function DetailIcon(props: SVGProps<SVGSVGElement>) {
     </svg>
   );
 }
+
+/** Pencil — used by the card action menu to open the edit drawer. */
+export function EditIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg aria-hidden='true' focusable='false' {...baseProps} {...props}>
+      <title>编辑</title>
+      <path d='M12 20h9' />
+      <path d='M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z' />
+    </svg>
+  );
+}
+
+/** Plus — used by the card action menu for the "加入书单" shortcut. */
+export function PlusIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg aria-hidden='true' focusable='false' {...baseProps} {...props}>
+      <title>加入</title>
+      <path d='M12 5v14' />
+      <path d='M5 12h14' />
+    </svg>
+  );
+}
+
+/** Horizontal ellipsis — opens the per-card action menu. */
+export function MoreIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg aria-hidden='true' focusable='false' {...baseProps} {...props}>
+      <title>更多操作</title>
+      <circle cx='5' cy='12' r='1' />
+      <circle cx='12' cy='12' r='1' />
+      <circle cx='19' cy='12' r='1' />
+    </svg>
+  );
+}

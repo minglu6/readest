@@ -32,6 +32,7 @@ import { getDb } from '@/db/client';
 import { resolveUserFromRequest, type BookWithMetadata } from '@/libs/auth';
 import { listAllBooks } from '@/libs/books';
 import { listAllCollectionMemberships, listCollectionsWithCounts } from '@/libs/collections';
+import { getBookCoverUrl } from '@/libs/storage';
 import BooksListClient from './BooksListClient';
 
 export const runtime = 'nodejs';
@@ -97,9 +98,17 @@ export default async function BooksPage() {
     bookCount: c.bookCount,
   }));
 
+  // Presign each book's cover (5-min TTL default) so the card grid can render
+  // a real `<img>` straight from MinIO without a per-card round-trip. A failed
+  // presign (missing key, expired credentials) degrades to the placeholder
+  // rather than crashing the whole page render.
+  const coverUrls = await Promise.all(
+    allBooks.map((b) => getBookCoverUrl(b.coverKey).catch(() => null)),
+  );
+
   // Serialize Date → string so the client component can render without
   // re-hydration issues. The shape mirrors the GET /api/admin/books body.
-  const initialBooks: SerializedBook[] = allBooks.map((b) => ({
+  const initialBooks: SerializedBook[] = allBooks.map((b, i) => ({
     id: b.id,
     hash: b.hash,
     title: b.title,
@@ -108,6 +117,7 @@ export default async function BooksPage() {
     fileSize: b.fileSize,
     fileKey: b.fileKey,
     coverKey: b.coverKey,
+    coverUrl: coverUrls[i] ?? null,
     uploadedAt: b.uploadedAt.toISOString(),
     metadata: {
       bookId: b.metadata.bookId,
@@ -132,6 +142,12 @@ export default async function BooksPage() {
 /** Wire-format mirror of `BookWithMetadata` with dates as ISO strings. */
 export type SerializedBook = Omit<BookWithMetadata, 'uploadedAt' | 'metadata'> & {
   uploadedAt: string;
+  /**
+   * Presigned MinIO GET URL for the book cover, or `null` when the book has no
+   * cover (or the presign failed). Lets the card grid render the real cover
+   * without a per-card fetch. Short-lived — minted fresh on each page load.
+   */
+  coverUrl?: string | null;
   metadata: Omit<BookWithMetadata['metadata'], 'publishedAt'> & {
     publishedAt: string | null;
   };

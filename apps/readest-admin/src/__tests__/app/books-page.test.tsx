@@ -1,23 +1,46 @@
 /**
  * Integration tests for `<BooksListClient />` — the interactive client shell
- * of the `/books` page. The Server-Component data-fetching layer (`page.tsx`)
- * is exercised by the e2e Playwright story; here we cover the filter +
- * pagination + table-rendering loop against a deterministic in-memory
- * fixture.
+ * of the `/books` page (redesigned as a card grid + 书单 chip bar + automatic
+ * cover backfill).
  *
- * Why split it this way — the Server Component depends on `next/headers`
- * and the live DB, neither of which we can stub cleanly in Vitest. The
- * client shell is pure UI given an `initialBooks` prop, so we test it in
- * isolation and trust the SC to deliver the same prop shape.
+ * The Server-Component data-fetching layer (`page.tsx`) is exercised by the e2e
+ * Playwright story; here we cover the card rendering + chip filtering + bulk
+ * select + auto-backfill loop against a deterministic in-memory fixture.
+ *
+ * Why split it this way — the Server Component depends on `next/headers` and
+ * the live DB, neither of which we can stub cleanly in Vitest. The client shell
+ * is pure UI given an `initialBooks` prop, so we test it in isolation and trust
+ * the SC to deliver the same prop shape.
  */
-import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import BooksListClient from '../../app/books/BooksListClient';
 import type { SerializedBook, SerializedCollection } from '../../app/books/page';
 import { getSecrecyLabel } from '../../libs/business';
 
+// Mock the cover extractor so the automatic backfill is deterministic — the
+// real `extractCoverWithTimeout` would dynamically import pdfjs and try to
+// render a PDF page under jsdom.
+const extractCoverWithTimeoutMock = vi.fn();
+vi.mock('../../libs/coverExtract', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../libs/coverExtract')>();
+  return {
+    ...actual,
+    extractCoverWithTimeout: (...args: unknown[]) => extractCoverWithTimeoutMock(...args),
+  };
+});
+
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  extractCoverWithTimeoutMock.mockReset();
+});
+
+beforeEach(() => {
+  // Default: no covers to backfill triggers no network. Tests that exercise the
+  // backfill provide books WITHOUT a cover and stub fetch explicitly.
+  extractCoverWithTimeoutMock.mockResolvedValue(null);
 });
 
 function makeBook(overrides: Partial<SerializedBook> & { id: string }): SerializedBook {
@@ -29,7 +52,11 @@ function makeBook(overrides: Partial<SerializedBook> & { id: string }): Serializ
     format: overrides.format ?? 'PDF',
     fileSize: overrides.fileSize ?? 1024,
     fileKey: overrides.fileKey ?? `books/raw/${overrides.id}.pdf`,
-    coverKey: overrides.coverKey ?? null,
+    // Default to a cover so the auto-backfill effect stays inert unless a test
+    // opts in by passing `coverKey: null`.
+    coverKey:
+      overrides.coverKey === undefined ? `books/cover/${overrides.id}.jpg` : overrides.coverKey,
+    coverUrl: overrides.coverUrl,
     uploadedAt: overrides.uploadedAt ?? '2026-05-18T00:00:00.000Z',
     metadata: overrides.metadata ?? {
       bookId: overrides.id,
@@ -43,16 +70,15 @@ function makeBook(overrides: Partial<SerializedBook> & { id: string }): Serializ
   };
 }
 
-describe('<BooksListClient />', () => {
-  it('renders the SGTP layout with the heading and core zone landmarks', () => {
+describe('<BooksListClient /> card grid', () => {
+  it('renders the heading + core filter / action landmarks', () => {
     render(<BooksListClient initialBooks={[]} />);
     expect(screen.getByRole('heading', { name: '书目列表' })).toBeTruthy();
     expect(screen.getByPlaceholderText('搜索标题…')).toBeTruthy();
     expect(screen.getByRole('button', { name: '重置' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '新增' })).toBeTruthy();
-    // Epic B sidebar landmarks.
-    expect(screen.getByRole('heading', { name: '书单' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '新建书单' })).toBeTruthy();
+    // Chip-bar "+ 新建书单" entry replaces the old sidebar button.
+    expect(screen.getByRole('button', { name: /新建书单/ })).toBeTruthy();
   });
 
   it('shows the empty-state message when there are no books', () => {
@@ -69,53 +95,27 @@ describe('<BooksListClient />', () => {
     expect(screen.getByText('未找到匹配书目')).toBeTruthy();
   });
 
-  it('renders up to 10 books per page and paginates when more exist', () => {
-    const books = Array.from({ length: 12 }, (_, i) =>
-      makeBook({ id: `b${i + 1}`, title: `Title ${String(i + 1).padStart(2, '0')}` }),
-    );
-    render(<BooksListClient initialBooks={books} />);
-    // Default page = 1 → first 10 visible.
-    expect(screen.queryByText('Title 01')).toBeTruthy();
-    expect(screen.queryByText('Title 10')).toBeTruthy();
-    expect(screen.queryByText('Title 11')).toBeNull();
-
-    // Click page 2 — Title 11 + 12 visible.
-    fireEvent.click(screen.getByRole('button', { name: '2' }));
-    expect(screen.queryByText('Title 11')).toBeTruthy();
-    expect(screen.queryByText('Title 12')).toBeTruthy();
-    expect(screen.queryByText('Title 01')).toBeNull();
+  it('renders a card per book with its title', () => {
+    const book = makeBook({ id: 'aaa', title: 'Pickme', author: '某作者' });
+    render(<BooksListClient initialBooks={[book]} />);
+    expect(screen.getByRole('heading', { name: 'Pickme', level: 3 })).toBeTruthy();
+    expect(screen.getByText('某作者')).toBeTruthy();
   });
 
-  it('filters by title (case-insensitive substring) and resets pagination', () => {
-    const books = [
-      ...Array.from({ length: 11 }, (_, i) => makeBook({ id: `b${i}`, title: `OtherBook ${i}` })),
-      makeBook({ id: 'magic', title: 'Magic Title Here' }),
-      makeBook({ id: 'mag2', title: 'another MAGIC stuff' }),
-    ];
-    render(<BooksListClient initialBooks={books} />);
-
-    // Filter for 'magic' (case-insensitive).
-    fireEvent.change(screen.getByPlaceholderText('搜索标题…'), { target: { value: 'magic' } });
-
-    expect(screen.queryByText('Magic Title Here')).toBeTruthy();
-    expect(screen.queryByText('another MAGIC stuff')).toBeTruthy();
-    expect(screen.queryByText('OtherBook 0')).toBeNull();
+  it('renders the cover image when coverUrl is present', () => {
+    const book = makeBook({ id: 'a', title: 'WithCover', coverUrl: 'https://minio/cover.jpg' });
+    render(<BooksListClient initialBooks={[book]} />);
+    const img = screen.getByAltText('WithCover 封面') as HTMLImageElement;
+    expect(img.getAttribute('src')).toBe('https://minio/cover.jpg');
   });
 
-  it('reset button clears the search box', () => {
-    const books = [makeBook({ id: 'a', title: 'Apple' }), makeBook({ id: 'b', title: 'Banana' })];
-    render(<BooksListClient initialBooks={books} />);
-
-    fireEvent.change(screen.getByPlaceholderText('搜索标题…'), {
-      target: { value: 'banana' },
-    });
-    expect(screen.queryByText('Apple')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '重置' }));
-    expect((screen.getByPlaceholderText('搜索标题…') as HTMLInputElement).value).toBe('');
-    expect(screen.queryByText('Apple')).toBeTruthy();
+  it('renders the placeholder when there is no cover url', () => {
+    const book = makeBook({ id: 'a', title: 'NoCover', coverUrl: null });
+    render(<BooksListClient initialBooks={[book]} />);
+    expect(screen.getByText('封面占位')).toBeTruthy();
   });
 
-  it('renders the SecrecyBadge for each book row', () => {
+  it('renders the SecrecyBadge on each card', () => {
     const books = [
       makeBook({
         id: 'a',
@@ -149,21 +149,53 @@ describe('<BooksListClient />', () => {
     expect(screen.getByText(getSecrecyLabel(3))).toBeTruthy();
   });
 
-  it('renders download + detail anchors per row with the correct hrefs', () => {
-    const book = makeBook({ id: 'aaa', title: 'Pickme' });
-    render(<BooksListClient initialBooks={[book]} />);
-    const row = screen.getByText('Pickme').closest('tr')!;
-    const dlLink = within(row).getByRole('link', { name: '下载' }) as HTMLAnchorElement;
-    expect(dlLink.getAttribute('href')).toBe('/opds/v1/books/aaa/file');
-    const detailLink = within(row).getByRole('link', { name: '详情' }) as HTMLAnchorElement;
-    expect(detailLink.getAttribute('href')).toBe('/books/aaa');
+  it('paginates at 15 per page', () => {
+    const books = Array.from({ length: 17 }, (_, i) =>
+      makeBook({ id: `b${i + 1}`, title: `Title ${String(i + 1).padStart(2, '0')}` }),
+    );
+    render(<BooksListClient initialBooks={books} />);
+    expect(screen.queryByText('Title 01')).toBeTruthy();
+    expect(screen.queryByText('Title 15')).toBeTruthy();
+    expect(screen.queryByText('Title 16')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '2' }));
+    expect(screen.queryByText('Title 16')).toBeTruthy();
+    expect(screen.queryByText('Title 17')).toBeTruthy();
+    expect(screen.queryByText('Title 01')).toBeNull();
   });
 
-  it('"新增" action button is enabled', () => {
-    render(<BooksListClient initialBooks={[]} />);
-    expect((screen.getByRole('button', { name: '新增' }) as HTMLButtonElement).disabled).toBe(
-      false,
-    );
+  it('filters by title (case-insensitive substring)', () => {
+    const books = [
+      makeBook({ id: 'magic', title: 'Magic Title Here' }),
+      makeBook({ id: 'mag2', title: 'another MAGIC stuff' }),
+      makeBook({ id: 'x', title: 'OtherBook' }),
+    ];
+    render(<BooksListClient initialBooks={books} />);
+    fireEvent.change(screen.getByPlaceholderText('搜索标题…'), { target: { value: 'magic' } });
+    expect(screen.queryByText('Magic Title Here')).toBeTruthy();
+    expect(screen.queryByText('another MAGIC stuff')).toBeTruthy();
+    expect(screen.queryByText('OtherBook')).toBeNull();
+  });
+
+  it('reset button clears the search box', () => {
+    const books = [makeBook({ id: 'a', title: 'Apple' }), makeBook({ id: 'b', title: 'Banana' })];
+    render(<BooksListClient initialBooks={books} />);
+    fireEvent.change(screen.getByPlaceholderText('搜索标题…'), { target: { value: 'banana' } });
+    expect(screen.queryByText('Apple')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '重置' }));
+    expect((screen.getByPlaceholderText('搜索标题…') as HTMLInputElement).value).toBe('');
+    expect(screen.queryByText('Apple')).toBeTruthy();
+  });
+
+  it('exposes 详情 + 下载 links inside a card action menu', () => {
+    const book = makeBook({ id: 'aaa', title: 'Pickme' });
+    render(<BooksListClient initialBooks={[book]} />);
+    // Open the ⋯ menu on the card.
+    fireEvent.click(screen.getByRole('button', { name: 'Pickme 操作' }));
+    const detail = screen.getByRole('menuitem', { name: '详情' }) as HTMLAnchorElement;
+    expect(detail.getAttribute('href')).toBe('/books/aaa');
+    const download = screen.getByRole('menuitem', { name: '下载' }) as HTMLAnchorElement;
+    expect(download.getAttribute('href')).toBe('/opds/v1/books/aaa/file');
   });
 
   it('clicking "新增" opens the upload drawer', () => {
@@ -172,15 +204,29 @@ describe('<BooksListClient />', () => {
     fireEvent.click(screen.getByRole('button', { name: '新增' }));
     expect(screen.getByRole('dialog', { name: '上传书目' })).toBeTruthy();
   });
+
+  it('opens the edit drawer from a card menu', () => {
+    const book = makeBook({ id: 'aaa', title: 'Pickme', author: '某作者' });
+    render(<BooksListClient initialBooks={[book]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Pickme 操作' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '编辑' }));
+    expect(screen.getByRole('dialog', { name: '编辑书目' })).toBeTruthy();
+  });
+
+  it('does NOT render a 生成封面 button anymore', () => {
+    const book = makeBook({ id: 'a', title: 'X', coverKey: null });
+    render(<BooksListClient initialBooks={[book]} />);
+    expect(screen.queryByRole('button', { name: /生成封面/ })).toBeNull();
+  });
 });
 
-describe('<BooksListClient /> collection sidebar (Epic B)', () => {
+describe('<BooksListClient /> 书单 chip bar (Epic B)', () => {
   const collections: SerializedCollection[] = [
     { id: 'c1', name: '曹老师书单', description: null, isFeatured: false, bookCount: 1 },
     { id: 'c2', name: '推荐', description: null, isFeatured: true, bookCount: 0 },
   ];
 
-  it('renders 全部 / 未分组 / per-collection sidebar entries with counts', () => {
+  it('renders 全部 / 未分组 / per-collection chips', () => {
     const books = [makeBook({ id: 'a', title: 'Grouped' }), makeBook({ id: 'b', title: 'Lonely' })];
     render(
       <BooksListClient
@@ -195,7 +241,7 @@ describe('<BooksListClient /> collection sidebar (Epic B)', () => {
     expect(screen.getByRole('button', { name: /推荐/ })).toBeTruthy();
   });
 
-  it('filters the table to the selected collection', () => {
+  it('filters the grid to the selected collection', () => {
     const books = [makeBook({ id: 'a', title: 'Grouped' }), makeBook({ id: 'b', title: 'Lonely' })];
     render(
       <BooksListClient
@@ -223,26 +269,124 @@ describe('<BooksListClient /> collection sidebar (Epic B)', () => {
     expect(screen.queryByText('Grouped')).toBeNull();
   });
 
-  it('opens the new-collection drawer from the sidebar button', () => {
+  it("renders the book's 书单 chips on its card", () => {
+    const book = makeBook({ id: 'a', title: 'Grouped' });
+    render(
+      <BooksListClient
+        initialBooks={[book]}
+        initialCollections={collections}
+        collectionIdsByBook={{ a: ['c1', 'c2'] }}
+      />,
+    );
+    const card = screen.getByRole('heading', { name: 'Grouped', level: 3 }).closest('article')!;
+    expect(within(card).getByText('曹老师书单')).toBeTruthy();
+    expect(within(card).getByText('推荐')).toBeTruthy();
+  });
+
+  it('opens the new-collection drawer from the chip bar', () => {
     render(<BooksListClient initialBooks={[]} initialCollections={collections} />);
     expect(screen.queryByRole('dialog', { name: '新建书单' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '新建书单' }));
+    fireEvent.click(screen.getByRole('button', { name: /新建书单/ }));
     expect(screen.getByRole('dialog', { name: '新建书单' })).toBeTruthy();
   });
 
-  it('「加入书单」 is disabled until rows are selected', () => {
-    const books = [makeBook({ id: 'a', title: 'Grouped' })];
+  it('shows 编辑书单 / 删除书单 only when a concrete collection is active', () => {
+    render(<BooksListClient initialBooks={[]} initialCollections={collections} />);
+    expect(screen.queryByRole('button', { name: '编辑书单' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /曹老师书单/ }));
+    expect(screen.getByRole('button', { name: '编辑书单' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '删除书单' })).toBeTruthy();
+  });
+});
+
+describe('<BooksListClient /> bulk select + bar', () => {
+  const collections: SerializedCollection[] = [
+    { id: 'c1', name: '推荐', description: null, isFeatured: true, bookCount: 0 },
+  ];
+
+  it('shows the bulk bar with "加入书单" once a card is selected', () => {
+    const book = makeBook({ id: 'a', title: 'Grouped' });
     render(
       <BooksListClient
-        initialBooks={books}
+        initialBooks={[book]}
         initialCollections={collections}
         collectionIdsByBook={{}}
       />,
     );
-    const bulkBtn = screen.getByRole('button', { name: '加入书单' }) as HTMLButtonElement;
-    expect(bulkBtn.disabled).toBe(true);
-    // Select the row checkbox → button enables.
+    // No bulk bar before selection.
+    expect(screen.queryByText(/已选/)).toBeNull();
     fireEvent.click(screen.getByLabelText('选择 Grouped'));
-    expect(bulkBtn.disabled).toBe(false);
+    expect(screen.getByText('已选 1')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '加入书单' })).toBeTruthy();
+  });
+
+  it('清除选择 empties the selection and hides the bar', () => {
+    const book = makeBook({ id: 'a', title: 'Grouped' });
+    render(<BooksListClient initialBooks={[book]} initialCollections={collections} />);
+    fireEvent.click(screen.getByLabelText('选择 Grouped'));
+    expect(screen.getByText('已选 1')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '清除选择' }));
+    expect(screen.queryByText(/已选/)).toBeNull();
+  });
+
+  it('a card "加入书单" shortcut opens the drawer scoped to that book', () => {
+    const book = makeBook({ id: 'a', title: 'Grouped' });
+    render(<BooksListClient initialBooks={[book]} initialCollections={collections} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Grouped 操作' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '加入书单' }));
+    expect(screen.getByRole('dialog', { name: '加入书单' })).toBeTruthy();
+    expect(screen.getByText('已选 1 本书。')).toBeTruthy();
+  });
+});
+
+describe('<BooksListClient /> automatic cover backfill', () => {
+  it('backfills covers for cover-less books on mount, and does not retry attempted ones', async () => {
+    const cover = new Blob(['img'], { type: 'image/jpeg' });
+    extractCoverWithTimeoutMock.mockResolvedValue(cover);
+
+    const fetchSpy = vi.fn(async (url: string) => ({
+      ok: true,
+      status: 200,
+      blob: async () => new Blob(['raw'], { type: 'application/pdf' }),
+      json: async () => ({}),
+      url,
+    }));
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const book = makeBook({ id: 'a', title: 'NoCover', coverKey: null, fileSize: 1000 });
+    render(<BooksListClient initialBooks={[book]} />);
+
+    // The raw fetch + cover POST both fire for the cover-less book.
+    await waitFor(() =>
+      expect(fetchSpy.mock.calls.some(([u]) => String(u) === '/api/admin/books/a/raw')).toBe(true),
+    );
+    await waitFor(() =>
+      expect(fetchSpy.mock.calls.some(([u]) => String(u) === '/api/admin/books/a/cover')).toBe(
+        true,
+      ),
+    );
+
+    const rawCallsAfter = fetchSpy.mock.calls.filter(([u]) => String(u).endsWith('/raw')).length;
+
+    // A re-render with the same cover-less book must NOT re-attempt it (the
+    // attempted-id guard prevents the infinite-retry loop).
+    await act(async () => {
+      // Allow any queued microtasks/refresh to settle.
+      await Promise.resolve();
+    });
+    expect(fetchSpy.mock.calls.filter(([u]) => String(u).endsWith('/raw')).length).toBe(
+      rawCallsAfter,
+    );
+  });
+
+  it('does not touch the network when every book already has a cover', async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    const book = makeBook({ id: 'a', title: 'HasCover' }); // coverKey defaults present
+    render(<BooksListClient initialBooks={[book]} />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

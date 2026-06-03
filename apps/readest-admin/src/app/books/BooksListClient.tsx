@@ -1,36 +1,37 @@
 'use client';
 /**
- * `<BooksListClient />` — the interactive shell for the SGTP books list page
+ * `<BooksListClient />` — the interactive shell for the admin books page
  * (see `page.tsx`).
  *
  * Receives the pre-fetched book array + collection metadata from the Server
  * Component and owns the **client-side** filter + pagination + collection
- * sidebar state. Per `prd.md` Q3/Q4 (and Epic B's small-catalog assumption),
- * filtering and pagination happen in the browser for this iteration.
+ * state. Per `prd.md` Q3/Q4 (and Epic B's small-catalog assumption), filtering
+ * and pagination happen in the browser for this iteration.
  *
- * Epic B additions:
- *   - Left sidebar: 全部 / 未分组 / per-collection nav (each with a book count).
- *     Selecting a node filters the right-hand table.
- *   - 新建书单 button → CollectionFormDrawer (name / description / 精选 switch).
- *     The currently-selected collection can be edited / deleted.
- *   - Row multi-select → 「加入书单」 bulk action (pick a target collection).
+ * Layout (this redesign — Dify knowledge-base style + a light bookshelf feel):
+ *   - Top **chip bar** for 书单 filtering (全部 / 未分组 / per-collection + count +
+ *     精选 badge / `+ 新建书单`). Selecting a chip filters the grid. The active
+ *     concrete 书单 exposes 编辑 / 删除.
+ *   - A responsive **card grid** of `<BookCard />` replaces the old SGTP table.
+ *     Each row of cards sits on a faint warm "shelf" divider.
+ *   - A **bulk-action bar** floats in when ≥1 card is selected (已选 N · 加入书单 ·
+ *     清除选择).
+ *   - There is **no manual 生成封面 button**: covers for books missing one are
+ *     backfilled automatically in the background on mount.
  *
  * Visual contract: only Tailwind tokens from `tailwind.config.ts` — no
- * hardcoded hex except inside the existing atomic components. Chinese labels
- * come from `libs/business.ts` (COLLECTION_LABELS).
+ * hardcoded hex except inside atomic components (incl. `<BookCard />`). Chinese
+ * labels come from `libs/business.ts`.
  */
 import { useRouter } from 'next/navigation';
-import { useMemo, useState } from 'react';
-import BookFormDrawer from '@/components/BookFormDrawer';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import BookCard, { type BookCardCollection } from '@/components/BookCard';
+import BookFormDrawer, { type BookFormValues } from '@/components/BookFormDrawer';
 import Button from '@/components/Button';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import Drawer from '@/components/Drawer';
-import IconButton from '@/components/IconButton';
 import Input from '@/components/Input';
 import Pagination from '@/components/Pagination';
-import SecrecyBadge from '@/components/SecrecyBadge';
-import Table, { type ColumnDef } from '@/components/Table';
-import { DetailIcon, DownloadIcon } from '@/components/icons';
 import { COLLECTION_LABELS, COVER_LABELS, type SecrecyLevel, UPLOAD_LABELS } from '@/libs/business';
 import {
   COVER_EXTRACT_MAX_BYTES,
@@ -38,19 +39,20 @@ import {
   COVER_EXTRACT_TIMEOUT_MS,
   extractCoverWithTimeout,
 } from '@/libs/coverExtract';
-import { formatBytes, formatDateTime } from '@/libs/format';
 import type { SerializedBook, SerializedCollection } from './page';
 
 interface Props {
   initialBooks: SerializedBook[];
   initialCollections?: SerializedCollection[];
-  /** bookId -> collectionIds[] membership map (for sidebar filtering). */
+  /** bookId -> collectionIds[] membership map (for filtering + card chips). */
   collectionIdsByBook?: Record<string, string[]>;
 }
 
-const PAGE_SIZE = 10; // SGTP §8.7 default.
+// Grid-friendly page size — a 5-wide grid fills cleanly at 10/15/20; 15 keeps
+// the page short while still showing three rows on a wide screen.
+const PAGE_SIZE = 15;
 
-/** Sidebar filter selection — a sentinel or a concrete collection id. */
+/** Chip-bar filter selection — a sentinel or a concrete collection id. */
 type CollectionFilter = 'all' | 'ungrouped' | { collectionId: string };
 
 export default function BooksListClient({
@@ -71,32 +73,36 @@ export default function BooksListClient({
   >(null);
   // Delete-collection confirm state.
   const [deletingCollection, setDeletingCollection] = useState<SerializedCollection | null>(null);
-  // Bulk "加入书单" drawer state.
-  const [bulkAddOpen, setBulkAddOpen] = useState(false);
+  // Edit-book drawer state (opened from a card's ⋯ menu).
+  const [editingBook, setEditingBook] = useState<SerializedBook | null>(null);
+  // Bulk "加入书单" drawer state. `bookIds` is the scope: the current multi-select
+  // (bulk bar) or a single book (card shortcut).
+  const [bulkAdd, setBulkAdd] = useState<{ bookIds: string[] } | null>(null);
   // Upload success banner — survives the drawer close so the operator gets an
   // unambiguous "上传成功" signal (no more silent "卡在生成封面" ambiguity). When
   // `coverPending`, a non-blocking "封面生成中…" hint shows until the background
   // cover backfill settles.
   const [uploadStatus, setUploadStatus] = useState<{ coverPending: boolean } | null>(null);
-  // Batch cover-generation state (A2 follow-up).
-  const [coverGen, setCoverGen] = useState<{
-    running: boolean;
-    done: number;
-    total: number;
-    succeeded: number;
-    failed: number;
-    skipped: number;
-  } | null>(null);
+  // Automatic background cover-backfill progress (replaces the manual button).
+  const [coverGen, setCoverGen] = useState<{ done: number; total: number } | null>(null);
 
-  // Books still missing a cover — the targets of the 生成封面 batch action.
+  // Books still missing a cover — the targets of the automatic backfill.
   const booksMissingCover = useMemo(() => initialBooks.filter((b) => !b.coverKey), [initialBooks]);
+
+  // Per-session record of bookIds the auto-backfill already attempted, so a
+  // `router.refresh()` (which re-renders + recomputes booksMissingCover) never
+  // re-tries a book that just failed / was skipped — that would loop forever on
+  // a cover-less file. Survives re-renders but resets on a full page reload
+  // (intentional: a reload is the operator asking to try again).
+  const attemptedCoverIds = useRef<Set<string>>(new Set());
+  const coverRunning = useRef(false);
 
   const ungroupedCount = useMemo(
     () => initialBooks.filter((b) => (collectionIdsByBook[b.id]?.length ?? 0) === 0).length,
     [initialBooks, collectionIdsByBook],
   );
 
-  // Apply the sidebar collection filter first, then the text search.
+  // Apply the collection filter first, then the text search.
   const filtered = useMemo(() => {
     let base = initialBooks;
     if (filter === 'ungrouped') {
@@ -122,6 +128,19 @@ export default function BooksListClient({
       ? (initialCollections.find((c) => c.id === filter.collectionId) ?? null)
       : null;
 
+  // id -> collection summary, for resolving a book's chips.
+  const collectionById = useMemo(() => {
+    const map = new Map<string, SerializedCollection>();
+    for (const c of initialCollections) map.set(c.id, c);
+    return map;
+  }, [initialCollections]);
+
+  const cardCollectionsFor = (bookId: string): BookCardCollection[] =>
+    (collectionIdsByBook[bookId] ?? [])
+      .map((id) => collectionById.get(id))
+      .filter((c): c is SerializedCollection => c != null)
+      .map((c) => ({ id: c.id, name: c.name, isFeatured: c.isFeatured }));
+
   const toggleRow = (id: string) => {
     setSelectedBookIds((prev) => {
       const next = new Set(prev);
@@ -146,103 +165,15 @@ export default function BooksListClient({
     });
   };
 
-  const columns: ColumnDef<SerializedBook>[] = [
-    {
-      key: 'select',
-      title: (
-        <input
-          type='checkbox'
-          aria-label='全选当前页'
-          checked={allVisibleSelected}
-          onChange={toggleAllVisible}
-          className='border-border accent-primary h-4 w-4 rounded-sm border'
-        />
-      ),
-      width: 44,
-      align: 'center',
-      render: (b) => (
-        <input
-          type='checkbox'
-          aria-label={`选择 ${b.title}`}
-          checked={selectedBookIds.has(b.id)}
-          onChange={() => toggleRow(b.id)}
-          className='border-border accent-primary h-4 w-4 rounded-sm border'
-        />
-      ),
-    },
-    {
-      key: 'title',
-      title: '标题',
-      render: (b) => b.title,
-    },
-    {
-      key: 'author',
-      title: '作者',
-      render: (b) => b.author ?? '—',
-    },
-    {
-      key: 'format',
-      title: '格式',
-      width: 96,
-      render: (b) => b.format,
-    },
-    {
-      key: 'fileSize',
-      title: '大小',
-      width: 120,
-      render: (b) => formatBytes(b.fileSize),
-    },
-    {
-      key: 'departments',
-      title: '部门',
-      render: (b) => {
-        const list = b.metadata.departments;
-        if (!list || list.length === 0) return '—';
-        return list.join('、');
-      },
-    },
-    {
-      key: 'secrecyLevel',
-      title: '密级',
-      width: 120,
-      align: 'center',
-      render: (b) => <SecrecyBadge level={b.metadata.secrecyLevel as SecrecyLevel} />,
-    },
-    {
-      key: 'uploadedAt',
-      title: '上传时间',
-      width: 180,
-      render: (b) => formatDateTime(b.uploadedAt),
-    },
-    {
-      key: 'actions',
-      title: '操作',
-      width: 120,
-      align: 'center',
-      fixed: 'right',
-      render: (b) => (
-        <div className='flex items-center justify-center gap-1'>
-          <IconButton as='a' href={`/books/${b.id}`} icon={<DetailIcon />} tooltip='详情' />
-          <IconButton
-            as='a'
-            href={`/opds/v1/books/${b.id}/file`}
-            icon={<DownloadIcon />}
-            tooltip='下载'
-          />
-        </div>
-      ),
-    },
-  ];
-
   /**
-   * Batch cover generation (A2 follow-up; A1 robustness hardening).
+   * Automatic background cover backfill (replaces the old manual 生成封面 button).
    *
-   * For each book with no `coverKey`: fetch its raw bytes from the
-   * SUPER_ADMIN-only proxy (`GET /api/admin/books/:id/raw` — never exposes the
-   * CRON secret to the browser), run the client cover extractor (pdfjs for PDF,
-   * fflate for EPUB/CBZ), then POST the resulting blob to
-   * `POST /api/admin/books/:id/cover`. Refreshes once at the end so newly-covered
-   * books re-render.
+   * For each not-yet-attempted book with no `coverKey`: fetch its raw bytes from
+   * the SUPER_ADMIN-only proxy (`GET /api/admin/books/:id/raw` — never exposes
+   * the CRON secret to the browser), run the client cover extractor (pdfjs for
+   * PDF, fflate for EPUB/CBZ), then POST the resulting blob to
+   * `POST /api/admin/books/:id/cover`. Refreshes once at the end so newly-
+   * covered books re-render.
    *
    * Robustness (so one pathological file can't stall the whole sequential run):
    *   1. **Oversize pre-check** — books whose recorded `fileSize` exceeds
@@ -253,30 +184,23 @@ export default function BooksListClient({
    *   3. **Extraction timeout** — `extractCoverWithTimeout` races pdfjs against
    *      {@link COVER_EXTRACT_TIMEOUT_MS}; a hang resolves to the timeout
    *      sentinel and the loop moves to the next book.
-   * Skipped books (oversize, timeout, or no extractable cover) count as
-   * `skipped`; genuine errors (HTTP failures, POST failures) count as `failed`.
+   *
+   * Loop-safety: every targeted book is recorded in `attemptedCoverIds` up-front
+   * so the post-refresh re-run (which recomputes `booksMissingCover`) never
+   * retries a book that just failed / was skipped.
    */
-  const handleGenerateCovers = async () => {
-    const targets = booksMissingCover;
-    if (targets.length === 0 || coverGen?.running) return;
-    setCoverGen({
-      running: true,
-      done: 0,
-      total: targets.length,
-      succeeded: 0,
-      failed: 0,
-      skipped: 0,
-    });
-    let succeeded = 0;
-    let failed = 0;
-    let skipped = 0;
+  const runCoverBackfill = useCallback(async () => {
+    if (coverRunning.current) return;
+    const targets = booksMissingCover.filter((b) => !attemptedCoverIds.current.has(b.id));
+    if (targets.length === 0) return;
+    coverRunning.current = true;
+    for (const b of targets) attemptedCoverIds.current.add(b.id);
+    setCoverGen({ done: 0, total: targets.length });
+    let attachedAny = false;
     for (const book of targets) {
       try {
         // (1) Oversize pre-check — skip before downloading anything.
-        if (book.fileSize > COVER_EXTRACT_MAX_BYTES) {
-          skipped++;
-          continue;
-        }
+        if (book.fileSize > COVER_EXTRACT_MAX_BYTES) continue;
 
         // (2) Abort the raw download if it overruns the per-book budget.
         const controller = new AbortController();
@@ -286,14 +210,10 @@ export default function BooksListClient({
           const rawRes = await fetch(`/api/admin/books/${book.id}/raw`, {
             signal: controller.signal,
           });
-          if (!rawRes.ok) {
-            failed++;
-            continue;
-          }
+          if (!rawRes.ok) continue;
           blob = await rawRes.blob();
         } catch {
           // Aborted (timeout) or network failure → skip, don't abort the batch.
-          skipped++;
           continue;
         } finally {
           clearTimeout(abortTimer);
@@ -307,10 +227,7 @@ export default function BooksListClient({
         });
         // (3) Extraction with timeout — a pdfjs hang resolves to the sentinel.
         const cover = await extractCoverWithTimeout(file);
-        if (cover === COVER_EXTRACT_TIMEOUT || cover === null) {
-          skipped++;
-          continue;
-        }
+        if (cover === COVER_EXTRACT_TIMEOUT || cover === null) continue;
         const coverExt =
           cover.type === 'image/png' ? 'png' : cover.type === 'image/webp' ? 'webp' : 'jpg';
         const fd = new FormData();
@@ -319,19 +236,26 @@ export default function BooksListClient({
           method: 'POST',
           body: fd,
         });
-        if (postRes.ok) succeeded++;
-        else failed++;
+        if (postRes.ok) attachedAny = true;
       } catch {
-        failed++;
+        // Swallow — this book stays cover-less but is already marked attempted.
       } finally {
-        setCoverGen((prev) =>
-          prev ? { ...prev, done: prev.done + 1, succeeded, failed, skipped } : prev,
-        );
+        setCoverGen((prev) => (prev ? { ...prev, done: prev.done + 1 } : prev));
       }
     }
-    setCoverGen((prev) => (prev ? { ...prev, running: false, succeeded, failed, skipped } : prev));
-    router.refresh();
-  };
+    coverRunning.current = false;
+    setCoverGen(null);
+    // Only refresh when at least one cover landed — avoids a needless refresh
+    // (and re-render churn) when every target was skipped / failed.
+    if (attachedAny) router.refresh();
+  }, [booksMissingCover, router]);
+
+  // Kick the backfill on mount and after any refresh that still leaves
+  // cover-less, not-yet-attempted books. `attemptedCoverIds` guards against the
+  // infinite-retry loop; `coverRunning` guards StrictMode's double-invoke.
+  useEffect(() => {
+    void runCoverBackfill();
+  }, [runCoverBackfill]);
 
   const handleReset = () => {
     setSearch('');
@@ -347,7 +271,7 @@ export default function BooksListClient({
   const selectedCount = selectedBookIds.size;
 
   return (
-    <main className='p-page-x space-y-section'>
+    <main className='p-page-x space-y-section pb-24'>
       <header className='space-y-2'>
         <h1 className='text-heading-2 text-text-primary'>书目列表</h1>
         <p className='text-body-sm text-text-secondary'>共 {initialBooks.length} 条记录。</p>
@@ -377,134 +301,168 @@ export default function BooksListClient({
         </div>
       ) : null}
 
-      <div className='gap-section grid grid-cols-1 md:grid-cols-[220px_minmax(0,1fr)]'>
-        {/* Collection sidebar — Epic B. */}
-        <aside className='bg-surface p-card space-y-3 rounded-lg'>
-          <div className='flex items-center justify-between'>
-            <h2 className='text-heading-4 text-text-primary'>{COLLECTION_LABELS.collection}</h2>
-            <Button variant='secondary' onClick={() => setCollectionDrawer({ kind: 'create' })}>
-              {COLLECTION_LABELS.newCollection}
+      {/* Lightweight auto-backfill progress hint (no button anymore). */}
+      {coverGen ? (
+        <div
+          role='status'
+          className='border-border-light bg-surface text-body-sm text-text-secondary rounded-lg border px-4 py-2'
+        >
+          {COVER_LABELS.autoBackfilling} {coverGen.done}/{coverGen.total}…
+        </div>
+      ) : null}
+
+      {/* 书单 chip bar — Epic B filter, redesigned from the old left sidebar. */}
+      <section className='bg-surface p-card space-y-3 rounded-lg'>
+        <div className='flex flex-wrap items-center gap-2'>
+          <CollectionChip
+            label={COLLECTION_LABELS.allBooks}
+            count={initialBooks.length}
+            active={filter === 'all'}
+            onClick={() => selectFilter('all')}
+          />
+          <CollectionChip
+            label={COLLECTION_LABELS.ungrouped}
+            count={ungroupedCount}
+            active={filter === 'ungrouped'}
+            onClick={() => selectFilter('ungrouped')}
+          />
+          {initialCollections.map((c) => (
+            <CollectionChip
+              key={c.id}
+              label={c.name}
+              count={c.bookCount}
+              featured={c.isFeatured}
+              active={typeof filter === 'object' && filter.collectionId === c.id}
+              onClick={() => selectFilter({ collectionId: c.id })}
+            />
+          ))}
+          <button
+            type='button'
+            onClick={() => setCollectionDrawer({ kind: 'create' })}
+            className='border-border text-body-sm text-text-secondary hover:border-primary hover:text-primary inline-flex items-center rounded-md border border-dashed px-3 py-1.5 transition-colors'
+          >
+            + {COLLECTION_LABELS.newCollection}
+          </button>
+        </div>
+        {activeCollection ? (
+          <div className='border-border-light flex items-center gap-2 border-t pt-3'>
+            <span className='text-body-sm text-text-secondary'>
+              当前书单：{activeCollection.name}
+            </span>
+            <Button
+              variant='secondary'
+              onClick={() => setCollectionDrawer({ kind: 'edit', collection: activeCollection })}
+            >
+              {COLLECTION_LABELS.editCollection}
+            </Button>
+            <Button variant='secondary' onClick={() => setDeletingCollection(activeCollection)}>
+              {COLLECTION_LABELS.deleteCollection}
             </Button>
           </div>
-          <nav className='space-y-1'>
-            <SidebarItem
-              label={COLLECTION_LABELS.allBooks}
-              count={initialBooks.length}
-              active={filter === 'all'}
-              onClick={() => selectFilter('all')}
-            />
-            <SidebarItem
-              label={COLLECTION_LABELS.ungrouped}
-              count={ungroupedCount}
-              active={filter === 'ungrouped'}
-              onClick={() => selectFilter('ungrouped')}
-            />
-            {initialCollections.length === 0 ? (
-              <p className='text-caption text-text-tip px-2 py-1'>
-                {COLLECTION_LABELS.noCollections}
-              </p>
-            ) : (
-              initialCollections.map((c) => (
-                <SidebarItem
-                  key={c.id}
-                  label={c.name}
-                  count={c.bookCount}
-                  featured={c.isFeatured}
-                  active={typeof filter === 'object' && filter.collectionId === c.id}
-                  onClick={() => selectFilter({ collectionId: c.id })}
-                />
-              ))
-            )}
-          </nav>
-          {activeCollection ? (
-            <div className='border-border-light flex gap-2 border-t pt-3'>
-              <Button
-                variant='secondary'
-                onClick={() => setCollectionDrawer({ kind: 'edit', collection: activeCollection })}
-              >
-                {COLLECTION_LABELS.editCollection}
-              </Button>
-              <Button variant='secondary' onClick={() => setDeletingCollection(activeCollection)}>
-                {COLLECTION_LABELS.deleteCollection}
-              </Button>
-            </div>
-          ) : null}
-        </aside>
+        ) : null}
+      </section>
 
-        <div className='space-y-section min-w-0'>
-          {/* Filter zone — SGTP §8.1.1 */}
-          <section className='bg-surface p-card flex items-center gap-2 rounded-lg'>
-            <div className='w-72'>
-              <Input
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setPage(1);
-                }}
-                placeholder='搜索标题…'
+      {/* Filter + action zone. */}
+      <section className='flex flex-wrap items-center justify-between gap-2'>
+        <div className='flex items-center gap-2'>
+          <div className='w-72'>
+            <Input
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder='搜索标题…'
+            />
+          </div>
+          <Button variant='secondary' onClick={handleReset}>
+            重置
+          </Button>
+          {visibleBooks.length > 0 ? (
+            <label className='text-body-sm text-text-secondary inline-flex cursor-pointer items-center gap-1.5'>
+              <input
+                type='checkbox'
+                aria-label='全选当前页'
+                checked={allVisibleSelected}
+                onChange={toggleAllVisible}
+                className='border-border accent-primary h-4 w-4 rounded-sm border'
               />
-            </div>
-            <Button variant='secondary' onClick={handleReset}>
-              重置
-            </Button>
-          </section>
-
-          {/* Action zone — SGTP §8.1.2. */}
-          <section className='flex items-center justify-between gap-2'>
-            <div className='text-body-sm text-text-secondary'>
-              {coverGen?.running
-                ? `${COVER_LABELS.progressPrefix} ${coverGen.done}/${coverGen.total}`
-                : coverGen && !coverGen.running
-                  ? `${COVER_LABELS.generateCovers}：${COVER_LABELS.succeeded} ${coverGen.succeeded}、${COVER_LABELS.failed} ${coverGen.failed}、${COVER_LABELS.skipped} ${coverGen.skipped}${coverGen.skipped > 0 ? COVER_LABELS.skippedHint : ''}`
-                  : selectedCount > 0
-                    ? `已选 ${selectedCount} 项`
-                    : ''}
-            </div>
-            <div className='flex gap-2'>
-              <Button
-                variant='secondary'
-                disabled={booksMissingCover.length === 0 || coverGen?.running}
-                onClick={handleGenerateCovers}
-              >
-                {coverGen?.running
-                  ? COVER_LABELS.generating
-                  : `${COVER_LABELS.generateCovers}（${booksMissingCover.length}）`}
-              </Button>
-              <Button
-                variant='secondary'
-                disabled={selectedCount === 0 || initialCollections.length === 0}
-                onClick={() => setBulkAddOpen(true)}
-              >
-                {COLLECTION_LABELS.addToCollection}
-              </Button>
-              <Button variant='primary' onClick={() => setUploadOpen(true)}>
-                新增
-              </Button>
-            </div>
-          </section>
-
-          {/* Table zone — SGTP §8.2-8.4 */}
-          <section className='bg-surface overflow-hidden rounded-lg'>
-            <Table<SerializedBook>
-              columns={columns}
-              dataSource={visibleBooks}
-              rowKey='id'
-              emptyText={search ? '未找到匹配书目' : '暂无书目'}
-            />
-          </section>
-
-          {/* Pagination zone — SGTP §8.7 */}
-          <section>
-            <Pagination
-              current={safePage}
-              total={filtered.length}
-              pageSize={PAGE_SIZE}
-              onChange={setPage}
-              onJump={setPage}
-            />
-          </section>
+              全选当前页
+            </label>
+          ) : null}
         </div>
-      </div>
+        <Button variant='primary' onClick={() => setUploadOpen(true)}>
+          新增
+        </Button>
+      </section>
+
+      {/* Card grid — replaces the SGTP table. Empty state when there's nothing
+          to show. The grid sits on a faint warm panel (a light "bookshelf"
+          wash) and every card carries a soft cover shadow, so the page reads as
+          a clean shelf rather than heavy skeuomorphism. */}
+      {visibleBooks.length === 0 ? (
+        <section className='bg-surface text-body-sm text-text-tip flex items-center justify-center rounded-lg py-16'>
+          {search ? '未找到匹配书目' : '暂无书目'}
+        </section>
+      ) : (
+        <section
+          className='grid grid-cols-2 gap-4 rounded-lg p-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5'
+          style={{
+            // Extremely light warm wash + a hair of inset warm shading at the
+            // bottom — enough to suggest "shelf" without looking like a texture.
+            backgroundColor: 'rgba(255,146,51,0.03)',
+            boxShadow: 'inset 0 -2px 0 rgba(255,146,51,0.08)',
+          }}
+        >
+          {visibleBooks.map((b) => (
+            <BookCard
+              key={b.id}
+              id={b.id}
+              title={b.title}
+              author={b.author}
+              format={b.format}
+              fileSize={b.fileSize}
+              secrecyLevel={b.metadata.secrecyLevel as SecrecyLevel}
+              coverUrl={b.coverUrl}
+              collections={cardCollectionsFor(b.id)}
+              selected={selectedBookIds.has(b.id)}
+              onToggleSelect={() => toggleRow(b.id)}
+              onEdit={() => setEditingBook(b)}
+              onAddToCollection={() => setBulkAdd({ bookIds: [b.id] })}
+            />
+          ))}
+        </section>
+      )}
+
+      {/* Pagination zone — SGTP §8.7 */}
+      <section>
+        <Pagination
+          current={safePage}
+          total={filtered.length}
+          pageSize={PAGE_SIZE}
+          onChange={setPage}
+          onJump={setPage}
+        />
+      </section>
+
+      {/* Bulk-action bar — floats in when ≥1 card is selected. */}
+      {selectedCount > 0 ? (
+        <div className='pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-center px-4'>
+          <div className='border-border-light bg-surface pointer-events-auto flex items-center gap-3 rounded-lg border px-4 py-2 shadow-[0_8px_24px_rgba(56,63,76,0.16)]'>
+            <span className='text-body-sm text-text-primary'>已选 {selectedCount}</span>
+            <Button
+              variant='primary'
+              disabled={initialCollections.length === 0}
+              onClick={() => setBulkAdd({ bookIds: [...selectedBookIds] })}
+            >
+              {COLLECTION_LABELS.addToCollection}
+            </Button>
+            <Button variant='secondary' onClick={() => setSelectedBookIds(new Set())}>
+              清除选择
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       <BookFormDrawer
         open={uploadOpen}
@@ -526,6 +484,28 @@ export default function BooksListClient({
         }}
       />
 
+      {editingBook ? (
+        <BookFormDrawer
+          open
+          mode={{
+            kind: 'edit',
+            bookId: editingBook.id,
+            readonly: {
+              hash: editingBook.hash,
+              format: editingBook.format,
+              fileSize: editingBook.fileSize,
+            },
+            initial: bookToFormValues(editingBook, collectionIdsByBook[editingBook.id] ?? []),
+          }}
+          collections={collectionsForDrawer}
+          onClose={() => setEditingBook(null)}
+          onSuccess={() => {
+            setEditingBook(null);
+            router.refresh();
+          }}
+        />
+      ) : null}
+
       {collectionDrawer ? (
         <CollectionFormDrawer
           mode={collectionDrawer}
@@ -537,13 +517,13 @@ export default function BooksListClient({
         />
       ) : null}
 
-      {bulkAddOpen ? (
+      {bulkAdd ? (
         <BulkAddDrawer
           collections={initialCollections}
-          bookIds={[...selectedBookIds]}
-          onClose={() => setBulkAddOpen(false)}
+          bookIds={bulkAdd.bookIds}
+          onClose={() => setBulkAdd(null)}
           onSuccess={() => {
-            setBulkAddOpen(false);
+            setBulkAdd(null);
             setSelectedBookIds(new Set());
             router.refresh();
           }}
@@ -573,7 +553,21 @@ export default function BooksListClient({
   );
 }
 
-function SidebarItem({
+/** Map a serialized book + its collection ids into the edit-drawer form shape. */
+function bookToFormValues(book: SerializedBook, collectionIds: string[]): BookFormValues {
+  return {
+    title: book.title,
+    author: book.author ?? '',
+    category: book.metadata.category ?? '',
+    departments: book.metadata.departments ?? [],
+    secrecyLevel: book.metadata.secrecyLevel as SecrecyLevel,
+    description: book.metadata.description ?? '',
+    collectionIds,
+  };
+}
+
+/** A single 书单 filter chip in the top chip bar. */
+function CollectionChip({
   label,
   count,
   active,
@@ -591,21 +585,25 @@ function SidebarItem({
       type='button'
       onClick={onClick}
       className={[
-        'text-body-sm flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left transition-colors',
+        'text-body-sm inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 transition-colors',
         active
-          ? 'bg-table-head-background text-text-primary'
-          : 'text-text-secondary hover:bg-[#F9F9FB]',
+          ? 'border-primary bg-primary-light text-primary'
+          : 'border-border text-text-secondary hover:border-border-dark hover:text-text-primary',
       ].join(' ')}
     >
-      <span className='flex items-center gap-1 truncate'>
-        <span className='truncate'>{label}</span>
-        {featured ? (
-          <span className='text-caption text-primary border-primary rounded border px-1'>
-            {COLLECTION_LABELS.featured}
-          </span>
-        ) : null}
+      <span className='max-w-[10rem] truncate'>{label}</span>
+      {featured ? (
+        <span className='text-caption text-primary border-primary rounded border px-1 leading-none'>
+          {COLLECTION_LABELS.featured}
+        </span>
+      ) : null}
+      <span
+        className={['text-caption rounded px-1', active ? 'text-primary' : 'text-text-tip'].join(
+          ' ',
+        )}
+      >
+        {count}
       </span>
-      <span className='text-caption text-text-tip ml-2 shrink-0'>{count}</span>
     </button>
   );
 }
