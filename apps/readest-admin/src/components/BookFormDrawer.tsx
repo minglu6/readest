@@ -40,8 +40,9 @@ import {
   DEPARTMENTS,
   SECRECY_LEVELS,
   type SecrecyLevel,
+  UPLOAD_LABELS,
 } from '../libs/business';
-import { extractCover } from '../libs/coverExtract';
+import { COVER_EXTRACT_TIMEOUT, extractCoverWithTimeout } from '../libs/coverExtract';
 
 export interface BookFormValues {
   title: string;
@@ -80,6 +81,21 @@ export interface BookFormDrawerProps {
   /** Called after a 2xx submit so the parent can re-fetch data. */
   onSuccess: () => void;
   /**
+   * Create flow only — called the moment the book row is committed (the initial
+   * `POST /api/admin/books` returned 2xx), BEFORE the drawer closes. Lets the
+   * parent surface an "上传成功" banner that outlives the drawer. `coverPending`
+   * is `true` when a background cover-backfill was kicked off (so the parent can
+   * show a non-blocking "封面生成中…" hint until `onCoverSettled` fires).
+   */
+  onUploaded?: (info: { coverPending: boolean }) => void;
+  /**
+   * Create flow only — called when the background cover backfill settles
+   * (cover stored, or skipped on timeout / parse failure). The parent uses it to
+   * refresh the list (so a freshly-attached cover shows up) and clear the
+   * "封面生成中…" hint. Always fires exactly once per upload that started one.
+   */
+  onCoverSettled?: () => void;
+  /**
    * Epic B — available 书单 (collections) for the "所属书单" multi-select.
    * Defaults to an empty list so the control simply renders no options when
    * the parent hasn't loaded collections yet.
@@ -97,8 +113,16 @@ const EMPTY: BookFormValues = {
   collectionIds: [],
 };
 
-/** Build the multipart body for create mode. */
-function buildCreateBody(values: BookFormValues, file: File, cover: Blob | null): FormData {
+/**
+ * Build the multipart body for create mode.
+ *
+ * Deliberately carries **no cover** — the book uploads first (fast, never
+ * blocked on pdfjs), and the cover is backfilled afterwards by
+ * `attachCoverInBackground` via `POST /api/admin/books/:id/cover`. This is the
+ * fix for the "卡在『正在生成封面…』" hang on large scanned PDFs: client-side cover
+ * extraction can be slow/hang, so it must never gate the upload.
+ */
+function buildCreateBody(values: BookFormValues, file: File): FormData {
   const fd = new FormData();
   fd.set('file', file);
   if (values.title.trim().length > 0) fd.set('title', values.title.trim());
@@ -109,13 +133,48 @@ function buildCreateBody(values: BookFormValues, file: File, cover: Blob | null)
   if (values.description.trim().length > 0) fd.set('description', values.description.trim());
   // Epic B — selected 书单 ids, comma-separated. Omit when none selected.
   if (values.collectionIds.length > 0) fd.set('collection_ids', values.collectionIds.join(','));
-  // Cover is best-effort — only attached when client-side extraction produced
-  // one. A null cover just means the book uploads without a cover.
-  if (cover) {
-    const ext = cover.type === 'image/png' ? 'png' : cover.type === 'image/webp' ? 'webp' : 'jpg';
-    fd.set('cover', cover, `cover.${ext}`);
-  }
   return fd;
+}
+
+/**
+ * Pick a cover-file extension from a Blob's mime type. Mirrors the server's
+ * `detectCoverExt`, restricted to the formats our client extractor produces.
+ */
+function coverExtFromBlob(cover: Blob): string {
+  return cover.type === 'image/png' ? 'png' : cover.type === 'image/webp' ? 'webp' : 'jpg';
+}
+
+/**
+ * Fire-and-forget cover backfill, run AFTER the book row is committed.
+ *
+ * Extracts a cover client-side with a hard timeout (so a giant scanned PDF that
+ * pdfjs can't render in bounded time can't hang anything — the book is already
+ * uploaded), then POSTs the blob to `POST /api/admin/books/:id/cover` (which
+ * accepts a client-extracted `cover` field for every format, PDF included).
+ *
+ * Never throws and never blocks the caller: a timeout, a null extraction, or a
+ * failed POST all just mean the book stays cover-less (the operator can later
+ * use the list page's "生成封面" batch action). `onSettled` always runs once at
+ * the end so the parent can refresh + clear its "封面生成中…" hint.
+ */
+async function attachCoverInBackground(
+  bookId: string,
+  file: File,
+  onSettled: () => void,
+): Promise<void> {
+  try {
+    const cover = await extractCoverWithTimeout(file);
+    if (cover === COVER_EXTRACT_TIMEOUT || cover === null) return;
+    const fd = new FormData();
+    fd.set('cover', cover, `cover.${coverExtFromBlob(cover)}`);
+    await fetch(`/api/admin/books/${bookId}/cover`, { method: 'POST', body: fd }).catch(
+      () => undefined,
+    );
+  } catch {
+    // Best-effort: any failure leaves the book without a cover, which is fine.
+  } finally {
+    onSettled();
+  }
 }
 
 /** Build the JSON body for edit mode. */
@@ -139,13 +198,14 @@ export default function BookFormDrawer({
   mode,
   onClose,
   onSuccess,
+  onUploaded,
+  onCoverSettled,
   collections = [],
 }: BookFormDrawerProps) {
   const initial = mode.kind === 'edit' ? mode.initial : EMPTY;
   const [values, setValues] = useState<BookFormValues>(initial);
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
-  const [coverBusy, setCoverBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [titleError, setTitleError] = useState<string | null>(null);
@@ -168,7 +228,6 @@ export default function BookFormDrawer({
     setError(null);
     setFileError(null);
     setTitleError(null);
-    setCoverBusy(false);
   }, [open, modeKey]);
 
   const title = mode.kind === 'create' ? '上传书目' : '编辑书目';
@@ -188,37 +247,70 @@ export default function BookFormDrawer({
     setBusy(true);
     setError(null);
     try {
-      let res: Response;
       if (mode.kind === 'create' && file) {
-        // Extract a cover client-side before upload. Best-effort: a null cover
-        // (unsupported format or parse failure) just uploads without one.
-        setCoverBusy(true);
-        const cover = await extractCover(file).catch(() => null);
-        setCoverBusy(false);
-        res = await fetch('/api/admin/books', {
-          method: 'POST',
-          body: buildCreateBody(values, file, cover),
-        });
-      } else if (mode.kind === 'edit') {
-        res = await fetch(`/api/admin/books/${mode.bookId}`, {
+        await handleCreateSubmit(file);
+        return;
+      }
+      if (mode.kind === 'edit') {
+        const res = await fetch(`/api/admin/books/${mode.bookId}`, {
           method: 'PUT',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify(buildEditBody(values)),
         });
-      } else {
-        throw new Error('Invalid form state');
+        if (!res.ok) {
+          const body = (await res.json().catch(() => ({}))) as { message?: string };
+          throw new Error(body.message ?? `提交失败：HTTP ${res.status}`);
+        }
+        setBusy(false);
+        onSuccess();
+        onClose();
+        return;
       }
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { message?: string };
-        throw new Error(body.message ?? `提交失败：HTTP ${res.status}`);
-      }
-      setBusy(false);
-      onSuccess();
-      onClose();
+      throw new Error('Invalid form state');
     } catch (err) {
+      // Explicit failure signal — never a silent "no success, no error" state.
       setError(err instanceof Error ? err.message : '提交失败');
       setBusy(false);
-      setCoverBusy(false);
+    }
+  };
+
+  /**
+   * Create-mode submit. The book uploads FIRST (no cover in the body) so it
+   * commits instantly even for a 12MB scanned PDF; we surface "上传成功" and close
+   * the drawer the moment the row exists, then backfill the cover in the
+   * background. This is the core fix for the "卡在『正在生成封面…』" hang — client-side
+   * cover extraction (pdfjs) is slow/can-hang and must never gate the upload.
+   *
+   * Throws on a non-2xx upload so `handleSubmit`'s catch surfaces the error
+   * inline and keeps the drawer open.
+   */
+  const handleCreateSubmit = async (uploadFile: File) => {
+    const res = await fetch('/api/admin/books', {
+      method: 'POST',
+      body: buildCreateBody(values, uploadFile),
+    });
+    if (!res.ok) {
+      const body = (await res.json().catch(() => ({}))) as { message?: string };
+      throw new Error(body.message ?? `提交失败：HTTP ${res.status}`);
+    }
+    const body = (await res.json().catch(() => ({}))) as { id?: unknown };
+    const bookId = typeof body.id === 'string' ? body.id : null;
+
+    // The row is committed — signal success + close before touching the cover.
+    setBusy(false);
+    // `coverPending` tells the parent whether to show the "封面生成中…" hint. We
+    // only attach a cover when we got an id back (always, in practice).
+    onUploaded?.({ coverPending: bookId !== null });
+    onSuccess();
+    onClose();
+
+    if (bookId !== null) {
+      // Fire-and-forget: do NOT await — the drawer is already closed and the
+      // user is free to keep working while the cover is generated.
+      void attachCoverInBackground(bookId, uploadFile, () => onCoverSettled?.());
+    } else {
+      // No id to attach a cover to — clear any pending hint the parent set.
+      onCoverSettled?.();
     }
   };
 
@@ -229,7 +321,7 @@ export default function BookFormDrawer({
         取消
       </Button>
       <Button variant='primary' onClick={handleSubmit} disabled={busy}>
-        {coverBusy ? '正在生成封面…' : busy ? '提交中…' : mode.kind === 'create' ? '上传' : '保存'}
+        {busy ? '提交中…' : mode.kind === 'create' ? '上传' : '保存'}
       </Button>
     </>
   );
@@ -305,6 +397,13 @@ export default function BookFormDrawer({
             value={values.departments}
             onChange={(next) => setValues((v) => ({ ...v, departments: next }))}
           />
+          {/* Non-blocking reminder (create only): an empty department set means
+              sync never fans the book out, so the user app can't see it. We warn
+              but do NOT block submit — the operator may intentionally stage a
+              book before granting visibility. */}
+          {mode.kind === 'create' && values.departments.length === 0 ? (
+            <p className='text-caption text-text-tip mt-1'>{UPLOAD_LABELS.noDepartmentWarning}</p>
+          ) : null}
         </FormField>
 
         <FormField label={COLLECTION_LABELS.bookCollections}>

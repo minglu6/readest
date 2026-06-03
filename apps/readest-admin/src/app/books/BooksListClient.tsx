@@ -31,7 +31,7 @@ import Pagination from '@/components/Pagination';
 import SecrecyBadge from '@/components/SecrecyBadge';
 import Table, { type ColumnDef } from '@/components/Table';
 import { DetailIcon, DownloadIcon } from '@/components/icons';
-import { COLLECTION_LABELS, COVER_LABELS, type SecrecyLevel } from '@/libs/business';
+import { COLLECTION_LABELS, COVER_LABELS, type SecrecyLevel, UPLOAD_LABELS } from '@/libs/business';
 import {
   COVER_EXTRACT_MAX_BYTES,
   COVER_EXTRACT_TIMEOUT,
@@ -73,6 +73,11 @@ export default function BooksListClient({
   const [deletingCollection, setDeletingCollection] = useState<SerializedCollection | null>(null);
   // Bulk "加入书单" drawer state.
   const [bulkAddOpen, setBulkAddOpen] = useState(false);
+  // Upload success banner — survives the drawer close so the operator gets an
+  // unambiguous "上传成功" signal (no more silent "卡在生成封面" ambiguity). When
+  // `coverPending`, a non-blocking "封面生成中…" hint shows until the background
+  // cover backfill settles.
+  const [uploadStatus, setUploadStatus] = useState<{ coverPending: boolean } | null>(null);
   // Batch cover-generation state (A2 follow-up).
   const [coverGen, setCoverGen] = useState<{
     running: boolean;
@@ -348,6 +353,30 @@ export default function BooksListClient({
         <p className='text-body-sm text-text-secondary'>共 {initialBooks.length} 条记录。</p>
       </header>
 
+      {/* Upload success banner — explicit, dismissible "上传成功" signal that
+          outlives the drawer close (fixes the old silent-failure feel). Shows a
+          non-blocking "封面生成中…" suffix while the cover backfills. */}
+      {uploadStatus ? (
+        <div
+          role='status'
+          className='border-border-light bg-surface text-body-sm text-text-primary flex items-center justify-between rounded-lg border px-4 py-2'
+        >
+          <span>
+            {UPLOAD_LABELS.uploadSucceeded}
+            {uploadStatus.coverPending ? (
+              <span className='text-text-tip ml-2'>{UPLOAD_LABELS.coverPending}</span>
+            ) : null}
+          </span>
+          <button
+            type='button'
+            onClick={() => setUploadStatus(null)}
+            className='text-text-tip hover:text-text-primary text-caption'
+          >
+            关闭
+          </button>
+        </div>
+      ) : null}
+
       <div className='gap-section grid grid-cols-1 md:grid-cols-[220px_minmax(0,1fr)]'>
         {/* Collection sidebar — Epic B. */}
         <aside className='bg-surface p-card space-y-3 rounded-lg'>
@@ -483,6 +512,13 @@ export default function BooksListClient({
         collections={collectionsForDrawer}
         onClose={() => setUploadOpen(false)}
         onSuccess={() => {
+          router.refresh();
+        }}
+        onUploaded={({ coverPending }) => setUploadStatus({ coverPending })}
+        onCoverSettled={() => {
+          // Cover backfill settled — refresh so a freshly-attached cover shows
+          // up, and drop the "封面生成中…" hint (keep the success banner).
+          setUploadStatus({ coverPending: false });
           router.refresh();
         }}
       />

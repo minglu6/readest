@@ -16,12 +16,34 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import BookFormDrawer, { type BookFormValues } from '../../components/BookFormDrawer';
+import { COVER_EXTRACT_TIMEOUT } from '../../libs/coverExtract';
+
+// Mock the cover extractor so the background backfill is deterministic — the
+// real `extractCoverWithTimeout` would dynamically import pdfjs and try to
+// render a PDF page under jsdom. Each test overrides the resolved value.
+const extractCoverWithTimeoutMock = vi.fn();
+vi.mock('../../libs/coverExtract', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../libs/coverExtract')>();
+  return {
+    ...actual,
+    extractCoverWithTimeout: (...args: unknown[]) => extractCoverWithTimeoutMock(...args),
+  };
+});
 
 afterEach(() => {
   cleanup();
   document.body.style.overflow = '';
   vi.restoreAllMocks();
+  extractCoverWithTimeoutMock.mockReset();
 });
+
+/** Attach a fake file to the create-mode file picker. */
+function attachFile(name = 'test.pdf', type = 'application/pdf') {
+  const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+  const file = new File(['xxx'], name, { type });
+  Object.defineProperty(fileInput, 'files', { value: [file], configurable: true });
+  fireEvent.change(fileInput);
+}
 
 function mockFetchOk(body: unknown = {}) {
   const fn = vi.fn().mockResolvedValue({
@@ -80,24 +102,128 @@ describe('<BookFormDrawer /> create mode', () => {
   it('POSTs multipart to /api/admin/books on submit and closes on 2xx', async () => {
     const onSuccess = vi.fn();
     const onClose = vi.fn();
+    // No cover blob → no background cover POST; keeps this test focused on the
+    // upload + close path.
+    extractCoverWithTimeoutMock.mockResolvedValue(null);
     const fetchSpy = mockFetchOk({ id: 'abc' });
     render(
       <BookFormDrawer open mode={{ kind: 'create' }} onClose={onClose} onSuccess={onSuccess} />,
     );
-    // Attach a fake file to the picker.
-    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
-    const file = new File(['xxx'], 'test.pdf', { type: 'application/pdf' });
-    Object.defineProperty(fileInput, 'files', { value: [file] });
-    fireEvent.change(fileInput);
+    attachFile();
 
     fireEvent.click(screen.getByRole('button', { name: '上传' }));
-    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
     const [url, init] = fetchSpy.mock.calls[0]!;
     expect(url).toBe('/api/admin/books');
     expect((init as RequestInit).method).toBe('POST');
     expect((init as RequestInit).body).toBeInstanceOf(FormData);
     await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it('uploads the book WITHOUT a cover field — cover extraction never gates the POST', async () => {
+    // Make extraction hang forever: if the POST were awaiting it, the upload
+    // would never fire. We assert the POST fires anyway (the bug being fixed:
+    // the old flow `await extractCover` before POSTing, freezing big PDFs).
+    extractCoverWithTimeoutMock.mockReturnValue(new Promise(() => undefined));
+    const onSuccess = vi.fn();
+    const onClose = vi.fn();
+    const fetchSpy = mockFetchOk({ id: 'abc' });
+    render(
+      <BookFormDrawer open mode={{ kind: 'create' }} onClose={onClose} onSuccess={onSuccess} />,
+    );
+    attachFile();
+
+    fireEvent.click(screen.getByRole('button', { name: '上传' }));
+    // Upload POST fires even though cover extraction is hung.
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+    const [url, init] = fetchSpy.mock.calls[0]!;
+    expect(url).toBe('/api/admin/books');
+    // The initial upload body carries NO cover field — cover is backfilled later.
+    expect((init as RequestInit).body).toBeInstanceOf(FormData);
+    expect(((init as RequestInit).body as FormData).get('cover')).toBeNull();
+    // Success is signalled + drawer closes without waiting on the (hung) cover.
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    // The "正在生成封面…" blocking label no longer exists.
+    expect(screen.queryByRole('button', { name: '正在生成封面…' })).toBeNull();
+  });
+
+  it('backfills the cover in the background AFTER a successful upload', async () => {
+    const cover = new Blob(['img'], { type: 'image/jpeg' });
+    extractCoverWithTimeoutMock.mockResolvedValue(cover);
+    const onUploaded = vi.fn();
+    const onCoverSettled = vi.fn();
+    // Route the two POSTs: the upload (returns id), then the cover backfill.
+    const fetchSpy = vi.fn(async (url: string, _init?: RequestInit) => ({
+      ok: true,
+      status: 200,
+      json: async () => (url === '/api/admin/books' ? { id: 'book-77' } : {}),
+    }));
+    vi.stubGlobal('fetch', fetchSpy);
+    render(
+      <BookFormDrawer
+        open
+        mode={{ kind: 'create' }}
+        onClose={() => undefined}
+        onSuccess={() => undefined}
+        onUploaded={onUploaded}
+        onCoverSettled={onCoverSettled}
+      />,
+    );
+    attachFile();
+    fireEvent.click(screen.getByRole('button', { name: '上传' }));
+
+    // Upload first, then the cover backfill POST to /:id/cover.
+    await waitFor(() => expect(onUploaded).toHaveBeenCalledWith({ coverPending: true }));
+    await waitFor(() =>
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/admin/books/book-77/cover',
+        expect.objectContaining({ method: 'POST' }),
+      ),
+    );
+    // The cover POST carries the extracted blob.
+    const coverCall = fetchSpy.mock.calls.find(([u]) => u === '/api/admin/books/book-77/cover')!;
+    expect((coverCall[1]?.body as FormData).get('cover')).toBeInstanceOf(File);
+    await waitFor(() => expect(onCoverSettled).toHaveBeenCalledTimes(1));
+  });
+
+  it('settles cleanly when background cover extraction times out', async () => {
+    extractCoverWithTimeoutMock.mockResolvedValue(COVER_EXTRACT_TIMEOUT);
+    const onCoverSettled = vi.fn();
+    const fetchSpy = vi.fn(async (_url: string, _init?: RequestInit) => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ id: 'book-9' }),
+    }));
+    vi.stubGlobal('fetch', fetchSpy);
+    render(
+      <BookFormDrawer
+        open
+        mode={{ kind: 'create' }}
+        onClose={() => undefined}
+        onSuccess={() => undefined}
+        onCoverSettled={onCoverSettled}
+      />,
+    );
+    attachFile();
+    fireEvent.click(screen.getByRole('button', { name: '上传' }));
+
+    // Only the upload POST fires — no cover POST on timeout.
+    await waitFor(() => expect(onCoverSettled).toHaveBeenCalledTimes(1));
+    expect(fetchSpy.mock.calls.some(([u]) => String(u).endsWith('/cover'))).toBe(false);
+  });
+
+  it('shows a non-blocking 可见部门 reminder when none is selected', () => {
+    render(
+      <BookFormDrawer
+        open
+        mode={{ kind: 'create' }}
+        onClose={() => undefined}
+        onSuccess={() => undefined}
+      />,
+    );
+    expect(screen.getByText('未选可见部门，用户端将不可见')).toBeTruthy();
   });
 
   it('surfaces server error messages inline', async () => {
@@ -110,11 +236,7 @@ describe('<BookFormDrawer /> create mode', () => {
         onSuccess={() => undefined}
       />,
     );
-    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
-    Object.defineProperty(fileInput, 'files', {
-      value: [new File(['x'], 'x.pdf', { type: 'application/pdf' })],
-    });
-    fireEvent.change(fileInput);
+    attachFile('x.pdf');
     fireEvent.click(screen.getByRole('button', { name: '上传' }));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('权限不足'));
   });
