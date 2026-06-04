@@ -9,6 +9,14 @@ vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (s: string) => s,
 }));
 
+// `useImportEnabled` gates the "Upload to Cloud" icon. The real hook is a
+// hardcoded `false` for the iSungrow readonly MVP; we mock it so each test can
+// assert both the readonly (false) and import-enabled (true) branches.
+const mockImportEnabled = vi.fn<() => boolean>(() => false);
+vi.mock('@/hooks/useImportEnabled', () => ({
+  useImportEnabled: () => mockImportEnabled(),
+}));
+
 vi.mock('@/store/settingsStore', () => ({
   useSettingsStore: () => ({
     settings: {
@@ -45,7 +53,10 @@ vi.mock('next/image', () => ({
   },
 }));
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  mockImportEnabled.mockReturnValue(false);
+});
 
 const makeBook = (overrides?: Partial<Book>): Book =>
   ({
@@ -110,6 +121,49 @@ describe('BookDetailView export gating', () => {
     // is the safety net.
     const { queryByTitle } = renderView({ onExport: vi.fn() });
     expect(queryByTitle('Export Book')).toBeNull();
+  });
+});
+
+describe('BookDetailView upload gating', () => {
+  it('hides the "Upload to Cloud" icon in readonly mode (importEnabled === false)', () => {
+    // Readonly iSungrow deployment: even though `onUpload` is provided AND the
+    // book has `downloadedAt`, the upload entry must stay out of the DOM. This
+    // is the leaked entry point the BookItem.tsx gate already closed.
+    mockImportEnabled.mockReturnValue(false);
+    const { queryByLabelText } = renderView({ onUpload: vi.fn(), onDownload: vi.fn() });
+    expect(queryByLabelText('Upload to Cloud')).toBeNull();
+  });
+
+  it('shows the "Upload to Cloud" icon when import is enabled', () => {
+    mockImportEnabled.mockReturnValue(true);
+    const { queryByLabelText } = renderView({ onUpload: vi.fn(), onDownload: vi.fn() });
+    expect(queryByLabelText('Upload to Cloud')).toBeTruthy();
+  });
+
+  it('does not gate the upload icon on a book without a local copy even when import is enabled', () => {
+    // The pre-existing `book.downloadedAt && onUpload` guard must still hold:
+    // import being enabled never makes an upload icon appear for a book that
+    // has no downloaded copy to push.
+    mockImportEnabled.mockReturnValue(true);
+    const { queryByLabelText } = renderView({
+      book: makeBook({ downloadedAt: undefined }),
+      onUpload: vi.fn(),
+      onDownload: vi.fn(),
+    });
+    expect(queryByLabelText('Upload to Cloud')).toBeNull();
+  });
+
+  it('keeps the "Download from Cloud" icon available regardless of import gating', () => {
+    // The download button is the readonly user's way to pull a cloud copy down
+    // to read — it must NOT be affected by importEnabled in either state.
+    mockImportEnabled.mockReturnValue(false);
+    const readonly = renderView({ onUpload: vi.fn(), onDownload: vi.fn() });
+    expect(readonly.queryByTitle('Download from Cloud')).toBeTruthy();
+    cleanup();
+
+    mockImportEnabled.mockReturnValue(true);
+    const importable = renderView({ onUpload: vi.fn(), onDownload: vi.fn() });
+    expect(importable.queryByTitle('Download from Cloud')).toBeTruthy();
   });
 });
 

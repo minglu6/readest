@@ -15,6 +15,7 @@ import { LuBookmark, LuLibrary } from 'react-icons/lu';
 import { Book } from '@/types/book';
 import { BookMetadata } from '@/libs/document';
 import { useExportEnabled } from '@/hooks/useExportEnabled';
+import { useImportEnabled } from '@/hooks/useImportEnabled';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useEnv } from '@/context/EnvContext';
@@ -61,6 +62,7 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
   const { envConfig } = useEnv();
   const { settings } = useSettingsStore();
   const exportEnabled = useExportEnabled();
+  const importEnabled = useImportEnabled();
 
   // --- Reading-decision panel (weread-style) ---------------------------------
   // A lightweight, read-only summary of "my state + where this book belongs",
@@ -180,8 +182,18 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
                 <MdOutlineCloudDownload className='fill-base-content' />
               </button>
             )}
-            {book.downloadedAt && onUpload && (
-              <button onClick={onUpload} title={_('Upload to Cloud')}>
+            {/* Upload-to-cloud is an import action: in the iSungrow readonly
+                deployment (`importEnabled === false`) users only download
+                admin-published books, never push their own, so this entry
+                point must stay out of the DOM. The download button below is
+                intentionally NOT gated — it's how a readonly user pulls a
+                cloud copy down to read. Mirrors BookItem.tsx's upload gate. */}
+            {book.downloadedAt && onUpload && importEnabled && (
+              <button
+                onClick={onUpload}
+                aria-label={_('Upload to Cloud')}
+                title={_('Upload to Cloud')}
+              >
                 <MdOutlineCloudUpload className='fill-base-content' />
               </button>
             )}
