@@ -84,7 +84,7 @@ const LibraryHero: React.FC<LibraryHeroProps> = ({ libraryBooks }) => {
   );
 
   return (
-    <div className='library-hero mx-auto flex w-full max-w-[1180px] flex-col items-stretch gap-3 px-4 pb-2 pt-4 sm:px-6 sm:pb-3 sm:pt-5'>
+    <div className='library-hero mx-auto flex w-full max-w-[1180px] flex-col items-center gap-4 px-4 pb-3 pt-6 sm:px-6 sm:pb-4 sm:pt-9'>
       {/* Compact search entry only — no oversized greeting/title block. The
           titlebar already labels the page as the library, so a big hero heading
           just pushed the actual books below the fold; weread keeps the top light
@@ -97,7 +97,7 @@ const LibraryHero: React.FC<LibraryHeroProps> = ({ libraryBooks }) => {
           e.preventDefault();
           runSearch(value);
         }}
-        className='w-full'
+        className='w-full max-w-3xl'
       >
         <label
           className={clsx(
@@ -127,11 +127,11 @@ const LibraryHero: React.FC<LibraryHeroProps> = ({ libraryBooks }) => {
       </form>
 
       {capsules.length > 0 && (
-        <div className='flex flex-col items-stretch gap-2'>
+        <div className='flex flex-col items-center gap-2'>
           <span className='text-base-content/45 px-1 text-xs font-medium uppercase tracking-wide'>
             {recent.length > 0 ? _('Recent Searches') : _('Popular')}
           </span>
-          <div className='-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0'>
+          <div className='flex flex-wrap justify-center gap-2'>
             {capsules.map((term) => (
               <button
                 key={term}

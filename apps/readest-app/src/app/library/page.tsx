@@ -81,6 +81,7 @@ import {
   shouldShowDiscovery,
 } from './utils/libraryUtils';
 import DiscoveryHeader from './components/DiscoveryHeader';
+import LibraryHero from './components/LibraryHero';
 import Spinner from '@/components/Spinner';
 import LibraryHeader from './components/LibraryHeader';
 import Bookshelf from './components/Bookshelf';
@@ -1038,13 +1039,13 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   // Bookshelf previously killed the only scroller, breaking wheel scroll. The
   // outer max-width keeps the header in the same scroller as the book grid;
   // DiscoveryHeader carries the narrower weread-style content column and its own
-  // px-* gutters. The page-level search hero was removed as redundant — the
-  // titlebar already has a persistent search box, and the hero's "popular" chips
-  // duplicated "Browse by Collection" — so discovery starts straight at Continue
-  // Reading. Hidden in select mode and whenever discovery is gated off.
+  // px-* gutters. LibraryHero is the weread-style centered search entry; the
+  // titlebar's own (duplicate) search box is hidden so the page has just one
+  // prominent search. Hidden in select mode and whenever discovery is gated off.
   const discoveryNode =
     showDiscovery && !isSelectMode ? (
       <div className='mx-auto w-full max-w-[1180px]'>
+        <LibraryHero libraryBooks={libraryBooks} />
         <DiscoveryHeader
           libraryBooks={libraryBooks}
           onOpenBook={handleOpenBook}

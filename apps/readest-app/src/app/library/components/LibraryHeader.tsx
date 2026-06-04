@@ -113,7 +113,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
     >
       <div className='flex w-full items-center justify-between gap-x-4 sm:gap-x-8'>
         <div className='exclude-title-bar-mousedown relative flex w-full items-center ps-4'>
-          <div className='relative flex h-9 w-full items-center sm:h-7'>
+          <div className='relative hidden h-9 w-full items-center sm:h-7'>
             <span className='text-base-content/50 absolute ps-3'>
               <FaSearch className='h-4 w-4' />
             </span>
