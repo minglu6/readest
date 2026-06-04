@@ -75,6 +75,7 @@ import { Toast } from '@/components/Toast';
 import {
   createBookGroups,
   ensureLibraryGroupByType,
+  ensureReadingStatusFilter,
   findGroupById,
   getBreadcrumbs,
   shouldShowDiscovery,
@@ -949,6 +950,15 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     [router, searchParams],
   );
 
+  // Clear the reading-status (`status`) view filter. Set from ViewMenu; this
+  // only handles the pill's clear (✕) action, mirroring the collection/tag
+  // pills. The status filter is independent and may coexist with them.
+  const handleClearStatus = useCallback(() => {
+    const params = new URLSearchParams(searchParams?.toString());
+    params.delete('status');
+    navigateToLibrary(router, params.toString());
+  }, [router, searchParams]);
+
   // Open a book from a discovery rail. Mirrors BookshelfItem's open path: pull
   // the file down first when it's a metadata-only card (uploaded, not yet
   // downloaded), then route to the reader (or a dedicated window).
@@ -1008,6 +1018,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   const groupParam = searchParams?.get('group') || '';
   const collectionParam = searchParams?.get('collection') || '';
   const tagParam = searchParams?.get('tag') || '';
+  const statusParam = ensureReadingStatusFilter(searchParams?.get('status'));
   const activeGroupBy = ensureLibraryGroupByType(
     searchParams?.get('groupBy'),
     settings.libraryGroupBy,
@@ -1018,6 +1029,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       group: groupParam,
       collection: collectionParam,
       tag: tagParam,
+      status: statusParam ?? '',
       groupBy: activeGroupBy,
     }) && libraryBooks.some((book) => !book.deletedAt);
 
@@ -1165,6 +1177,32 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
             aria-label={_('Clear booklist filter')}
           >
             <span className='line-clamp-1'>{tagParam}</span>
+            <IoMdCloseCircle className='text-base-content/50 h-4 w-4' />
+          </button>
+        </div>
+      )}
+      {statusParam && (
+        <div className='flex flex-wrap items-center gap-2 px-4 py-2 sm:px-6'>
+          <span className='text-base-content/70 text-sm'>{_('Reading Status')}</span>
+          <button
+            type='button'
+            onClick={handleClearStatus}
+            className={clsx(
+              'eink-bordered group flex items-center gap-2',
+              'border-base-200 bg-base-100 rounded-full border py-1 pe-2 ps-3',
+              'text-base-content text-sm font-medium',
+              'hover:bg-base-200/60 transition-colors duration-150',
+              'focus-visible:ring-base-content/15 focus-visible:outline-none focus-visible:ring-2',
+            )}
+            aria-label={_('Clear reading status filter')}
+          >
+            <span className='line-clamp-1'>
+              {statusParam === 'unread'
+                ? _('Unread')
+                : statusParam === 'reading'
+                  ? _('Reading')
+                  : _('Finished')}
+            </span>
             <IoMdCloseCircle className='text-base-content/50 h-4 w-4' />
           </button>
         </div>

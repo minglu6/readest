@@ -1,4 +1,4 @@
-import { Book, BooksGroup } from '@/types/book';
+import { Book, BooksGroup, ReadingStatus } from '@/types/book';
 import { LibraryGroupByType, LibrarySortByType } from '@/types/settings';
 import { formatAuthors, formatTitle } from '@/utils/book';
 import { md5Fingerprint } from '@/utils/md5';
@@ -206,6 +206,64 @@ export const getProgressPercentage = (book: Book): number | null => {
   return Math.max(0, Math.min(100, percentage));
 };
 
+/** Reading-status filter values used by the bookshelf `status` URL param. */
+export type ReadingStatusFilter = ReadingStatus; // 'unread' | 'reading' | 'finished'
+
+/** The valid `status` URL-param values (one per reading-status bucket). */
+const VALID_READING_STATUS_FILTERS: ReadingStatusFilter[] = ['unread', 'reading', 'finished'];
+
+/**
+ * Narrow an arbitrary `status` URL-param value to a `ReadingStatusFilter`, or
+ * `null` when absent / unrecognized (e.g. "all", a stale value). `null` means
+ * "no status filter — show everything".
+ */
+export const ensureReadingStatusFilter = (
+  value: string | null | undefined,
+): ReadingStatusFilter | null => {
+  if (value && VALID_READING_STATUS_FILTERS.includes(value as ReadingStatusFilter)) {
+    return value as ReadingStatusFilter;
+  }
+  return null;
+};
+
+/**
+ * Whether a book matches a reading-status filter (`unread` | `reading` |
+ * `finished`). The explicit `book.readingStatus` always wins; when it is unset
+ * the status is *inferred* from reading progress so the shelf can be filtered
+ * even before the user has manually tagged anything:
+ *
+ * - **finished** — only an explicit `readingStatus === 'finished'`.
+ * - **unread** — explicit `readingStatus === 'unread'`, OR no status and no
+ *   meaningful progress (no progress, or 0%).
+ * - **reading** — explicit `readingStatus === 'reading'`, OR no `finished`
+ *   status and a partial progress (>0% and <100%).
+ *
+ * Pure + total: a book matches exactly one of the three inferred buckets when it
+ * has no explicit status, so the three filters partition the shelf.
+ */
+export const bookMatchesStatus = (book: Book, status: ReadingStatusFilter): boolean => {
+  const explicit = book.readingStatus;
+
+  if (status === 'finished') {
+    return explicit === 'finished';
+  }
+
+  const pct = getProgressPercentage(book);
+  // A book counts as "started" when it has a partial progress (>0% and <100%).
+  const hasPartialProgress = pct !== null && pct > 0 && pct < 100;
+
+  if (status === 'reading') {
+    if (explicit === 'reading') return true;
+    if (explicit === 'finished' || explicit === 'unread') return false;
+    return hasPartialProgress;
+  }
+
+  // status === 'unread'
+  if (explicit === 'unread') return true;
+  if (explicit) return false; // 'reading' or 'finished' are not unread
+  return !hasPartialProgress;
+};
+
 /**
  * Books the user is actively reading: explicit `reading` status, or a partial
  * progress (>0% and <100%) without a `finished`/`unread` status. Sorted by most
@@ -253,6 +311,8 @@ export interface DiscoveryVisibilityState {
   collection: string;
   /** Active personal-booklist filter (`tag` URL param). */
   tag: string;
+  /** Active reading-status filter (`status` URL param). */
+  status: string;
   /** Effective groupBy (URL param resolved against the settings default). */
   groupBy: LibraryGroupByType;
 }
@@ -267,16 +327,18 @@ export interface DiscoveryVisibilityState {
  * a specific group/series/author (`group`), filters by a collection
  * (`collection`) or a personal booklist (`tag`), or explicitly picks a
  * series/author grouping. An empty `group` with the settings default of `Group`
- * still counts as default browsing.
+ * still counts as default browsing. A reading-status filter (`status`) hides the
+ * rails the same way collection/tag do.
  */
 export const shouldShowDiscovery = ({
   queryTerm,
   group,
   collection,
   tag,
+  status,
   groupBy,
 }: DiscoveryVisibilityState): boolean => {
-  if (queryTerm || group || collection || tag) return false;
+  if (queryTerm || group || collection || tag || status) return false;
   return groupBy === LibraryGroupByType.None || groupBy === LibraryGroupByType.Group;
 };
 
@@ -296,6 +358,8 @@ export const createBookSorter = (sortBy: string, uiLanguage: string) => (a: Book
       return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
     case LibrarySortByType.Format:
       return a.format.localeCompare(b.format, uiLanguage || navigator.language);
+    case LibrarySortByType.Progress:
+      return (getProgressPercentage(a) ?? 0) - (getProgressPercentage(b) ?? 0);
     case LibrarySortByType.Series:
       return (a.metadata?.seriesIndex || 0) - (b.metadata?.seriesIndex || 0);
     case LibrarySortByType.Published:
@@ -518,6 +582,9 @@ export const getBookSortValue = (book: Book, sortBy: LibrarySortByType): number 
     case LibrarySortByType.Format:
       return book.format;
 
+    case LibrarySortByType.Progress:
+      return getProgressPercentage(book) ?? 0;
+
     case LibrarySortByType.Published: {
       const published = book.metadata?.published;
       if (!published) return 0;
@@ -576,6 +643,10 @@ export const getGroupSortValue = (
     case LibrarySortByType.Created:
       // Return the most recent createdAt
       return Math.max(...books.map((b) => b.createdAt));
+
+    case LibrarySortByType.Progress:
+      // Return the highest reading progress within the group
+      return Math.max(...books.map((b) => getProgressPercentage(b) ?? 0));
 
     case LibrarySortByType.Published: {
       // Return the most recent published date

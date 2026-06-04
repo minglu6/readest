@@ -355,6 +355,7 @@ describe('shouldShowDiscovery', () => {
     group: '',
     collection: '',
     tag: '',
+    status: '',
     groupBy: LibraryGroupByType.Group,
   };
 

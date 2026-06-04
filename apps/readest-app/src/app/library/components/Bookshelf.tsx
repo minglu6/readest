@@ -32,6 +32,7 @@ import { navigateToLibrary, navigateToReader, showReaderWindow } from '@/utils/n
 import {
   bookHasTag,
   bookInCollection,
+  bookMatchesStatus,
   createBookFilter,
   createBookGroups,
   createBookSorter,
@@ -39,6 +40,7 @@ import {
   createWithinGroupSorter,
   ensureLibraryGroupByType,
   ensureLibrarySortByType,
+  ensureReadingStatusFilter,
   getBookSortValue,
   getGroupSortValue,
   compareSortValues,
@@ -180,6 +182,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   const queryTerm = searchParams?.get('q') || null;
   const collectionFilter = searchParams?.get('collection') || null;
   const tagFilter = searchParams?.get('tag') || null;
+  const statusFilter = ensureReadingStatusFilter(searchParams?.get('status'));
   const viewMode = searchParams?.get('view') || settings.libraryViewMode;
   const sortBy = ensureLibrarySortByType(searchParams?.get('sort'), settings.librarySortBy);
   const sortOrder = searchParams?.get('order') || (settings.librarySortAscending ? 'asc' : 'desc');
@@ -247,8 +250,13 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     if (tagFilter) {
       books = books.filter((book) => bookHasTag(book, tagFilter));
     }
+    // Reading-status (`status`) filter. Independent of collection/tag/q — it
+    // stacks with them (a book must satisfy every active filter to show).
+    if (statusFilter) {
+      books = books.filter((book) => bookMatchesStatus(book, statusFilter));
+    }
     return books;
-  }, [libraryBooks, queryTerm, collectionFilter, tagFilter]);
+  }, [libraryBooks, queryTerm, collectionFilter, tagFilter, statusFilter]);
 
   const currentBookshelfItems = useMemo(() => {
     if (groupBy === LibraryGroupByType.Group) {

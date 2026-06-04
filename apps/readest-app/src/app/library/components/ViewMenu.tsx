@@ -11,6 +11,7 @@ import {
 } from '@/types/settings';
 import { saveSysSettings } from '@/helpers/settings';
 import { navigateToLibrary } from '@/utils/nav';
+import { ensureReadingStatusFilter, type ReadingStatusFilter } from '../utils/libraryUtils';
 import NumberInput from '@/components/settings/NumberInput';
 import MenuItem from '@/components/MenuItem';
 import Menu from '@/components/Menu';
@@ -33,6 +34,9 @@ const ViewMenu: React.FC<ViewMenuProps> = ({ setIsDropdownOpen }) => {
   const groupBy = settings.libraryGroupBy;
   const sortBy = settings.librarySortBy;
   const isAscending = settings.librarySortAscending;
+  // Reading-status filter is a transient view filter driven by the `status` URL
+  // param (mirrors collection/tag), NOT a persisted setting. `null` => "All".
+  const statusFilter = ensureReadingStatusFilter(searchParams?.get('status'));
 
   const viewOptions = [
     { label: _('List'), value: 'list' },
@@ -56,6 +60,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({ setIsDropdownOpen }) => {
     { label: _('Author'), value: LibrarySortByType.Author },
     { label: _('Format'), value: LibrarySortByType.Format },
     { label: _('Series'), value: LibrarySortByType.Series },
+    { label: _('Progress'), value: LibrarySortByType.Progress },
     { label: _('Date Read'), value: LibrarySortByType.Updated },
     { label: _('Date Added'), value: LibrarySortByType.Created },
     { label: _('Date Published'), value: LibrarySortByType.Published },
@@ -64,6 +69,15 @@ const ViewMenu: React.FC<ViewMenuProps> = ({ setIsDropdownOpen }) => {
   const sortingOptions = [
     { label: _('Ascending'), value: true },
     { label: _('Descending'), value: false },
+  ];
+
+  // Reading-status filter options. `null` value clears the `status` param
+  // ("All"); the others set it. These write the URL only — not settings.
+  const statusOptions: { label: string; value: ReadingStatusFilter | null }[] = [
+    { label: _('All'), value: null },
+    { label: _('Unread'), value: 'unread' },
+    { label: _('Reading'), value: 'reading' },
+    { label: _('Finished'), value: 'finished' },
   ];
 
   const handleSetViewMode = async (value: LibraryViewModeType) => {
@@ -119,6 +133,19 @@ const ViewMenu: React.FC<ViewMenuProps> = ({ setIsDropdownOpen }) => {
 
     const params = new URLSearchParams(searchParams?.toString());
     params.set('order', value ? 'asc' : 'desc');
+    navigateToLibrary(router, `${params.toString()}`);
+  };
+
+  // Reading-status filter is a transient view filter: write the `status` URL
+  // param only (NO saveSysSettings — unlike view/group/sort above). `null`
+  // clears the filter ("All"). Mirrors the collection/tag filter mechanism.
+  const handleSetStatusFilter = (value: ReadingStatusFilter | null) => {
+    const params = new URLSearchParams(searchParams?.toString());
+    if (value) {
+      params.set('status', value);
+    } else {
+      params.delete('status');
+    }
     navigateToLibrary(router, `${params.toString()}`);
   };
 
@@ -220,6 +247,24 @@ const ViewMenu: React.FC<ViewMenuProps> = ({ setIsDropdownOpen }) => {
               buttonClass='h-8'
               toggled={isAscending === option.value}
               onClick={() => handleSetSortAscending(option.value)}
+              transient
+            />
+          ))}
+        </ul>
+      </MenuItem>
+
+      {/* Reading Status - Collapsible. Writes the `status` URL param (transient
+          view filter), not settings. */}
+      <hr aria-hidden='true' className='border-base-200 my-1' />
+      <MenuItem label={_('Reading Status')} detailsOpen={false} buttonClass='py-[4px]'>
+        <ul className='ms-0 flex flex-col ps-0 before:hidden'>
+          {statusOptions.map((option) => (
+            <MenuItem
+              key={option.value ?? 'all'}
+              label={option.label}
+              buttonClass='h-8'
+              toggled={statusFilter === option.value}
+              onClick={() => handleSetStatusFilter(option.value)}
               transient
             />
           ))}
