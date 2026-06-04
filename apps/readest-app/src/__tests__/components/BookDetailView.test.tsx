@@ -124,7 +124,7 @@ describe('BookDetailView export gating', () => {
   });
 });
 
-describe('BookDetailView upload gating', () => {
+describe('BookDetailView cloud-transfer gating', () => {
   it('hides the "Upload to Cloud" icon in readonly mode (importEnabled === false)', () => {
     // Readonly iSungrow deployment: even though `onUpload` is provided AND the
     // book has `downloadedAt`, the upload entry must stay out of the DOM. This
@@ -153,17 +153,36 @@ describe('BookDetailView upload gating', () => {
     expect(queryByLabelText('Upload to Cloud')).toBeNull();
   });
 
-  it('keeps the "Download from Cloud" icon available regardless of import gating', () => {
-    // The download button is the readonly user's way to pull a cloud copy down
-    // to read — it must NOT be affected by importEnabled in either state.
+  it('hides the "Download from Cloud" icon in readonly mode (importEnabled === false)', () => {
+    // Readonly iSungrow deployment: opening a book auto-downloads it on demand,
+    // so the manual download/re-download entry is redundant and must stay out
+    // of the DOM even though `onDownload` is provided and the book is uploaded.
     mockImportEnabled.mockReturnValue(false);
-    const readonly = renderView({ onUpload: vi.fn(), onDownload: vi.fn() });
-    expect(readonly.queryByTitle('Download from Cloud')).toBeTruthy();
-    cleanup();
+    const { queryByTitle } = renderView({ onUpload: vi.fn(), onDownload: vi.fn() });
+    expect(queryByTitle('Download from Cloud')).toBeNull();
+  });
 
+  it('shows the "Download from Cloud" icon when import is enabled', () => {
     mockImportEnabled.mockReturnValue(true);
-    const importable = renderView({ onUpload: vi.fn(), onDownload: vi.fn() });
-    expect(importable.queryByTitle('Download from Cloud')).toBeTruthy();
+    const { queryByTitle } = renderView({ onUpload: vi.fn(), onDownload: vi.fn() });
+    expect(queryByTitle('Download from Cloud')).toBeTruthy();
+  });
+
+  it('leaves only Edit and Delete actions in readonly mode', () => {
+    // The full readonly action set: Edit + Delete stay; both cloud-transfer
+    // buttons and Export (its own `exportEnabled` gate, also false) are gone.
+    mockImportEnabled.mockReturnValue(false);
+    const { queryByTitle, queryByLabelText } = renderView({
+      onEdit: vi.fn(),
+      onUpload: vi.fn(),
+      onDownload: vi.fn(),
+      onExport: vi.fn(),
+    });
+    expect(queryByTitle('Edit Metadata')).toBeTruthy();
+    expect(queryByLabelText('Delete Book Options')).toBeTruthy();
+    expect(queryByTitle('Download from Cloud')).toBeNull();
+    expect(queryByLabelText('Upload to Cloud')).toBeNull();
+    expect(queryByTitle('Export Book')).toBeNull();
   });
 });
 
