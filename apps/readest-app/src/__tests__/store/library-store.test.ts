@@ -199,6 +199,68 @@ describe('libraryStore', () => {
     });
   });
 
+  describe('setBookOnShelf', () => {
+    test('sets addedToShelfAt to the caller-supplied timestamp when onShelf is true', async () => {
+      const saveLibraryBooks = vi.fn().mockResolvedValue(undefined);
+      const envConfig = makeEnvConfig({ saveLibraryBooks });
+      const book = makeBook({ hash: 'a' });
+      useLibraryStore.getState().setLibrary([book]);
+
+      await useLibraryStore.getState().setBookOnShelf(envConfig, book, true, 1700000009000);
+
+      const updated = useLibraryStore.getState().getBookByHash('a');
+      expect(updated?.addedToShelfAt).toBe(1700000009000);
+    });
+
+    test('clears addedToShelfAt to undefined when onShelf is false', async () => {
+      const saveLibraryBooks = vi.fn().mockResolvedValue(undefined);
+      const envConfig = makeEnvConfig({ saveLibraryBooks });
+      const book = makeBook({ hash: 'a', addedToShelfAt: 1700000009000 });
+      useLibraryStore.getState().setLibrary([book]);
+
+      await useLibraryStore.getState().setBookOnShelf(envConfig, book, false, 1700000010000);
+
+      const updated = useLibraryStore.getState().getBookByHash('a');
+      expect(updated?.addedToShelfAt).toBeUndefined();
+    });
+
+    test('persists the change via saveLibraryBooks (cloud sync path)', async () => {
+      const saveLibraryBooks = vi.fn().mockResolvedValue(undefined);
+      const envConfig = makeEnvConfig({ saveLibraryBooks });
+      const book = makeBook({ hash: 'a' });
+      useLibraryStore.getState().setLibrary([book]);
+
+      await useLibraryStore.getState().setBookOnShelf(envConfig, book, true, 1700000009000);
+
+      expect(saveLibraryBooks).toHaveBeenCalledTimes(1);
+      const savedBooks = saveLibraryBooks.mock.calls[0]![0] as Book[];
+      expect(savedBooks.find((b) => b.hash === 'a')?.addedToShelfAt).toBe(1700000009000);
+    });
+
+    test('bumps updatedAt so the books sync channel picks up the change', async () => {
+      const saveLibraryBooks = vi.fn().mockResolvedValue(undefined);
+      const envConfig = makeEnvConfig({ saveLibraryBooks });
+      const book = makeBook({ hash: 'a', updatedAt: 1000 });
+      useLibraryStore.getState().setLibrary([book]);
+
+      await useLibraryStore.getState().setBookOnShelf(envConfig, book, true, 1700000009000);
+
+      const updated = useLibraryStore.getState().getBookByHash('a');
+      expect(updated!.updatedAt).toBeGreaterThan(1000);
+    });
+
+    test('does not mutate the passed-in book object', async () => {
+      const saveLibraryBooks = vi.fn().mockResolvedValue(undefined);
+      const envConfig = makeEnvConfig({ saveLibraryBooks });
+      const book = makeBook({ hash: 'a' });
+      useLibraryStore.getState().setLibrary([book]);
+
+      await useLibraryStore.getState().setBookOnShelf(envConfig, book, true, 1700000009000);
+
+      expect(book.addedToShelfAt).toBeUndefined();
+    });
+  });
+
   describe('rebuildHashIndex', () => {
     test('rebuilds index after manual array mutation', () => {
       const books = [makeBook({ hash: 'a' }), makeBook({ hash: 'b' })];

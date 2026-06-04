@@ -1,0 +1,23 @@
+-- 0007_book_added_to_shelf.sql
+--
+-- Adds the per-user "added to shelf" marker that the user-app books sync
+-- channel writes (transformBookToDB → `added_to_shelf_at`).
+--
+-- Purpose
+--   WeRead-style 书架/书库 split: the user-app library currently shows every
+--   book the user can see (including admin-pushed books). This column records
+--   the moment the user actively added a book to their personal shelf (书架).
+--   Its presence is the source of truth for shelf membership; NULL means the
+--   book is only in the 书库 (library) and has not been adopted. The column is
+--   round-tripped by the books sync POST/GET so shelf membership follows the
+--   user across devices.
+--
+-- Notes
+--   * Idempotent: `ADD COLUMN IF NOT EXISTS` so re-running on an environment
+--     that already has the column is a no-op.
+--   * Nullable with no default — books that have never been added to a shelf
+--     keep NULL, matching the user-side `addedToShelfAt === undefined` check.
+--   * Server-side service-role writes only (no RLS policy here), matching the
+--     existing migration convention for the user-app `books` table.
+
+ALTER TABLE books ADD COLUMN IF NOT EXISTS added_to_shelf_at timestamptz;

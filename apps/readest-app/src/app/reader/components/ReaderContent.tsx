@@ -32,10 +32,12 @@ import { BookDetailModal } from '@/components/metadata';
 
 import useBooksManager from '../hooks/useBooksManager';
 import useBookShortcuts from '../hooks/useBookShortcuts';
+import { shouldPromptAddToShelf } from '../utils/shelfPrompt';
 import Spinner from '@/components/Spinner';
 import SideBar from './sidebar/SideBar';
 import Notebook from './notebook/Notebook';
 import BooksGrid from './BooksGrid';
+import AddToShelfAlert from './AddToShelfAlert';
 import SettingsDialog from '@/components/settings/SettingsDialog';
 
 const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ ids, settings }) => {
@@ -49,8 +51,16 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
   const { getConfig, getBookData, saveConfig } = useBookDataStore();
   const { getView, setBookKeys, getViewSettings } = useReaderStore();
   const { initViewState, getViewState, clearViewState } = useReaderStore();
+  const { setBookOnShelf } = useLibraryStore();
   const { isSettingsDialogOpen, settingsDialogBookKey } = useSettingsStore();
   const [showDetailsBook, setShowDetailsBook] = useState<Book | null>(null);
+  // WeRead-style "add to shelf?" gate for active close-to-library. Holds the
+  // book to ask about plus a resolver that the dialog buttons call to release
+  // the awaiting close handler. Null = no prompt open.
+  const [shelfPrompt, setShelfPrompt] = useState<{
+    book: Book;
+    resolve: () => void;
+  } | null>(null);
   const isInitiating = useRef(false);
   const [loading, setLoading] = useState(false);
   const [errorLoading, setErrorLoading] = useState(false);
@@ -239,7 +249,45 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
     await saveSettings(envConfig, settings);
   }, 200);
 
+  // WeRead-style gate: on an ACTIVE close-to-library (user taps the close
+  // button or back-to-library arrow), if the open book is not yet on the
+  // user's shelf, ask whether to add it before proceeding. Resolves
+  // immediately when there is nothing to ask (already on shelf / no book /
+  // multiple books open). This is deliberately NOT wired into
+  // `handleCloseBooks` — that path is shared by beforeunload / quit-app /
+  // window-close, where a blocking dialog would hang the app teardown.
+  const maybePromptAddToShelf = (): Promise<void> => {
+    // Only ask when a single book is open; a split view has no single subject.
+    if (bookKeys.length !== 1) return Promise.resolve();
+    const book = getBookData(bookKeys[0]!)?.book;
+    if (!book || !shouldPromptAddToShelf(book)) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      setShelfPrompt({ book, resolve });
+    });
+  };
+
+  const handleAddToShelfFromPrompt = async () => {
+    if (!shelfPrompt) return;
+    const { book, resolve } = shelfPrompt;
+    setShelfPrompt(null);
+    try {
+      // Clock read lives here in the handler, not in the store action.
+      await setBookOnShelf(envConfig, book, true, Date.now());
+    } catch (err) {
+      console.warn('[shelf] failed to add book to shelf', err);
+    }
+    resolve();
+  };
+
+  const handleSkipAddToShelfFromPrompt = () => {
+    if (!shelfPrompt) return;
+    const { resolve } = shelfPrompt;
+    setShelfPrompt(null);
+    resolve();
+  };
+
   const handleCloseBooksToLibrary = async () => {
+    await maybePromptAddToShelf();
     handleCloseBooks();
     if (isTauriAppPlatform()) {
       const currentWindow = getCurrentWindow();
@@ -257,6 +305,9 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
   };
 
   const handleCloseBook = async (bookKey: string) => {
+    // Active close via the header close button — prompt for the shelf first
+    // (only when this is the last open book; otherwise the gate no-ops).
+    await maybePromptAddToShelf();
     saveConfigAndCloseBook(bookKey);
     if (sideBarBookKey === bookKey) {
       setSideBarBookKey(getNextBookKey(sideBarBookKey));
@@ -308,6 +359,13 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
           isOpen={!!showDetailsBook}
           book={showDetailsBook}
           onClose={() => setShowDetailsBook(null)}
+        />
+      )}
+      {shelfPrompt && (
+        <AddToShelfAlert
+          bookTitle={shelfPrompt.book.title}
+          onAdd={handleAddToShelfFromPrompt}
+          onSkip={handleSkipAddToShelfFromPrompt}
         />
       )}
     </div>

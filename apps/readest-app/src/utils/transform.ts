@@ -76,6 +76,7 @@ export const transformBookToDB = (book: unknown, userId: string): DBBook => {
     tags,
     progress,
     readingStatus,
+    addedToShelfAt,
     metadata,
     createdAt,
     updatedAt,
@@ -95,6 +96,9 @@ export const transformBookToDB = (book: unknown, userId: string): DBBook => {
     tags: tags,
     progress: progress,
     reading_status: readingStatus,
+    // null (not undefined) when cleared, so a "removed from shelf" change is
+    // persisted to the column rather than silently dropped by the upsert.
+    added_to_shelf_at: addedToShelfAt ? new Date(addedToShelfAt).toISOString() : null,
     source_title: sanitizeString(sourceTitle),
     metadata: metadata ? sanitizeString(JSON.stringify(metadata)) : null,
     created_at: new Date(createdAt ?? Date.now()).toISOString(),
@@ -116,6 +120,7 @@ export const transformBookFromDB = (dbBook: DBBook): Book => {
     tags,
     progress,
     reading_status,
+    added_to_shelf_at,
     source_title,
     metadata,
     cover_url,
@@ -137,6 +142,9 @@ export const transformBookFromDB = (dbBook: DBBook): Book => {
     tags: tags,
     progress: progress,
     readingStatus: reading_status as ReadingStatus,
+    // Back to epoch-ms (Book.addedToShelfAt). Left undefined when the column is
+    // null/absent so shelf-membership checks (`!!book.addedToShelfAt`) stay simple.
+    addedToShelfAt: added_to_shelf_at ? new Date(added_to_shelf_at).getTime() : undefined,
     sourceTitle: source_title,
     metadata: metadata ? JSON.parse(metadata) : null,
     createdAt: new Date(created_at!).getTime(),

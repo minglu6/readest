@@ -11,6 +11,11 @@ export interface DBBook {
   tags?: string[];
   progress?: [number, number];
   reading_status?: string;
+  // WeRead-style "added to shelf" marker (see Book.addedToShelfAt). ISO-8601
+  // timestamp string of when the user added the book to their personal shelf,
+  // or null/absent when the book is only in the library. Carried by the books
+  // sync channel so shelf membership follows the user across devices.
+  added_to_shelf_at?: string | null;
 
   metadata?: string | null;
   // B4a: cover image served by the platform (admin-synced books). Format is a

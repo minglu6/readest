@@ -46,6 +46,27 @@ interface LibraryState {
     readingStatus: ReadingStatus | undefined,
   ) => void;
   updateBook: (envConfig: EnvConfigType, book: Book) => Promise<void>;
+  /**
+   * WeRead-style "add to / remove from shelf" toggle.
+   *
+   * Sets (`onShelf: true`) or clears (`onShelf: false`) `book.addedToShelfAt`,
+   * then persists + syncs through `updateBook` (which writes library.json and
+   * lets the books sync channel push the change to the cloud — the
+   * `added_to_shelf_at` column is round-tripped by transformBookToDB/FromDB).
+   *
+   * The timestamp is supplied by the caller (`at`) rather than read from
+   * `Date.now()` here so the side-effecting clock read stays in the event
+   * handler — keeping this store action pure/deterministic and testable. When
+   * clearing, `at` is ignored and the field is set to `undefined`.
+   *
+   * The passed-in `book` is never mutated; a fresh object is stored.
+   */
+  setBookOnShelf: (
+    envConfig: EnvConfigType,
+    book: Book,
+    onShelf: boolean,
+    at: number,
+  ) => Promise<void>;
   updateBooks: (
     envConfig: EnvConfigType,
     books: Book[],
@@ -164,6 +185,19 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
       visibleLibrary: newLibrary.filter((b) => !b.deletedAt),
     });
     await appService.saveLibraryBooks(newLibrary);
+  },
+  setBookOnShelf: async (envConfig: EnvConfigType, book: Book, onShelf: boolean, at: number) => {
+    // Read the latest stored book by hash (the caller may hold a stale copy from
+    // the reader's bookData) and produce a fresh object — never mutate the input.
+    const latest = get().getBookByHash(book.hash) ?? book;
+    const updatedBook: Book = {
+      ...latest,
+      addedToShelfAt: onShelf ? at : undefined,
+      // Bump updatedAt so getNewBooks() in useBooksSync treats this as a change
+      // and pushes it to the cloud (it compares lastSyncedAtBooks < updatedAt).
+      updatedAt: Date.now(),
+    };
+    await get().updateBook(envConfig, updatedBook);
   },
   updateBooks: async (
     envConfig: EnvConfigType,

@@ -126,10 +126,13 @@ vi.mock('@/app/reader/hooks/useBookShortcuts', () => ({
 }));
 
 vi.mock('@/store/libraryStore', () => ({
-  useLibraryStore: {
+  // Callable as a hook (ReaderContent now reads `setBookOnShelf` via
+  // `useLibraryStore()`) while keeping the static getState/subscribe the
+  // library URL guard relies on.
+  useLibraryStore: Object.assign(() => ({ setBookOnShelf: vi.fn() }), {
     getState: () => h.libraryState,
     subscribe: h.subscribe,
-  },
+  }),
 }));
 
 vi.mock('@/store/sidebarStore', () => ({

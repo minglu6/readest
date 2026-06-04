@@ -4,9 +4,10 @@ import {
   transformBookNoteFromDB,
   transformBookConfigToDB,
   transformBookConfigFromDB,
+  transformBookToDB,
   transformBookFromDB,
 } from '@/utils/transform';
-import { BookConfig, BookNote } from '@/types/book';
+import { Book, BookConfig, BookNote } from '@/types/book';
 import { DBBook, DBBookConfig, DBBookNote } from '@/types/records';
 
 describe('transformBookNoteToDB with xpointer fields', () => {
@@ -182,6 +183,74 @@ describe('transformBookFromDB cover_url / collections (B4a)', () => {
     expect(transformBookFromDB({ ...baseDBBook, collections: [] }).collections).toBeUndefined();
     expect(transformBookFromDB({ ...baseDBBook, collections: null }).collections).toBeUndefined();
     expect(transformBookFromDB(baseDBBook).collections).toBeUndefined();
+  });
+});
+
+describe('transformBookToDB / transformBookFromDB addedToShelfAt (shelf membership)', () => {
+  const baseBook: Book = {
+    hash: 'hash1',
+    format: 'PDF',
+    title: 'Sample Alice',
+    author: 'Lewis Carroll',
+    createdAt: 1700000000000,
+    updatedAt: 1700000001000,
+  };
+
+  it('serializes addedToShelfAt (epoch-ms) to an ISO timestamp string in the DB record', () => {
+    const at = 1700000005000;
+    const db = transformBookToDB({ ...baseBook, addedToShelfAt: at }, 'user1');
+    expect(db.added_to_shelf_at).toBe(new Date(at).toISOString());
+  });
+
+  it('writes null (not undefined) when addedToShelfAt is absent so a cleared shelf state is persisted', () => {
+    const db = transformBookToDB(baseBook, 'user1');
+    // null is required: the upsert must overwrite the column to "off the shelf"
+    // rather than leaving a stale timestamp on the server.
+    expect(db.added_to_shelf_at).toBeNull();
+  });
+
+  it('reads added_to_shelf_at back to epoch-ms on addedToShelfAt', () => {
+    const at = 1700000005000;
+    const book = transformBookFromDB({
+      ...({
+        user_id: 'user1',
+        book_hash: 'hash1',
+        format: 'PDF',
+        title: 'Sample Alice',
+        author: 'Lewis Carroll',
+        created_at: '2023-11-14T22:13:20.000Z',
+        updated_at: '2023-11-14T22:13:21.000Z',
+      } as DBBook),
+      added_to_shelf_at: new Date(at).toISOString(),
+    });
+    expect(book.addedToShelfAt).toBe(at);
+  });
+
+  it('leaves addedToShelfAt undefined when added_to_shelf_at is null or absent', () => {
+    const dbBase: DBBook = {
+      user_id: 'user1',
+      book_hash: 'hash1',
+      format: 'PDF',
+      title: 'Sample Alice',
+      author: 'Lewis Carroll',
+      created_at: '2023-11-14T22:13:20.000Z',
+      updated_at: '2023-11-14T22:13:21.000Z',
+    };
+    expect(
+      transformBookFromDB({ ...dbBase, added_to_shelf_at: null }).addedToShelfAt,
+    ).toBeUndefined();
+    expect(transformBookFromDB(dbBase).addedToShelfAt).toBeUndefined();
+  });
+
+  it('round-trips addedToShelfAt through the DB transform', () => {
+    const at = 1700000005000;
+    const db = transformBookToDB({ ...baseBook, addedToShelfAt: at }, 'user1');
+    const restored = transformBookFromDB({
+      ...db,
+      created_at: new Date(baseBook.createdAt).toISOString(),
+      updated_at: new Date(baseBook.updatedAt).toISOString(),
+    });
+    expect(restored.addedToShelfAt).toBe(at);
   });
 });
 
