@@ -28,6 +28,7 @@ interface RenderOpts {
   onToggleFollow?: (name: string) => void;
   onSelectCollection?: (name: string) => void;
   onSelectTag?: (name: string) => void;
+  onOpenShelf?: () => void;
 }
 
 const renderHeader = async (libraryBooks: Book[], opts: RenderOpts = {}) => {
@@ -49,6 +50,7 @@ const renderHeader = async (libraryBooks: Book[], opts: RenderOpts = {}) => {
       onSelectTag={opts.onSelectTag}
       followedNames={opts.followedNames}
       onToggleFollow={opts.onToggleFollow}
+      onOpenShelf={opts.onOpenShelf}
     />,
   );
 };
@@ -219,5 +221,46 @@ describe('DiscoveryHeader my booklists (personal tags)', () => {
     const books = [makeBook({ collections: [{ name: 'Sci-Fi', isFeatured: false }] })];
     await renderHeader(books, { onSelectTag: vi.fn() });
     expect(screen.queryByText('My Booklists')).toBeNull();
+  });
+});
+
+describe('DiscoveryHeader "My Shelf" entry', () => {
+  beforeEach(() => {
+    vi.resetModules();
+  });
+  afterEach(cleanup);
+
+  it('renders a "My Shelf" link beside Continue Reading when onOpenShelf is wired', async () => {
+    const books = [makeBook({ title: 'Reading Now', progress: [30, 100] })];
+    const onOpenShelf = vi.fn();
+    await renderHeader(books, { onOpenShelf });
+
+    const shelfLink = screen.getByText('My Shelf');
+    // It lives in the Continue Reading section heading row.
+    const section = screen.getByText('Continue Reading').closest('section')!;
+    expect(within(section).getByText('My Shelf')).toBeTruthy();
+    fireEvent.click(shelfLink);
+    expect(onOpenShelf).toHaveBeenCalledTimes(1);
+  });
+
+  it('does NOT render the "My Shelf" link when onOpenShelf is not wired', async () => {
+    const books = [makeBook({ title: 'Reading Now', progress: [30, 100] })];
+    await renderHeader(books);
+    expect(screen.queryByText('My Shelf')).toBeNull();
+  });
+
+  it('keeps the "My Shelf" entry reachable even with no in-progress books', async () => {
+    // No continue-reading books, but a collection rail keeps discovery rendered.
+    // The Continue Reading section still renders (header-only) to host the shelf
+    // link + an empty hint, so the shelf is always one tap away.
+    const books = [makeBook({ collections: [{ name: 'Sci-Fi', isFeatured: false }] })];
+    const onOpenShelf = vi.fn();
+    await renderHeader(books, { onOpenShelf });
+
+    expect(screen.getByText('Continue Reading')).toBeTruthy();
+    expect(screen.getByText('My Shelf')).toBeTruthy();
+    expect(
+      screen.getByText('No books in progress yet. Open a book to start reading.'),
+    ).toBeTruthy();
   });
 });

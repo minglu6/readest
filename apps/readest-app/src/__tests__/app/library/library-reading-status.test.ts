@@ -134,6 +134,7 @@ describe('shouldShowDiscovery — status', () => {
     collection: '',
     tag: '',
     status: '',
+    shelf: false,
     groupBy: LibraryGroupByType.Group,
   };
 

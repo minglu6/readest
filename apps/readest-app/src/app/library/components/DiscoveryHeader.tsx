@@ -1,7 +1,7 @@
 import clsx from 'clsx';
 import * as React from 'react';
 import { useMemo } from 'react';
-import { PiStar, PiStarFill } from 'react-icons/pi';
+import { PiCaretRight, PiStar, PiStarFill } from 'react-icons/pi';
 import { LuBookmark } from 'react-icons/lu';
 
 import { Book } from '@/types/book';
@@ -34,6 +34,11 @@ interface DiscoveryHeaderProps {
   followedNames?: Set<string>;
   /** Follow / unfollow a collection by name (optimistic; never throws). */
   onToggleFollow?: (collectionName: string) => void;
+  /**
+   * Open the dedicated shelf view (weread-style "我的书架" link beside the
+   * Continue Reading heading). Optional — the link only renders when wired.
+   */
+  onOpenShelf?: () => void;
 }
 
 /**
@@ -53,6 +58,7 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
   onSelectTag,
   followedNames,
   onToggleFollow,
+  onOpenShelf,
 }) => {
   const _ = useTranslation();
 
@@ -101,8 +107,12 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
 
   const hasRecommended = featured.length > 0 || latestUploaded.length > 0;
   const showTagRail = canSelectTag && tags.length > 0;
+  // The Continue Reading section also carries the "我的书架" entry, so it renders
+  // whenever there are in-progress books OR the shelf link is wired — the shelf
+  // entry must stay reachable even before the user has started any book.
+  const showContinueReading = continueReading.length > 0 || !!onOpenShelf;
   const hasAnything =
-    continueReading.length > 0 ||
+    showContinueReading ||
     hasRecommended ||
     collections.length > 0 ||
     followedCollections.length > 0 ||
@@ -110,20 +120,44 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
 
   if (!hasAnything) return null;
 
+  // "我的书架" entry beside the Continue Reading heading (weread-style): a text
+  // link that switches to the dedicated shelf view (?shelf=1). e-ink-safe — it's
+  // a labelled text button with an underline + chevron, not colour alone.
+  const shelfLink = onOpenShelf ? (
+    <button
+      type='button'
+      onClick={onOpenShelf}
+      className={clsx(
+        'group/shelf flex items-center gap-0.5',
+        'text-base-content/70 hover:text-base-content text-sm font-medium',
+        'focus-visible:ring-base-content/15 rounded focus-visible:outline-none focus-visible:ring-2',
+      )}
+    >
+      <span className='underline-offset-4 group-hover/shelf:underline'>{_('My Shelf')}</span>
+      <PiCaretRight aria-hidden className='h-3.5 w-3.5' />
+    </button>
+  ) : null;
+
   return (
     <div className='discovery-header mx-auto flex w-full max-w-[1180px] flex-col gap-7 px-4 pb-8 pt-3 sm:gap-8 sm:px-6 sm:pb-10 sm:pt-4'>
-      {continueReading.length > 0 && (
-        <Section title={_('Continue Reading')}>
-          <CardGrid>
-            {continueReading.map((book) => (
-              <CompactBookCard
-                key={book.hash}
-                book={book}
-                onOpenBook={onOpenBook}
-                progressLabel={formatProgress(book)}
-              />
-            ))}
-          </CardGrid>
+      {showContinueReading && (
+        <Section title={_('Continue Reading')} action={shelfLink}>
+          {continueReading.length > 0 ? (
+            <CardGrid>
+              {continueReading.map((book) => (
+                <CompactBookCard
+                  key={book.hash}
+                  book={book}
+                  onOpenBook={onOpenBook}
+                  progressLabel={formatProgress(book)}
+                />
+              ))}
+            </CardGrid>
+          ) : (
+            <p className='text-base-content/55 text-sm leading-relaxed'>
+              {_('No books in progress yet. Open a book to start reading.')}
+            </p>
+          )}
         </Section>
       )}
 
@@ -238,16 +272,26 @@ const formatProgress = (book: Book): string | null => {
 interface SectionProps {
   title: string;
   description?: string;
+  /**
+   * Optional trailing action rendered at the end of the heading row (e.g. the
+   * "我的书架" link). Sits opposite the title; RTL-safe via flex + `justify-between`.
+   */
+  action?: React.ReactNode;
   children: React.ReactNode;
 }
 
-const Section: React.FC<SectionProps> = ({ title, description, children }) => (
+const Section: React.FC<SectionProps> = ({ title, description, action, children }) => (
   <section className='flex flex-col gap-3.5'>
-    <div className='flex flex-col gap-1'>
-      <h2 className='text-bold-in-eink text-base-content text-[1.05rem] font-semibold leading-tight'>
-        {title}
-      </h2>
-      {description && <p className='text-base-content/60 text-sm leading-relaxed'>{description}</p>}
+    <div className='flex items-start justify-between gap-3'>
+      <div className='flex min-w-0 flex-col gap-1'>
+        <h2 className='text-bold-in-eink text-base-content text-[1.05rem] font-semibold leading-tight'>
+          {title}
+        </h2>
+        {description && (
+          <p className='text-base-content/60 text-sm leading-relaxed'>{description}</p>
+        )}
+      </div>
+      {action && <div className='shrink-0 self-center'>{action}</div>}
     </div>
     {children}
   </section>

@@ -198,6 +198,25 @@ export const deriveTags = (books: Book[]): TagSummary[] => {
   return Array.from(summaries.values()).sort((a, b) => a.name.localeCompare(b.name));
 };
 
+/**
+ * True when a book is "on the shelf" — i.e. the user actively added it (phase
+ * ①). We key off the *presence* of the `addedToShelfAt` stamp, not its value, so
+ * even an early-epoch timestamp counts; an unset stamp means the book lives only
+ * in the wider library/bookstore.
+ */
+export const bookOnShelf = (book: Book): boolean => {
+  return book.addedToShelfAt !== undefined && book.addedToShelfAt !== null;
+};
+
+/**
+ * Narrow a library down to the books on the user's shelf (the `?shelf=1` view).
+ * Deleted books are dropped, mirroring `filterBooksByCollection` /
+ * `filterBooksByTag`.
+ */
+export const filterBooksOnShelf = (books: Book[]): Book[] => {
+  return books.filter((book) => !book.deletedAt && bookOnShelf(book));
+};
+
 /** Compute a reading-progress percentage (0–100) or null when unknown. */
 export const getProgressPercentage = (book: Book): number | null => {
   if (!book.progress || !book.progress[1]) return null;
@@ -313,6 +332,8 @@ export interface DiscoveryVisibilityState {
   tag: string;
   /** Active reading-status filter (`status` URL param). */
   status: string;
+  /** Whether the dedicated "shelf" view is active (`shelf` URL param). */
+  shelf: boolean;
   /** Effective groupBy (URL param resolved against the settings default). */
   groupBy: LibraryGroupByType;
 }
@@ -328,7 +349,9 @@ export interface DiscoveryVisibilityState {
  * (`collection`) or a personal booklist (`tag`), or explicitly picks a
  * series/author grouping. An empty `group` with the settings default of `Group`
  * still counts as default browsing. A reading-status filter (`status`) hides the
- * rails the same way collection/tag do.
+ * rails the same way collection/tag do. The dedicated shelf view (`shelf`) also
+ * hides discovery: the shelf is the user's own curated list, with no
+ * recommendation / booklist rails (weread-style "我的书架").
  */
 export const shouldShowDiscovery = ({
   queryTerm,
@@ -336,9 +359,10 @@ export const shouldShowDiscovery = ({
   collection,
   tag,
   status,
+  shelf,
   groupBy,
 }: DiscoveryVisibilityState): boolean => {
-  if (queryTerm || group || collection || tag || status) return false;
+  if (queryTerm || group || collection || tag || status || shelf) return false;
   return groupBy === LibraryGroupByType.None || groupBy === LibraryGroupByType.Group;
 };
 

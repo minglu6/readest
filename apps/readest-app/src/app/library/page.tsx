@@ -2,8 +2,9 @@
 
 import clsx from 'clsx';
 import * as React from 'react';
-import { MdChevronRight } from 'react-icons/md';
+import { MdChevronLeft, MdChevronRight } from 'react-icons/md';
 import { IoMdCloseCircle } from 'react-icons/io';
+import { PiBooks } from 'react-icons/pi';
 import { useState, useRef, useEffect, Suspense, useCallback } from 'react';
 import { ReadonlyURLSearchParams, useSearchParams } from 'next/navigation';
 
@@ -73,6 +74,7 @@ import { useTransferQueue } from '@/hooks/useTransferQueue';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { Toast } from '@/components/Toast';
 import {
+  bookOnShelf,
   createBookGroups,
   ensureLibraryGroupByType,
   ensureReadingStatusFilter,
@@ -959,6 +961,29 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     navigateToLibrary(router, params.toString());
   }, [router, searchParams]);
 
+  // Switch into the dedicated shelf view (weread-style "我的书架") via the
+  // `shelf=1` URL param. Reuses the existing search-params / router plumbing so
+  // it composes with sort/view. Drops the browse-time filters (collection / tag /
+  // status / group / search) so the shelf opens to a clean "just my shelf" list.
+  const handleOpenShelf = useCallback(() => {
+    const params = new URLSearchParams(searchParams?.toString());
+    params.set('shelf', '1');
+    params.delete('collection');
+    params.delete('tag');
+    params.delete('status');
+    params.delete('group');
+    params.delete('q');
+    navigateToLibrary(router, params.toString());
+  }, [router, searchParams]);
+
+  // Return from the shelf view back to the default library/bookstore view by
+  // dropping the `shelf` param.
+  const handleCloseShelf = useCallback(() => {
+    const params = new URLSearchParams(searchParams?.toString());
+    params.delete('shelf');
+    navigateToLibrary(router, params.toString());
+  }, [router, searchParams]);
+
   // Open a book from a discovery rail. Mirrors BookshelfItem's open path: pull
   // the file down first when it's a metadata-only card (uploaded, not yet
   // downloaded), then route to the reader (or a dedicated window).
@@ -1019,6 +1044,10 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   const collectionParam = searchParams?.get('collection') || '';
   const tagParam = searchParams?.get('tag') || '';
   const statusParam = ensureReadingStatusFilter(searchParams?.get('status'));
+  // Dedicated shelf view (weread-style "我的书架"): a separate URL param from
+  // `view` (grid/list mode). When on, the bookshelf shows only books the user
+  // added to their shelf and the discovery rails are hidden.
+  const shelfView = searchParams?.get('shelf') === '1';
   const activeGroupBy = ensureLibraryGroupByType(
     searchParams?.get('groupBy'),
     settings.libraryGroupBy,
@@ -1030,8 +1059,13 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       collection: collectionParam,
       tag: tagParam,
       status: statusParam ?? '',
+      shelf: shelfView,
       groupBy: activeGroupBy,
     }) && libraryBooks.some((book) => !book.deletedAt);
+
+  // Whether the user has any books on their shelf (phase ① `addedToShelfAt`).
+  // Drives the shelf view's empty-state vs. grid.
+  const hasShelfBooks = libraryBooks.some((book) => !book.deletedAt && bookOnShelf(book));
 
   // Discovery rails are rendered inside the Bookshelf's Virtuoso scroller (as its
   // `Header`) so the hero + recommendations + book grid live in one scroller and
@@ -1054,6 +1088,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           onSelectTag={handleSelectTag}
           followedNames={followedNames}
           onToggleFollow={handleToggleFollow}
+          onOpenShelf={handleOpenShelf}
         />
       </div>
     ) : null;
@@ -1209,6 +1244,30 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           </button>
         </div>
       )}
+      {/* Shelf-view header (weread-style "我的书架"): a title row with a "返回书库"
+          link back to the default library/bookstore view. Rendered above the
+          shelf grid whenever the shelf view is active and the library is not in
+          its first-load skeleton state. */}
+      {shelfView && !showSkeleton && (
+        <div className='flex flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6'>
+          <h1 className='text-bold-in-eink text-base-content text-lg font-semibold leading-tight'>
+            {_('My Shelf')}
+          </h1>
+          <button
+            type='button'
+            onClick={handleCloseShelf}
+            className={clsx(
+              'flex items-center gap-1',
+              'text-base-content/70 hover:text-base-content text-sm font-medium',
+              'focus-visible:ring-base-content/15 rounded focus-visible:outline-none focus-visible:ring-2',
+            )}
+            aria-label={_('Back to Library')}
+          >
+            <MdChevronLeft size={iconSize} aria-hidden />
+            <span className='underline-offset-4 hover:underline'>{_('Back to Library')}</span>
+          </button>
+        </div>
+      )}
       {showSkeleton && (
         <div className='flex min-h-0 flex-grow flex-col overflow-hidden'>
           <LibrarySkeleton />
@@ -1216,7 +1275,32 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       )}
       {!showSkeleton &&
         showBookshelf &&
-        (hasActiveBooks ? (
+        (shelfView && !hasShelfBooks ? (
+          // Shelf view with nothing added yet: a focused empty state guiding the
+          // user back to the bookstore to read + add books to their shelf.
+          <div className='hero drop-zone h-screen items-center justify-center'>
+            <div className='hero-content text-neutral-content text-center'>
+              <div className='flex max-w-md flex-col items-center'>
+                <PiBooks aria-hidden className='text-base-content/60 mb-10 size-16' />
+                <h1 className='mb-5 text-balance text-3xl font-semibold leading-tight tracking-tight'>
+                  {_('Your shelf is empty')}
+                </h1>
+                <p className='text-base-content/70 mb-12 text-pretty text-base leading-relaxed'>
+                  {_(
+                    'No books on your shelf yet. Read a book from the library and add it to your shelf.',
+                  )}
+                </p>
+                <button
+                  type='button'
+                  className='btn btn-primary h-11 min-h-11 rounded-lg'
+                  onClick={handleCloseShelf}
+                >
+                  {_('Back to Library')}
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : hasActiveBooks ? (
           <div aria-label={_('Your Bookshelf')} className='flex min-h-0 flex-grow flex-col'>
             <div
               ref={containerRef}
@@ -1234,7 +1318,10 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
                   its internal Virtuoso/OverlayScrollbars scroller gets a real,
                   non-zero height. The discovery rails ride inside that scroller as
                   the Virtuoso `Header` (passed via `discoveryHeader`) so hero +
-                  recommendations + grid scroll together as one weread-style page. */}
+                  recommendations + grid scroll together as one weread-style page.
+                  In the shelf view the discovery rails are gated off (showDiscovery
+                  is false), so `discoveryHeader` is null and only the shelf grid
+                  shows. */}
               <Bookshelf
                 libraryBooks={libraryBooks}
                 isSelectMode={isSelectMode}

@@ -33,6 +33,7 @@ import {
   bookHasTag,
   bookInCollection,
   bookMatchesStatus,
+  bookOnShelf,
   createBookFilter,
   createBookGroups,
   createBookSorter,
@@ -187,6 +188,11 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   const collectionFilter = searchParams?.get('collection') || null;
   const tagFilter = searchParams?.get('tag') || null;
   const statusFilter = ensureReadingStatusFilter(searchParams?.get('status'));
+  // The dedicated shelf view (`?shelf=1`) restricts the grid to books the user
+  // actively added to their shelf in phase ① (`book.addedToShelfAt`). It is a
+  // separate URL param from `view` (which is the grid/list view *mode*), so the
+  // two never collide.
+  const shelfOnly = searchParams?.get('shelf') === '1';
   const viewMode = searchParams?.get('view') || settings.libraryViewMode;
   const sortBy = ensureLibrarySortByType(searchParams?.get('sort'), settings.librarySortBy);
   const sortOrder = searchParams?.get('order') || (settings.librarySortAscending ? 'asc' : 'desc');
@@ -259,8 +265,14 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     if (statusFilter) {
       books = books.filter((book) => bookMatchesStatus(book, statusFilter));
     }
+    // Shelf (`?shelf=1`) dimension: in the dedicated shelf view keep only books
+    // the user added to their shelf (phase ① `addedToShelfAt`). Stacks with the
+    // other filters like the rest.
+    if (shelfOnly) {
+      books = books.filter((book) => bookOnShelf(book));
+    }
     return books;
-  }, [libraryBooks, queryTerm, collectionFilter, tagFilter, statusFilter]);
+  }, [libraryBooks, queryTerm, collectionFilter, tagFilter, statusFilter, shelfOnly]);
 
   const currentBookshelfItems = useMemo(() => {
     if (groupBy === LibraryGroupByType.Group) {
