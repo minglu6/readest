@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { Buffer } from 'node:buffer';
 import { getDb } from '@/db/client';
-import { resolveUserFromRequest } from '@/libs/auth';
+import { canCurate, canManageBooks, filterBooksForUser, resolveUserFromRequest } from '@/libs/auth';
 import { writeAudit } from '@/libs/audit';
 import { createBookIfNew, listAllBooks } from '@/libs/books';
 import { addBooksToCollection } from '@/libs/collections';
@@ -88,7 +88,9 @@ function parseSecrecyLevel(raw: string | null): 0 | 1 | 2 | 3 {
  *   - secrecy_level (optional, 0..3, default 0)
  *   - description (optional)
  *
- * MVP only `SUPER_ADMIN` may upload — alice/bob get 403.
+ * Only `SUPER_ADMIN` may upload (`canManageBooks`) — alice/bob (NORMAL_USER)
+ * and carol (CURATOR) all get 403. Curation (书单) is decoupled from书目录入:
+ * a CURATOR runs运营位 but never touches the catalog.
  *
  * Hash dedupe: if the same content already exists, returns the existing
  * row with `created: false` and skips the S3 PUT.
@@ -96,7 +98,7 @@ function parseSecrecyLevel(raw: string | null): 0 | 1 | 2 | 3 {
 export async function POST(request: Request): Promise<NextResponse> {
   const user = await resolveUserFromRequest(request);
   if (!user) return unauthorizedResponse();
-  if (!user.roles.includes('SUPER_ADMIN')) {
+  if (!canManageBooks(user)) {
     return forbiddenResponse('Only SUPER_ADMIN may upload books');
   }
 
@@ -264,21 +266,30 @@ export async function POST(request: Request): Promise<NextResponse> {
 }
 
 /**
- * `GET /api/admin/books` — list everything. Only `SUPER_ADMIN` may use this
- * (the OPDS feed handles per-user views; this endpoint is the raw catalog for
- * verification/admin tooling).
+ * `GET /api/admin/books` — catalog listing for admin tooling. CURATOR +
+ * SUPER_ADMIN may use this (a CURATOR needs to browse books to curate书单):
+ *
+ *   - SUPER_ADMIN → the full raw catalog, unfiltered.
+ *   - CURATOR     → `filterBooksForUser` applied, so only books within their
+ *                   密级/部门 reach come back — never leak books they can't see.
+ *
+ * NORMAL_USER gets 403; the OPDS feed is the per-user read surface for them.
  */
 export async function GET(request: Request): Promise<NextResponse> {
   const user = await resolveUserFromRequest(request);
   if (!user) return unauthorizedResponse();
-  if (!user.roles.includes('SUPER_ADMIN')) {
-    return forbiddenResponse('Only SUPER_ADMIN may list all books');
+  if (!canCurate(user)) {
+    return forbiddenResponse('需要策展或管理员权限');
   }
 
   const { db } = getDb();
   const all = await listAllBooks(db);
+  // SUPER_ADMIN sees the raw catalog; a CURATOR is visibility-filtered so the
+  // admin list never exposes books outside their reach (parity with the SSR
+  // /books page + the single-book GET gate).
+  const visible = user.roles.includes('SUPER_ADMIN') ? all : filterBooksForUser(user, all);
   return NextResponse.json({
-    books: all.map((b) => ({
+    books: visible.map((b) => ({
       id: b.id,
       hash: b.hash,
       title: b.title,

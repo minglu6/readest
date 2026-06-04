@@ -29,7 +29,12 @@
  */
 import { headers } from 'next/headers';
 import { getDb } from '@/db/client';
-import { resolveUserFromRequest, type BookWithMetadata } from '@/libs/auth';
+import {
+  canCurate,
+  filterBooksForUser,
+  resolveUserFromRequest,
+  type BookWithMetadata,
+} from '@/libs/auth';
 import { listAllBooks } from '@/libs/books';
 import { listAllCollectionMemberships, listCollectionsWithCounts } from '@/libs/collections';
 import { getBookCoverUrl } from '@/libs/storage';
@@ -64,23 +69,32 @@ export default async function BooksPage() {
     );
   }
 
-  if (!user.roles.includes('SUPER_ADMIN')) {
+  // CURATOR + SUPER_ADMIN may view this page (策展运营位). NORMAL_USER is blocked
+  // here — the OPDS feed is their read surface.
+  if (!canCurate(user)) {
     return (
       <main className='p-page-x'>
         <div className='bg-surface p-card rounded-lg'>
           <h1 className='text-heading-2 text-text-primary mb-section'>权限不足</h1>
-          <p className='text-body text-text-primary'>仅超级管理员可以查看完整书目列表。</p>
+          <p className='text-body text-text-primary'>仅超级管理员或策展可以查看书目列表。</p>
         </div>
       </main>
     );
   }
 
   const { db } = getDb();
-  const [allBooks, collectionsWithCounts, memberships] = await Promise.all([
+  const [allBooksRaw, collectionsWithCounts, memberships] = await Promise.all([
     listAllBooks(db),
     listCollectionsWithCounts(db),
     listAllCollectionMemberships(db),
   ]);
+
+  // SUPER_ADMIN sees the raw catalog; a CURATOR is visibility-filtered so the
+  // SSR payload never ships books outside their密级/部门 reach (parity with the
+  // GET /api/admin/books gate — never leak via SSR what the API hides).
+  const allBooks = user.roles.includes('SUPER_ADMIN')
+    ? allBooksRaw
+    : filterBooksForUser(user, allBooksRaw);
 
   // Build a bookId -> collectionIds[] map so the client can filter without an
   // extra round-trip (matches the existing front-end-filter decision for the

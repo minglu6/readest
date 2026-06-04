@@ -87,7 +87,7 @@ export async function getUserPermissions(
     const rows = await db.select().from(adminUsers).where(eq(adminUsers.userCode, userCode));
     const row = rows[0];
     if (!row) return null;
-    const roles: UserRole[] = row.role === 'super_admin' ? ['SUPER_ADMIN'] : ['NORMAL_USER'];
+    const roles: UserRole[] = mapDbRoleToRoles(row.role);
     const maxSecrecy = clampSecrecyLevel(row.maxSecrecy);
     const departments = row.departments ?? ['*'];
     return {
@@ -118,7 +118,7 @@ export async function getUserPermissionsByUserNo(
     const rows = await db.select().from(adminUsers).where(eq(adminUsers.userNo, userNo));
     const row = rows[0];
     if (!row) return null;
-    const roles: UserRole[] = row.role === 'super_admin' ? ['SUPER_ADMIN'] : ['NORMAL_USER'];
+    const roles: UserRole[] = mapDbRoleToRoles(row.role);
     const maxSecrecy = clampSecrecyLevel(row.maxSecrecy);
     const departments = row.departments ?? ['*'];
     return {
@@ -141,6 +141,46 @@ function clampSecrecyLevel(raw: number): SecrecyLevel {
   if (!Number.isInteger(raw) || raw < 0) return 0;
   if (raw > 3) return 3;
   return raw as SecrecyLevel;
+}
+
+/**
+ * Map the free-text `admin_users.role` column to our `UserRole[]`. Deny by
+ * default: only the two recognised privileged grades (`super_admin`,
+ * `curator`) escalate — every other value (including legacy / unknown grades)
+ * collapses to `NORMAL_USER` so a typo or future grade can never silently
+ * grant admin power.
+ *
+ * `'curator'` is a new column VALUE only — `admin_users.role` is already text,
+ * so no schema migration is required to start issuing it.
+ */
+function mapDbRoleToRoles(role: string): UserRole[] {
+  if (role === 'super_admin') return ['SUPER_ADMIN'];
+  if (role === 'curator') return ['CURATOR'];
+  return ['NORMAL_USER'];
+}
+
+/**
+ * Permission gate — may this user run the策展 (curation) workflow? That is the
+ * full书单/合集 surface: list / create / edit (incl. isFeatured精选) / delete /
+ * reorder (position) / membership add+remove. SUPER_ADMIN keeps everything;
+ * CURATOR is the dedicated运营 grade.
+ *
+ * Single source of truth so every collections route shares one口径 — never
+ * inline `roles.includes(...)` in a handler.
+ */
+export function canCurate(user: UserPermissions): boolean {
+  return user.roles.includes('SUPER_ADMIN') || user.roles.includes('CURATOR');
+}
+
+/**
+ * Permission gate — may this user manage书目 (book records)? That is the
+ * content-entry surface: upload, edit metadata (title/author/category/
+ * departments/secrecy/requiredRoles), delete. Intentionally SUPER_ADMIN-ONLY:
+ * a CURATOR runs运营位 but must never touch the catalog itself, so this gate is
+ * deliberately stricter than `canCurate`.
+ */
+export function canManageBooks(user: UserPermissions): boolean {
+  return user.roles.includes('SUPER_ADMIN');
 }
 
 // `listMockUsersForUI` + `MockUserRow` live in `./mock-users.ts` so the

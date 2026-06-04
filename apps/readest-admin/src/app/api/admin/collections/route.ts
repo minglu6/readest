@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getDb } from '@/db/client';
-import { resolveUserFromRequest } from '@/libs/auth';
+import { canCurate, resolveUserFromRequest } from '@/libs/auth';
 import { createCollection, listCollectionsWithCounts } from '@/libs/collections';
 import { badRequestResponse, forbiddenResponse, unauthorizedResponse } from '@/libs/responses';
 import { triggerCollectionChangeAsync } from '@/libs/syncTrigger';
@@ -11,13 +11,13 @@ export const runtime = 'nodejs';
  * `GET /api/admin/collections`
  *
  * List every 书单 (collection) with its current book count for the list-page
- * sidebar. Only `SUPER_ADMIN` may use this endpoint.
+ * sidebar. CURATOR + SUPER_ADMIN may use this endpoint (策展运营位).
  */
 export async function GET(request: Request): Promise<NextResponse> {
   const user = await resolveUserFromRequest(request);
   if (!user) return unauthorizedResponse();
-  if (!user.roles.includes('SUPER_ADMIN')) {
-    return forbiddenResponse('Only SUPER_ADMIN may list collections');
+  if (!canCurate(user)) {
+    return forbiddenResponse('需要策展或管理员权限');
   }
 
   const { db } = getDb();
@@ -45,14 +45,14 @@ export async function GET(request: Request): Promise<NextResponse> {
  *   - `description` (optional string | null)
  *   - `isFeatured` (optional boolean, default false)
  *
- * Only `SUPER_ADMIN` may create. Fires the (B3-pending) collection-change
+ * CURATOR + SUPER_ADMIN may create. Fires the (B3-pending) collection-change
  * trigger after a successful write.
  */
 export async function POST(request: Request): Promise<NextResponse> {
   const user = await resolveUserFromRequest(request);
   if (!user) return unauthorizedResponse();
-  if (!user.roles.includes('SUPER_ADMIN')) {
-    return forbiddenResponse('Only SUPER_ADMIN may create collections');
+  if (!canCurate(user)) {
+    return forbiddenResponse('需要策展或管理员权限');
   }
 
   let body: Record<string, unknown>;

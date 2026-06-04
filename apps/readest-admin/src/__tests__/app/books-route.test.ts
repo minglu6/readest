@@ -68,13 +68,14 @@ vi.mock('../../libs/syncTrigger', () => ({
   triggerSyncTickAsync: vi.fn(),
 }));
 
-import { createBookIfNew } from '../../libs/books';
+import { createBookIfNew, listAllBooks } from '../../libs/books';
 import { writeAudit } from '../../libs/audit';
 import { objectExists, putObject } from '../../libs/storage';
 import { triggerSyncTickAsync } from '../../libs/syncTrigger';
-import { POST } from '../../app/api/admin/books/route';
+import { GET, POST } from '../../app/api/admin/books/route';
 
 const createBookIfNewMock = vi.mocked(createBookIfNew);
+const listAllBooksMock = vi.mocked(listAllBooks);
 const writeAuditMock = vi.mocked(writeAudit);
 const objectExistsMock = vi.mocked(objectExists);
 const putObjectMock = vi.mocked(putObject);
@@ -142,9 +143,16 @@ describe('POST /api/admin/books', () => {
     expect(triggerSyncTickAsyncMock).not.toHaveBeenCalled();
   });
 
-  it('403s for non-admin + does NOT fire the sync trigger', async () => {
+  it('403s for NORMAL_USER (alice) + does NOT fire the sync trigger', async () => {
     const res = await POST(makeUploadReq({ user: 'alice' }));
     expect(res.status).toBe(403);
+    expect(triggerSyncTickAsyncMock).not.toHaveBeenCalled();
+  });
+
+  it('403s for CURATOR (carol) — upload is book-management, SUPER_ADMIN only', async () => {
+    const res = await POST(makeUploadReq({ user: 'carol' }));
+    expect(res.status).toBe(403);
+    expect(createBookIfNewMock).not.toHaveBeenCalled();
     expect(triggerSyncTickAsyncMock).not.toHaveBeenCalled();
   });
 
@@ -217,5 +225,82 @@ describe('POST /api/admin/books', () => {
     expect(createBookIfNewMock.mock.calls[0]![1].coverKey).toBeNull();
     const putKeys = putObjectMock.mock.calls.map((c) => c[0]);
     expect(putKeys.every((k) => !k.startsWith('books/cover/'))).toBe(true);
+  });
+});
+
+/**
+ * `GET /api/admin/books` — CURATOR RBAC (#5a). The list opens to CURATOR but
+ * is visibility-filtered; SUPER_ADMIN sees the raw catalog; NORMAL_USER 403s.
+ * `listAllBooks` is mocked; the real `resolveUserFromRequest` (mock carol) and
+ * the real `filterBooksForUser` run end-to-end.
+ */
+function catalogBook(
+  id: string,
+  secrecyLevel: 0 | 1 | 2 | 3,
+  departments: string[] | null,
+): BookWithMetadata {
+  return {
+    id,
+    hash: `hash-${id}`,
+    format: 'PDF',
+    title: `Book ${id}`,
+    author: null,
+    fileKey: `books/raw/hash-${id}.pdf`,
+    fileSize: 1,
+    coverKey: null,
+    uploadedAt: new Date(0),
+    metadata: {
+      bookId: id,
+      category: null,
+      departments,
+      secrecyLevel,
+      requiredRoles: null,
+      description: null,
+      publishedAt: null,
+    },
+  };
+}
+
+describe('GET /api/admin/books', () => {
+  // A cross-visibility catalog: only `eng-1` + `pub-0` are within carol's reach
+  // (ENG / maxSecrecy 1). `hr-0` is HR-only, `eng-2` is above her secrecy.
+  const catalog = [
+    catalogBook('eng-1', 1, ['ENG']),
+    catalogBook('pub-0', 0, ['*']),
+    catalogBook('hr-0', 0, ['HR']),
+    catalogBook('eng-2', 2, ['ENG']),
+  ];
+
+  function makeListReq(user?: string): Request {
+    const headers = new Headers();
+    if (user) headers.set('X-Mock-User', user);
+    return new Request('http://localhost/api/admin/books', { method: 'GET', headers });
+  }
+
+  beforeEach(() => {
+    listAllBooksMock.mockResolvedValue(catalog);
+  });
+
+  it('401s without auth', async () => {
+    expect((await GET(makeListReq())).status).toBe(401);
+  });
+
+  it('403s for NORMAL_USER (alice)', async () => {
+    expect((await GET(makeListReq('alice'))).status).toBe(403);
+  });
+
+  it('SUPER_ADMIN (admin) gets the full unfiltered catalog', async () => {
+    const res = await GET(makeListReq('admin'));
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { books: Array<{ id: string }> };
+    expect(body.books.map((b) => b.id)).toEqual(['eng-1', 'pub-0', 'hr-0', 'eng-2']);
+  });
+
+  it('CURATOR (carol) gets ONLY books within her密级/部门 reach', async () => {
+    const res = await GET(makeListReq('carol'));
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { books: Array<{ id: string }> };
+    // hr-0 (wrong dept) + eng-2 (above secrecy) are filtered out.
+    expect(body.books.map((b) => b.id)).toEqual(['eng-1', 'pub-0']);
   });
 });

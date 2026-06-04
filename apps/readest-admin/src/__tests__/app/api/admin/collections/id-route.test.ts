@@ -79,8 +79,16 @@ describe('PUT /api/admin/collections/:id', () => {
     expect((await PUT(makeReq('PUT', { name: 'x' }), ctx)).status).toBe(401);
   });
 
-  it('403s for non-admin', async () => {
+  it('403s for NORMAL_USER (alice)', async () => {
     expect((await PUT(makeReq('PUT', { name: 'x' }, 'alice'), ctx)).status).toBe(403);
+  });
+
+  it('allows a CURATOR (carol) to edit isFeatured (精选)', async () => {
+    const res = await PUT(makeReq('PUT', { isFeatured: true }, 'carol'), ctx);
+    expect(res.status).toBe(200);
+    expect(updateCollectionMock).toHaveBeenCalledTimes(1);
+    const [, , patch] = updateCollectionMock.mock.calls[0]!;
+    expect(patch.isFeatured).toBe(true);
   });
 
   it('400s when no editable fields are supplied', async () => {
@@ -116,8 +124,14 @@ describe('DELETE /api/admin/collections/:id', () => {
     expect((await DELETE(makeReq('DELETE'), ctx)).status).toBe(401);
   });
 
-  it('403s for non-admin', async () => {
+  it('403s for NORMAL_USER (alice)', async () => {
     expect((await DELETE(makeReq('DELETE', undefined, 'alice'), ctx)).status).toBe(403);
+  });
+
+  it('allows a CURATOR (carol) to delete', async () => {
+    const res = await DELETE(makeReq('DELETE', undefined, 'carol'), ctx);
+    expect(res.status).toBe(200);
+    expect(deleteCollectionMock).toHaveBeenCalledTimes(1);
   });
 
   it('404s when the collection is missing', async () => {

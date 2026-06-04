@@ -6,7 +6,7 @@
  * Request/Response types into business logic.
  */
 
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { books, bookMetadata, type BookInsert, type BookMetadataInsert } from '../db/schema';
 import type { BookWithMetadata } from './auth';
@@ -110,6 +110,31 @@ export async function findBookById(db: Db, id: string): Promise<BookWithMetadata
   const row = rows[0];
   if (!row || !row.book_metadata) return null;
   return { ...row.books, metadata: row.book_metadata };
+}
+
+/**
+ * Batch-load books by id (with metadata). Returns only the rows that exist —
+ * unknown / metadata-less ids are silently dropped, so the caller compares the
+ * returned set against its requested set to detect missing ids.
+ *
+ * Used by the collection member-add route's CURATOR越权 guard: it loads every
+ * `bookId` in one round-trip, then runs `bookVisibleToUser` on each so a
+ * curator can never add a book outside their密级/部门 reach. Empty `ids` is a
+ * no-op (returns `[]`).
+ */
+export async function findBooksByIds(db: Db, ids: string[]): Promise<BookWithMetadata[]> {
+  if (ids.length === 0) return [];
+  const rows = await db
+    .select()
+    .from(books)
+    .leftJoin(bookMetadata, eq(bookMetadata.bookId, books.id))
+    .where(inArray(books.id, ids));
+  return rows
+    .filter(
+      (r): r is { books: typeof r.books; book_metadata: NonNullable<typeof r.book_metadata> } =>
+        r.book_metadata !== null,
+    )
+    .map((r) => ({ ...r.books, metadata: r.book_metadata }));
 }
 
 /**

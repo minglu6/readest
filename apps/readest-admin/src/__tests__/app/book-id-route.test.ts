@@ -37,6 +37,11 @@ vi.mock('../../libs/books', () => ({
   deleteBook: vi.fn(),
 }));
 
+vi.mock('../../libs/collections', () => ({
+  listCollectionIdsForBook: vi.fn().mockResolvedValue([]),
+  setBookCollections: vi.fn().mockResolvedValue(undefined),
+}));
+
 vi.mock('../../libs/audit', async () => {
   const actual = await vi.importActual<typeof import('../../libs/audit')>('../../libs/audit');
   return {
@@ -63,7 +68,7 @@ import {
   triggerSyncDeleteAsync,
   triggerSyncTickAsync,
 } from '../../libs/syncTrigger';
-import { DELETE, PUT } from '../../app/api/admin/books/[id]/route';
+import { DELETE, GET, PUT } from '../../app/api/admin/books/[id]/route';
 
 const findBookByIdMock = vi.mocked(findBookById);
 const updateBookMetadataMock = vi.mocked(updateBookMetadata);
@@ -128,7 +133,7 @@ describe('PUT /api/admin/books/:id', () => {
     expect(res.status).toBe(401);
   });
 
-  it('403s for non-admin users', async () => {
+  it('403s for NORMAL_USER (alice)', async () => {
     const res = await PUT(
       makeReq('http://localhost/api/admin/books/book-1', {
         method: 'PUT',
@@ -139,6 +144,20 @@ describe('PUT /api/admin/books/:id', () => {
       ctx,
     );
     expect(res.status).toBe(403);
+  });
+
+  it('403s for CURATOR (carol) — editing book metadata is SUPER_ADMIN only', async () => {
+    const res = await PUT(
+      makeReq('http://localhost/api/admin/books/book-1', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ title: 'X' }),
+        user: 'carol',
+      }),
+      ctx,
+    );
+    expect(res.status).toBe(403);
+    expect(updateBookMetadataMock).not.toHaveBeenCalled();
   });
 
   it('400s on invalid JSON body', async () => {
@@ -306,7 +325,7 @@ describe('DELETE /api/admin/books/:id', () => {
     expect(res.status).toBe(401);
   });
 
-  it('403s for non-admin', async () => {
+  it('403s for NORMAL_USER (alice)', async () => {
     const res = await DELETE(
       makeReq('http://localhost/api/admin/books/book-1', {
         method: 'DELETE',
@@ -315,6 +334,18 @@ describe('DELETE /api/admin/books/:id', () => {
       ctx,
     );
     expect(res.status).toBe(403);
+  });
+
+  it('403s for CURATOR (carol) — deleting a book is SUPER_ADMIN only', async () => {
+    const res = await DELETE(
+      makeReq('http://localhost/api/admin/books/book-1', {
+        method: 'DELETE',
+        user: 'carol',
+      }),
+      ctx,
+    );
+    expect(res.status).toBe(403);
+    expect(deleteBookMock).not.toHaveBeenCalled();
   });
 
   it('404s when the book is missing', async () => {
@@ -392,5 +423,47 @@ describe('DELETE /api/admin/books/:id', () => {
     );
     expect(res.status).toBe(404);
     expect(triggerSyncDeleteAsyncMock).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * `GET /api/admin/books/:id` — CURATOR RBAC (#5a). The single-book gate already
+ * runs `bookVisibleToUser` for non-SUPER_ADMIN; this confirms a CURATOR (carol,
+ * ENG / maxSecrecy 1) hits that branch — gets a visible book but 403s on one
+ * outside her reach.
+ */
+describe('GET /api/admin/books/:id — CURATOR visibility', () => {
+  // sampleBook is HR / secrecy 1 — invisible to carol (ENG). An ENG book IS.
+  const engBook: BookWithMetadata = {
+    ...sampleBook,
+    metadata: { ...sampleBook.metadata, departments: ['ENG'], secrecyLevel: 1 },
+  };
+
+  it('returns a book that is within the CURATOR reach', async () => {
+    findBookByIdMock.mockResolvedValueOnce(engBook);
+    const res = await GET(
+      makeReq('http://localhost/api/admin/books/book-1', { user: 'carol' }),
+      ctx,
+    );
+    expect(res.status).toBe(200);
+  });
+
+  it('403s when the book is OUTSIDE the CURATOR reach (wrong dept)', async () => {
+    // Default sampleBook = HR — carol is ENG, so not visible.
+    findBookByIdMock.mockResolvedValueOnce(sampleBook);
+    const res = await GET(
+      makeReq('http://localhost/api/admin/books/book-1', { user: 'carol' }),
+      ctx,
+    );
+    expect(res.status).toBe(403);
+  });
+
+  it('SUPER_ADMIN can read any book regardless of visibility', async () => {
+    findBookByIdMock.mockResolvedValueOnce(sampleBook);
+    const res = await GET(
+      makeReq('http://localhost/api/admin/books/book-1', { user: 'admin' }),
+      ctx,
+    );
+    expect(res.status).toBe(200);
   });
 });

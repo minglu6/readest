@@ -8,8 +8,12 @@
  *   - Unknown collection id → 404.
  *   - POST happy path → 200 `{ added }` + trigger('membership').
  *   - DELETE happy path → 200 `{ removed }` + trigger('membership').
+ *   - CURATOR RBAC (#5a): carol may add/remove members, but the add越权 guard
+ *     403s a batch containing a book outside her密级/部门 reach (SUPER_ADMIN is
+ *     never filtered).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { BookWithMetadata } from '../../../../../libs/auth';
 import type { BookCollectionRow } from '../../../../../db/schema';
 
 vi.mock('../../../../../db/client', () => ({
@@ -22,6 +26,10 @@ vi.mock('../../../../../libs/collections', () => ({
   removeBooksFromCollection: vi.fn(),
 }));
 
+vi.mock('../../../../../libs/books', () => ({
+  findBooksByIds: vi.fn(),
+}));
+
 vi.mock('../../../../../libs/syncTrigger', () => ({
   triggerCollectionChangeAsync: vi.fn(),
 }));
@@ -31,12 +39,14 @@ import {
   findCollectionById,
   removeBooksFromCollection,
 } from '../../../../../libs/collections';
+import { findBooksByIds } from '../../../../../libs/books';
 import { triggerCollectionChangeAsync } from '../../../../../libs/syncTrigger';
 import { DELETE, POST } from '../../../../../app/api/admin/collections/[id]/books/route';
 
 const addMock = vi.mocked(addBooksToCollection);
 const removeMock = vi.mocked(removeBooksFromCollection);
 const findCollectionByIdMock = vi.mocked(findCollectionById);
+const findBooksByIdsMock = vi.mocked(findBooksByIds);
 const triggerMock = vi.mocked(triggerCollectionChangeAsync);
 
 const sampleCollection: BookCollectionRow = {
@@ -51,10 +61,39 @@ const sampleCollection: BookCollectionRow = {
   updatedAt: new Date('2026-06-02T00:00:00Z'),
 };
 
+/** Build a book row with the given visibility knobs (carol = ENG / maxSecrecy 1). */
+function bookRow(
+  id: string,
+  secrecyLevel: 0 | 1 | 2 | 3,
+  departments: string[] | null,
+): BookWithMetadata {
+  return {
+    id,
+    hash: `hash-${id}`,
+    format: 'PDF',
+    title: `Book ${id}`,
+    author: null,
+    fileKey: `books/raw/hash-${id}.pdf`,
+    fileSize: 1,
+    coverKey: null,
+    uploadedAt: new Date(0),
+    metadata: {
+      bookId: id,
+      category: null,
+      departments,
+      secrecyLevel,
+      requiredRoles: null,
+      description: null,
+      publishedAt: null,
+    },
+  };
+}
+
 beforeEach(() => {
   findCollectionByIdMock.mockResolvedValue(sampleCollection);
   addMock.mockResolvedValue(2);
   removeMock.mockResolvedValue(2);
+  findBooksByIdsMock.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -79,7 +118,7 @@ describe('POST /api/admin/collections/:id/books', () => {
     expect((await POST(makeReq('POST', { bookIds: ['b1'] }), ctx)).status).toBe(401);
   });
 
-  it('403s for non-admin', async () => {
+  it('403s for NORMAL_USER (alice)', async () => {
     expect((await POST(makeReq('POST', { bookIds: ['b1'] }, 'alice'), ctx)).status).toBe(403);
   });
 
@@ -109,6 +148,54 @@ describe('POST /api/admin/collections/:id/books', () => {
       bookIds: ['b1', 'b2'],
     });
   });
+
+  it('SUPER_ADMIN add is NOT visibility-filtered (never loads books for the guard)', async () => {
+    const res = await POST(makeReq('POST', { bookIds: ['b1', 'b2'] }, 'admin'), ctx);
+    expect(res.status).toBe(200);
+    // The越权 guard is SUPER_ADMIN-bypassed, so findBooksByIds is never called.
+    expect(findBooksByIdsMock).not.toHaveBeenCalled();
+  });
+
+  it('CURATOR (carol) may add books that are all within her reach', async () => {
+    // carol = ENG / maxSecrecy 1. Both books are ENG @ level 1 → visible.
+    findBooksByIdsMock.mockResolvedValueOnce([bookRow('b1', 1, ['ENG']), bookRow('b2', 0, ['*'])]);
+    const res = await POST(makeReq('POST', { bookIds: ['b1', 'b2'] }, 'carol'), ctx);
+    expect(res.status).toBe(200);
+    expect(addMock).toHaveBeenCalledWith({ __sentinel: 'db' }, 'col-1', ['b1', 'b2']);
+    expect(triggerMock).toHaveBeenCalledWith('membership', {
+      collectionId: 'col-1',
+      bookIds: ['b1', 'b2'],
+    });
+  });
+
+  it('CURATOR (carol) is 403d when the batch contains an above-secrecy book', async () => {
+    // b2 is secrecy 3 — above carol's maxSecrecy (1). Whole batch rejected.
+    findBooksByIdsMock.mockResolvedValueOnce([
+      bookRow('b1', 1, ['ENG']),
+      bookRow('b2', 3, ['ENG']),
+    ]);
+    const res = await POST(makeReq('POST', { bookIds: ['b1', 'b2'] }, 'carol'), ctx);
+    expect(res.status).toBe(403);
+    // Fail-closed: NO membership row written when the guard trips.
+    expect(addMock).not.toHaveBeenCalled();
+    expect(triggerMock).not.toHaveBeenCalled();
+  });
+
+  it('CURATOR (carol) is 403d when the batch contains a cross-department book', async () => {
+    // b2 is HR-only — carol is ENG. Whole batch rejected.
+    findBooksByIdsMock.mockResolvedValueOnce([bookRow('b1', 1, ['ENG']), bookRow('b2', 0, ['HR'])]);
+    const res = await POST(makeReq('POST', { bookIds: ['b1', 'b2'] }, 'carol'), ctx);
+    expect(res.status).toBe(403);
+    expect(addMock).not.toHaveBeenCalled();
+  });
+
+  it('CURATOR (carol) is 403d when a requested book id does not exist (fail-closed)', async () => {
+    // findBooksByIds returns only b1; b2 is missing → treated as out-of-reach.
+    findBooksByIdsMock.mockResolvedValueOnce([bookRow('b1', 1, ['ENG'])]);
+    const res = await POST(makeReq('POST', { bookIds: ['b1', 'b2'] }, 'carol'), ctx);
+    expect(res.status).toBe(403);
+    expect(addMock).not.toHaveBeenCalled();
+  });
 });
 
 describe('DELETE /api/admin/collections/:id/books', () => {
@@ -116,8 +203,17 @@ describe('DELETE /api/admin/collections/:id/books', () => {
     expect((await DELETE(makeReq('DELETE', { bookIds: ['b1'] }), ctx)).status).toBe(401);
   });
 
-  it('403s for non-admin', async () => {
+  it('403s for NORMAL_USER (alice)', async () => {
     expect((await DELETE(makeReq('DELETE', { bookIds: ['b1'] }, 'alice'), ctx)).status).toBe(403);
+  });
+
+  it('CURATOR (carol) may remove members WITHOUT a visibility check', async () => {
+    // Removal cannot leak content, so the guard does not run on DELETE — even a
+    // book carol cannot see can be taken out. findBooksByIds is never consulted.
+    const res = await DELETE(makeReq('DELETE', { bookIds: ['b1', 'b2'] }, 'carol'), ctx);
+    expect(res.status).toBe(200);
+    expect(findBooksByIdsMock).not.toHaveBeenCalled();
+    expect(removeMock).toHaveBeenCalledWith({ __sentinel: 'db' }, 'col-1', ['b1', 'b2']);
   });
 
   it('400s when bookIds is empty', async () => {

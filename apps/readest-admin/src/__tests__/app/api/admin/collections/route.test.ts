@@ -76,8 +76,13 @@ describe('GET /api/admin/collections', () => {
     expect((await GET(makeReq('GET'))).status).toBe(401);
   });
 
-  it('403s for non-admin', async () => {
+  it('403s for NORMAL_USER (alice)', async () => {
     expect((await GET(makeReq('GET', undefined, 'alice'))).status).toBe(403);
+  });
+
+  it('allows a CURATOR (carol) to list collections', async () => {
+    const res = await GET(makeReq('GET', undefined, 'carol'));
+    expect(res.status).toBe(200);
   });
 
   it('returns the serialized collection list for an admin', async () => {
@@ -96,9 +101,17 @@ describe('POST /api/admin/collections', () => {
     expect(createCollectionMock).not.toHaveBeenCalled();
   });
 
-  it('403s for non-admin + does NOT create', async () => {
+  it('403s for NORMAL_USER (alice) + does NOT create', async () => {
     expect((await POST(makeReq('POST', { name: 'x' }, 'alice'))).status).toBe(403);
     expect(createCollectionMock).not.toHaveBeenCalled();
+  });
+
+  it('allows a CURATOR (carol) to create + threads carol as owner', async () => {
+    const res = await POST(makeReq('POST', { name: '策展书单' }, 'carol'));
+    expect(res.status).toBe(201);
+    expect(createCollectionMock).toHaveBeenCalledTimes(1);
+    const [, input] = createCollectionMock.mock.calls[0]!;
+    expect(input.ownerUserCode).toBe('carol');
   });
 
   it('400s when name is blank', async () => {

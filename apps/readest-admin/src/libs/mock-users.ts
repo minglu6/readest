@@ -18,7 +18,14 @@
 
 import type { SecrecyLevel } from './business';
 
-export type UserRole = 'SUPER_ADMIN' | 'NORMAL_USER';
+/**
+ * `CURATOR` is the策展 (curate) role — competitive-research #5:运营位
+ * (书单/精选/置顶/成员) is decoupled from书目录入 (上传/编辑/删除书). A CURATOR may
+ * run the full collection workflow + browse books **filtered by visibility**,
+ * but can never upload / edit / delete book metadata. See `auth.ts`
+ * `canCurate` / `canManageBooks` for the gate helpers that encode this split.
+ */
+export type UserRole = 'SUPER_ADMIN' | 'CURATOR' | 'NORMAL_USER';
 
 export type MockUserDefinition = {
   userCode: string;
@@ -50,6 +57,18 @@ export const MOCK_USERS: Record<string, MockUserDefinition> = {
     roles: ['NORMAL_USER'],
     departments: ['ENG'],
     maxSecrecy: 2,
+  },
+  // 策展 (curator) dev user: can run the full书单 workflow but books are
+  // visibility-scoped (ENG dept, maxSecrecy 1) — so cross-dept / above-secrecy
+  // books are invisible to carol, both in the admin list AND when adding them
+  // to a collection. Used to exercise the CURATOR RBAC slice locally
+  // (X-Mock-User: carol / mock-user=carol cookie).
+  carol: {
+    userCode: 'carol',
+    userNo: 'mock-carol',
+    roles: ['CURATOR'],
+    departments: ['ENG'],
+    maxSecrecy: 1,
   },
 };
 

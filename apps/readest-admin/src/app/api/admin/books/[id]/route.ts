@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getDb } from '@/db/client';
-import { bookVisibleToUser, resolveUserFromRequest } from '@/libs/auth';
+import { bookVisibleToUser, canManageBooks, resolveUserFromRequest } from '@/libs/auth';
 import { deleteBook, findBookById, updateBookMetadata } from '@/libs/books';
 import { listCollectionIdsForBook, setBookCollections } from '@/libs/collections';
 import { snapshotBook, writeAudit } from '@/libs/audit';
@@ -106,8 +106,9 @@ function coerceStringOrNull(raw: unknown): string | null | undefined {
  *   - `description` (string | null)
  *   - `requiredRoles` (string[] | null)
  *
- * Only `SUPER_ADMIN` may edit. Writes an `update` row to `audit_log` with
- * the diff for traceability.
+ * Only `SUPER_ADMIN` may edit (`canManageBooks`) — a CURATOR cannot touch book
+ * metadata (title/author/category/departments/secrecy/requiredRoles). Writes an
+ * `update` row to `audit_log` with the diff for traceability.
  */
 export async function PUT(
   request: Request,
@@ -115,7 +116,7 @@ export async function PUT(
 ): Promise<NextResponse> {
   const user = await resolveUserFromRequest(request);
   if (!user) return unauthorizedResponse();
-  if (!user.roles.includes('SUPER_ADMIN')) {
+  if (!canManageBooks(user)) {
     return forbiddenResponse('Only SUPER_ADMIN may edit book metadata');
   }
 
@@ -259,7 +260,8 @@ export async function PUT(
  * S3 errors do not fail the response (orphaned object cleanup is a follow-up
  * task; the user shouldn't be blocked from removing a catalog row).
  *
- * Only `SUPER_ADMIN` may delete.
+ * Only `SUPER_ADMIN` may delete (`canManageBooks`) — a CURATOR cannot remove
+ * catalog rows.
  */
 export async function DELETE(
   request: Request,
@@ -267,7 +269,7 @@ export async function DELETE(
 ): Promise<NextResponse> {
   const user = await resolveUserFromRequest(request);
   if (!user) return unauthorizedResponse();
-  if (!user.roles.includes('SUPER_ADMIN')) {
+  if (!canManageBooks(user)) {
     return forbiddenResponse('Only SUPER_ADMIN may delete books');
   }
 

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getDb } from '@/db/client';
-import { resolveUserFromRequest } from '@/libs/auth';
+import { canCurate, resolveUserFromRequest } from '@/libs/auth';
 import { deleteCollection, findCollectionById, updateCollection } from '@/libs/collections';
 import {
   badRequestResponse,
@@ -20,9 +20,9 @@ export const runtime = 'nodejs';
  *   - `description` (string | null)
  *   - `isFeatured` (boolean)
  *
- * Only `SUPER_ADMIN` may edit. Flipping `isFeatured` changes what the user-app
- * recommends, so the (B3-pending) collection-change trigger fires after a
- * successful write.
+ * CURATOR + SUPER_ADMIN may edit (incl. isFeatured精选). Flipping `isFeatured`
+ * changes what the user-app recommends, so the (B3-pending) collection-change
+ * trigger fires after a successful write.
  */
 export async function PUT(
   request: Request,
@@ -30,8 +30,8 @@ export async function PUT(
 ): Promise<NextResponse> {
   const user = await resolveUserFromRequest(request);
   if (!user) return unauthorizedResponse();
-  if (!user.roles.includes('SUPER_ADMIN')) {
-    return forbiddenResponse('Only SUPER_ADMIN may edit collections');
+  if (!canCurate(user)) {
+    return forbiddenResponse('需要策展或管理员权限');
   }
 
   let body: Record<string, unknown>;
@@ -94,7 +94,7 @@ export async function PUT(
  *
  * Hard-delete a 书单. The `book_collection_items.collection_id` FK is
  * `ON DELETE CASCADE`, so membership rows are dropped in the same statement
- * (the books themselves survive). Only `SUPER_ADMIN` may delete.
+ * (the books themselves survive). CURATOR + SUPER_ADMIN may delete.
  */
 export async function DELETE(
   request: Request,
@@ -102,8 +102,8 @@ export async function DELETE(
 ): Promise<NextResponse> {
   const user = await resolveUserFromRequest(request);
   if (!user) return unauthorizedResponse();
-  if (!user.roles.includes('SUPER_ADMIN')) {
-    return forbiddenResponse('Only SUPER_ADMIN may delete collections');
+  if (!canCurate(user)) {
+    return forbiddenResponse('需要策展或管理员权限');
   }
 
   const { id } = await ctx.params;

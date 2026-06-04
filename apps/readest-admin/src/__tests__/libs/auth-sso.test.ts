@@ -173,6 +173,35 @@ describe('resolveUserFromRequest — SSO cookie path', () => {
 });
 
 describe('admin_users role mapping', () => {
+  test('curator role maps to CURATOR (and not SUPER_ADMIN)', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const row: StubRow = {
+      ...SAMPLE_ROW,
+      userCode: 'carol-prod',
+      userNo: '20000099',
+      role: 'curator',
+      departments: ['ENG'],
+      maxSecrecy: 1,
+    };
+    const dbOverride = stubDb({ byUserNo: { '20000099': row } });
+    const userJson = encodeURIComponent(
+      JSON.stringify({
+        userCode: 'carol-prod',
+        userNo: '20000099',
+        locale: 'zh_CN',
+        id: 'carol-prod',
+      }),
+    );
+    const req = new Request('http://localhost/books', {
+      headers: { cookie: `sso-access-token=ACCESS; sso-user=${userJson}` },
+    });
+    const user = await resolveUserFromRequest(req, { dbOverride });
+    expect(user?.roles).toContain('CURATOR');
+    expect(user?.roles).not.toContain('SUPER_ADMIN');
+    expect(user?.departments).toEqual(['ENG']);
+    expect(user?.maxSecrecy).toBe(1);
+  });
+
   test('non-super_admin role maps to NORMAL_USER (for future role grades)', async () => {
     vi.stubEnv('NODE_ENV', 'production');
     const row: StubRow = {

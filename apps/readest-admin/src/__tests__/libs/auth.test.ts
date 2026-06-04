@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canCurate,
+  canManageBooks,
   filterBooksForUser,
   getUserPermissions,
   resolveUserFromRequest,
@@ -53,9 +55,41 @@ describe('getUserPermissions', () => {
     expect(u?.maxSecrecy).toBe(2);
   });
 
+  it('returns CURATOR for carol (ENG dept, maxSecrecy 1)', async () => {
+    const u = await getUserPermissions('carol');
+    expect(u).not.toBeNull();
+    expect(u?.roles).toContain('CURATOR');
+    expect(u?.roles).not.toContain('SUPER_ADMIN');
+    expect(u?.departments).toEqual(['ENG']);
+    expect(u?.maxSecrecy).toBe(1);
+    expect(u?.userNo).toBe('mock-carol');
+  });
+
   it('returns null for unknown user', async () => {
     const u = await getUserPermissions('mallory');
     expect(u).toBeNull();
+  });
+});
+
+describe('canCurate / canManageBooks gate helpers', () => {
+  const mk = (roles: UserPermissions['roles']): UserPermissions => ({
+    userCode: 'u',
+    userNo: 'mock-u',
+    roles,
+    departments: ['*'],
+    maxSecrecy: 3,
+  });
+
+  it('canCurate: SUPER_ADMIN + CURATOR pass; NORMAL_USER fails', () => {
+    expect(canCurate(mk(['SUPER_ADMIN']))).toBe(true);
+    expect(canCurate(mk(['CURATOR']))).toBe(true);
+    expect(canCurate(mk(['NORMAL_USER']))).toBe(false);
+  });
+
+  it('canManageBooks: only SUPER_ADMIN passes; CURATOR + NORMAL_USER fail', () => {
+    expect(canManageBooks(mk(['SUPER_ADMIN']))).toBe(true);
+    expect(canManageBooks(mk(['CURATOR']))).toBe(false);
+    expect(canManageBooks(mk(['NORMAL_USER']))).toBe(false);
   });
 });
 

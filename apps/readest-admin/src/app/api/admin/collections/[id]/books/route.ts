@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getDb } from '@/db/client';
-import { resolveUserFromRequest } from '@/libs/auth';
+import { bookVisibleToUser, canCurate, resolveUserFromRequest } from '@/libs/auth';
+import { findBooksByIds } from '@/libs/books';
 import {
   addBooksToCollection,
   findCollectionById,
@@ -40,7 +41,13 @@ function parseBookIds(body: Record<string, unknown>): string[] | null {
  *
  * Batch-add books to a 书单. JSON body `{ bookIds: string[] }`. Idempotent —
  * already-member books are skipped (composite-PK `ON CONFLICT DO NOTHING`).
- * Only `SUPER_ADMIN` may use this.
+ * CURATOR + SUPER_ADMIN may use this.
+ *
+ * 越权防护: a CURATOR may only add books WITHIN their密级/部门 reach. Every
+ * `bookId` is loaded + checked with `bookVisibleToUser`; if the batch contains
+ * any book the curator cannot see (or an unknown id), the whole request is 403'd
+ * before any membership row is written — fail-closed, no partial add.
+ * SUPER_ADMIN is not filtered.
  */
 export async function POST(
   request: Request,
@@ -48,8 +55,8 @@ export async function POST(
 ): Promise<NextResponse> {
   const user = await resolveUserFromRequest(request);
   if (!user) return unauthorizedResponse();
-  if (!user.roles.includes('SUPER_ADMIN')) {
-    return forbiddenResponse('Only SUPER_ADMIN may modify collection membership');
+  if (!canCurate(user)) {
+    return forbiddenResponse('需要策展或管理员权限');
   }
 
   let body: Record<string, unknown>;
@@ -68,6 +75,19 @@ export async function POST(
   const collection = await findCollectionById(db, id);
   if (!collection) return notFoundResponse('collection not found');
 
+  // 越权 guard — SUPER_ADMIN bypasses; CURATOR must clear every book. We load
+  // all requested books once, then reject the whole batch if any is invisible
+  // OR missing (an unknown id is treated as out-of-reach for fail-closed
+  // safety). This runs BEFORE the write so a rejected batch adds nothing.
+  if (!user.roles.includes('SUPER_ADMIN')) {
+    const books = await findBooksByIds(db, bookIds);
+    const visibleIds = new Set(books.filter((b) => bookVisibleToUser(user, b)).map((b) => b.id));
+    const allVisible = bookIds.every((bookId) => visibleIds.has(bookId));
+    if (!allVisible) {
+      return forbiddenResponse('无法加入超出你可见范围的书目');
+    }
+  }
+
   const added = await addBooksToCollection(db, id, bookIds);
 
   triggerCollectionChangeAsync('membership', { collectionId: id, bookIds });
@@ -79,8 +99,9 @@ export async function POST(
  * `DELETE /api/admin/collections/:id/books`
  *
  * Batch-remove books from a 书单. JSON body `{ bookIds: string[] }`. The books
- * themselves are untouched — only the membership rows go. Only `SUPER_ADMIN`
- * may use this.
+ * themselves are untouched — only the membership rows go. CURATOR + SUPER_ADMIN
+ * may use this. No visibility check on removal — taking a book OUT of a
+ * collection cannot leak its contents, so a CURATOR may tidy membership freely.
  */
 export async function DELETE(
   request: Request,
@@ -88,8 +109,8 @@ export async function DELETE(
 ): Promise<NextResponse> {
   const user = await resolveUserFromRequest(request);
   if (!user) return unauthorizedResponse();
-  if (!user.roles.includes('SUPER_ADMIN')) {
-    return forbiddenResponse('Only SUPER_ADMIN may modify collection membership');
+  if (!canCurate(user)) {
+    return forbiddenResponse('需要策展或管理员权限');
   }
 
   let body: Record<string, unknown>;
