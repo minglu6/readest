@@ -110,7 +110,7 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
   if (!hasAnything) return null;
 
   return (
-    <div className='discovery-header flex flex-col gap-10 px-4 pb-6 pt-4 sm:gap-12 sm:px-6 sm:pb-8 sm:pt-6'>
+    <div className='discovery-header flex flex-col gap-8 px-4 pb-7 pt-3 sm:gap-10 sm:px-6 sm:pb-9 sm:pt-5'>
       {continueReading.length > 0 && (
         <Section title={_('Continue Reading')}>
           <CardGrid>
@@ -233,11 +233,11 @@ interface SectionProps {
 const Section: React.FC<SectionProps> = ({ title, description, children }) => (
   <section className='flex flex-col gap-4'>
     <div className='flex flex-col gap-1'>
-      <h2 className='text-bold-in-eink text-base-content flex items-center gap-2.5 text-[1.35rem] font-bold leading-tight tracking-tight'>
-        {/* Small accent bar gives the section title presence and a controlled
-            dab of the brand colour; e-ink drops the colour band (bold text +
-            border conventions carry hierarchy there instead). */}
-        <span aria-hidden className='bg-primary not-eink:block hidden h-5 w-1 rounded-full' />
+      <h2 className='text-bold-in-eink text-base-content flex items-center gap-2 text-lg font-semibold leading-tight tracking-tight'>
+        <span
+          aria-hidden
+          className='bg-base-content/70 not-eink:block hidden h-4 w-1 rounded-full'
+        />
         {title}
       </h2>
       {description && <p className='text-base-content/60 text-sm leading-relaxed'>{description}</p>}
@@ -247,8 +247,8 @@ const Section: React.FC<SectionProps> = ({ title, description, children }) => (
 );
 
 const SubRail: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
-  <div className='flex flex-col gap-4'>
-    <h3 className='text-base-content/75 text-sm font-semibold'>{title}</h3>
+  <div className='flex flex-col gap-3.5'>
+    <h3 className='text-base-content/70 text-sm font-medium'>{title}</h3>
     {children}
   </div>
 );
@@ -284,7 +284,7 @@ const CollectionChip: React.FC<CollectionChipProps> = ({
   <div
     className={clsx(
       'eink-bordered group flex items-center gap-2',
-      'border-base-200 bg-base-100 rounded-full border py-1.5 pe-1.5 ps-3.5',
+      'border-base-200 bg-base-100/90 min-h-9 rounded-full border py-1.5 pe-1.5 ps-3.5',
       'not-eink:shadow-sm transition-colors duration-150',
       'focus-within:ring-base-content/15 hover:border-base-300 hover:bg-base-200/60 focus-within:ring-2',
     )}
@@ -365,7 +365,7 @@ const TagChip: React.FC<TagChipProps> = ({ tag, onSelect, t }) => (
     aria-label={t('Filter by booklist')}
     className={clsx(
       'eink-bordered group flex items-center gap-2',
-      'border-base-200 bg-base-100 rounded-full border py-1.5 pe-3.5 ps-3.5',
+      'border-base-200 bg-base-100/90 min-h-9 rounded-full border py-1.5 pe-3.5 ps-3.5',
       'text-base-content text-sm font-medium',
       'not-eink:shadow-sm transition-colors duration-150',
       'hover:border-base-300 hover:bg-base-200/60',
@@ -388,28 +388,30 @@ const TagChip: React.FC<TagChipProps> = ({ tag, onSelect, t }) => (
 );
 
 /**
- * Spacious few-column cover grid for the recommended / recently-added rails
- * (weread-style). A responsive 2→3→4→5 column track keeps covers large and
- * breathing (~230px cells / ~150–180px covers inside the centred ~1280 column)
- * rather than the old dense auto-fill of tiny ~104px tiles. Generous logical
- * gaps (taller rows than columns) give the airy, uncluttered feel the design
- * calls for; we'd rather leave trailing cells empty on a short rail than crowd
- * the covers. Gaps are RTL-safe; e-ink gets the same grid (no special-casing).
+ * Auto-fit, horizontally-CENTERED cover grid for the recommended / recently-added
+ * shelves. Compact ~112px covers tile across the width and wrap; a short curated
+ * list (e.g. 2 books) centers with symmetric side gaps instead of stranding 2
+ * covers at the left edge. auto-fit collapses empty trailing tracks so
+ * justify-center centers the real items. Same scale as the bookshelf grid below
+ * for one consistent rhythm (weread-style). RTL-safe; e-ink gets the same grid.
  */
 const CoverGrid: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className='grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5'>
+  <div className='grid grid-cols-[repeat(auto-fit,minmax(6rem,7.5rem))] justify-center gap-x-4 gap-y-6'>
     {children}
   </div>
 );
 
 /**
- * Responsive grid for the Continue Reading info cards (weread-style). Up to four
- * moderate columns (2 → 3 → 4) so each card is about a quarter of the content
- * width — never stretched edge-to-edge. With only a few books the last cells
- * stay empty rather than ballooning the cards, matching the reference layout.
+ * Auto-fit, horizontally-CENTERED cover grid for the Continue Reading shelf —
+ * same compact scale as the recommendation grid and the bookshelf, so the whole
+ * page reads at one consistent centered rhythm (weread-style). A few in-progress
+ * books center with symmetric side gaps rather than packing at the left edge.
+ * RTL-safe; e-ink gets the same grid.
  */
 const CardGrid: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className='grid grid-cols-2 gap-5 lg:grid-cols-3 xl:grid-cols-4'>{children}</div>
+  <div className='grid grid-cols-[repeat(auto-fit,minmax(6rem,7.5rem))] justify-center gap-x-4 gap-y-6'>
+    {children}
+  </div>
 );
 
 interface CompactBookCardProps {
@@ -419,62 +421,42 @@ interface CompactBookCardProps {
 }
 
 const CompactBookCard: React.FC<CompactBookCardProps> = ({ book, onOpenBook, progressLabel }) => {
+  const _ = useTranslation();
   const pct = getProgressPercentage(book);
+  const displayAuthor = book.author || book.metadata?.author;
   return (
+    // Vertical cover card identical in scale to the recommendation rails and the
+    // bookshelf grid — covers never get cropped into stretched horizontal slabs.
+    // Title, author (or 佚名 fallback), then the read-progress label, weread-style.
     <button
       type='button'
       onClick={() => onOpenBook(book)}
       aria-label={book.title}
       className={clsx(
-        // Roomy weread-style info card: a cover with some heft hugging the start,
-        // title + author next to it, generous padding for an airy feel and no
-        // edge-to-edge stretch. The bottom padding leaves room for the hairline
-        // progress bar.
-        'group relative flex w-full items-start gap-4 overflow-hidden',
-        'eink-bordered border-base-200 bg-base-100 rounded-2xl border p-5 pb-6',
-        'not-eink:shadow-sm not-eink:hover:shadow-md hover:bg-base-200/60',
-        'transition-all duration-150',
-        'focus-visible:ring-base-content/15 focus-visible:outline-none focus-visible:ring-2',
+        'group flex w-full flex-col text-start',
+        'focus-visible:ring-base-content/15 rounded-lg focus-visible:outline-none focus-visible:ring-2',
       )}
     >
-      <div className='bookitem-main not-eink:shadow-sm relative aspect-[3/4] w-20 shrink-0 overflow-hidden rounded-md'>
-        <BookCover book={book} mode='grid' coverFit='crop' imageClassName='rounded-md' />
+      <div className='bookitem-main not-eink:shadow not-eink:group-hover:shadow-lg relative aspect-[28/41] w-full overflow-hidden rounded-lg transition-shadow duration-150'>
+        <BookCover
+          book={book}
+          mode='grid'
+          coverFit='crop'
+          imageClassName='rounded-lg not-eink:shadow'
+        />
       </div>
-      <div className='flex min-w-0 flex-1 flex-col items-start gap-1'>
-        <span className='text-base-content line-clamp-2 text-start text-sm font-semibold leading-snug'>
-          {book.title}
-        </span>
-        {/* Author packs directly under the title (no progress label floated to the
-            far edge — the hairline bar at the card bottom carries progress instead,
-            so short titles don't read as a stretched "dumbbell"). */}
-        {book.author && (
-          <span className='text-base-content/55 line-clamp-1 text-start text-xs leading-tight'>
-            {formatAuthors(book.author, book.primaryLanguage)}
-          </span>
-        )}
-      </div>
-      {/* Hairline progress bar pinned to the card's bottom edge — weread-soft, no
-          long bar bisecting the card. Keeps the progressbar role + aria so screen
-          readers and e-ink (eink-bordered + width fill) still convey progress. */}
+      <span className='text-base-content mt-2.5 line-clamp-2 text-sm font-medium leading-snug'>
+        {book.title}
+      </span>
+      <span className='text-base-content/55 mt-0.5 line-clamp-1 text-xs leading-tight'>
+        {displayAuthor ? formatAuthors(displayAuthor, book.primaryLanguage) : _('Anonymous')}
+      </span>
       {pct !== null && (
         <span
-          className='absolute inset-x-0 bottom-0'
-          role='progressbar'
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={pct}
+          className='text-primary eink:text-base-content mt-1 text-xs font-medium'
           aria-label={progressLabel ?? `${pct}%`}
         >
-          <span
-            aria-hidden
-            className='bg-base-content/10 eink-bordered relative block h-0.5 w-full overflow-hidden'
-          >
-            <span
-              aria-hidden
-              className='bg-primary absolute inset-y-0 start-0'
-              style={{ width: `${pct}%` }}
-            />
-          </span>
+          {progressLabel ?? `${pct}%`}
         </span>
       )}
     </button>
@@ -487,45 +469,47 @@ interface LargeBookCardProps {
   onShowDetails: (book: Book) => void;
 }
 
-const LargeBookCard: React.FC<LargeBookCardProps> = ({ book, onOpenBook, onShowDetails }) => (
-  // Fills its grid cell; the CoverGrid's few-column track lets the cover grow to
-  // a comfortable, generous weread scale (~150–180px) as columns tile the width.
-  <div className='flex w-full flex-col'>
-    <button
-      type='button'
-      onClick={() => onOpenBook(book)}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        onShowDetails(book);
-      }}
-      aria-label={book.title}
-      className={clsx(
-        'bookitem-main relative aspect-[28/41] w-full overflow-hidden rounded-lg',
-        // Colored themes get a soft shadow + a gentle hover lift for a tactile
-        // shelf feel; e-ink no-ops the transform/shadow and keeps its 1px border.
-        'not-eink:shadow not-eink:hover:-translate-y-0.5 not-eink:hover:shadow-lg',
-        'transition-all duration-200 ease-out',
-        'focus-visible:ring-base-content/15 focus-visible:outline-none focus-visible:ring-2',
-      )}
-    >
-      <BookCover
-        book={book}
-        mode='grid'
-        coverFit='crop'
-        imageClassName='rounded-lg not-eink:shadow'
-      />
-    </button>
-    {/* Title caps at two lines so a long name never crowds the airy grid into a
+const LargeBookCard: React.FC<LargeBookCardProps> = ({ book, onOpenBook, onShowDetails }) => {
+  const _ = useTranslation();
+  const displayAuthor = book.author || book.metadata?.author;
+  return (
+    // Fills its auto-fit grid column so covers stay at one consistent scale across
+    // the page (weread-style), centered as a group when the shelf is half-full.
+    <div className='flex w-full flex-col'>
+      <button
+        type='button'
+        onClick={() => onOpenBook(book)}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          onShowDetails(book);
+        }}
+        aria-label={book.title}
+        className={clsx(
+          'bookitem-main relative aspect-[28/41] w-full overflow-hidden rounded-lg',
+          // Colored themes get a soft shadow + a gentle hover lift for a tactile
+          // shelf feel; e-ink no-ops the transform/shadow and keeps its 1px border.
+          'not-eink:shadow not-eink:hover:shadow-lg',
+          'transition-shadow duration-150',
+          'focus-visible:ring-base-content/15 focus-visible:outline-none focus-visible:ring-2',
+        )}
+      >
+        <BookCover
+          book={book}
+          mode='grid'
+          coverFit='crop'
+          imageClassName='rounded-lg not-eink:shadow'
+        />
+      </button>
+      {/* Title caps at two lines so a long name never crowds the airy grid into a
         ragged 3–4 line block; author sits just under it. */}
-    <span className='text-base-content mt-2.5 line-clamp-2 text-sm font-medium leading-snug'>
-      {book.title}
-    </span>
-    {book.author && (
-      <span className='text-base-content/55 mt-0.5 line-clamp-1 text-xs leading-tight'>
-        {formatAuthors(book.author, book.primaryLanguage)}
+      <span className='text-base-content mt-2.5 line-clamp-2 text-sm font-medium leading-snug'>
+        {book.title}
       </span>
-    )}
-  </div>
-);
+      <span className='text-base-content/55 mt-0.5 line-clamp-1 text-xs leading-tight'>
+        {displayAuthor ? formatAuthors(displayAuthor, book.primaryLanguage) : _('Anonymous')}
+      </span>
+    </div>
+  );
+};
 
 export default DiscoveryHeader;

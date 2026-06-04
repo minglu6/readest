@@ -1042,7 +1042,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   // mode and whenever discovery is gated off.
   const discoveryNode =
     showDiscovery && !isSelectMode ? (
-      <div className='mx-auto w-full max-w-screen-xl'>
+      <div className='mx-auto w-full max-w-[1600px]'>
         <LibraryHero libraryBooks={libraryBooks} />
         <DiscoveryHeader
           libraryBooks={libraryBooks}
@@ -1089,7 +1089,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           aria-label={_('Library Sync Progress')}
           aria-hidden={isSyncing ? 'false' : 'true'}
           className={clsx(
-            'progress progress-success absolute bottom-0 left-0 right-0 h-1 translate-y-[2px] transition-opacity duration-200 sm:translate-y-[4px]',
+            'progress progress-success absolute inset-x-0 bottom-0 h-1 translate-y-[2px] transition-opacity duration-200 sm:translate-y-[4px]',
             isSyncing ? 'opacity-100' : 'opacity-0',
           )}
           value={syncProgress * 100}
@@ -1223,8 +1223,8 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
                 isDragging && 'drag-over',
               )}
               style={{
-                paddingRight: `${insets.right}px`,
-                paddingLeft: `${insets.left}px`,
+                paddingInlineEnd: `${insets.right}px`,
+                paddingInlineStart: `${insets.left}px`,
               }}
             >
               <DropIndicator />

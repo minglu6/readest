@@ -30,10 +30,10 @@ const loadRecentSearches = (): string[] => {
 };
 
 /**
- * The library "门面" hero: a greeting line, a prominent rounded search box, and a
- * row of capsule shortcuts (recent searches, falling back to the library's
- * largest collections — WeChat-Reading's hot-search row). Rendered only in the
- * default browsing state (the page gates it the same way it gates discovery).
+ * The library entry panel: a prominent rounded search box and a row of capsule
+ * shortcuts (recent searches, falling back to the library's largest collections).
+ * Rendered only in the default browsing state (the page gates it the same way it
+ * gates discovery).
  *
  * The search box and the capsules both drive the `q` URL param, the exact same
  * channel the titlebar search uses, so search behaviour stays unified — the hero
@@ -84,31 +84,28 @@ const LibraryHero: React.FC<LibraryHeroProps> = ({ libraryBooks }) => {
   );
 
   return (
-    <div className='library-hero flex flex-col items-center gap-4 px-4 pb-1 pt-5 text-center sm:px-6 sm:pt-6'>
-      <div className='flex flex-col gap-1'>
-        <h1 className='text-bold-in-eink text-base-content text-2xl font-bold tracking-tight sm:text-[1.75rem]'>
-          {_('Your Library')}
-        </h1>
-        <p className='text-base-content/55 text-sm leading-relaxed'>{_('Find your next read')}</p>
-      </div>
-
-      {/* Prominent, wide rounded search box — the page's门面. Colour themes get a
-          soft surface + 1px ring + a focus lift; e-ink swaps to its own 1px
-          border (`eink-bordered`) so the field reads on monochrome too. */}
+    <div className='library-hero flex flex-col items-center gap-3 px-4 pb-2 pt-4 text-center sm:px-6 sm:pb-3 sm:pt-5'>
+      {/* Compact search entry only — no oversized greeting/title block. The
+          titlebar already labels the page as the library, so a big hero heading
+          just pushed the actual books below the fold; weread keeps the top light
+          and gets you to covers fast. Colour themes get a soft surface + 1px ring
+          + focus lift; e-ink swaps to its own 1px border so the field reads on
+          monochrome too. */}
       <form
         role='search'
         onSubmit={(e) => {
           e.preventDefault();
           runSearch(value);
         }}
-        className='mx-auto w-full max-w-2xl'
+        className='mx-auto w-full max-w-[720px]'
       >
         <label
           className={clsx(
-            'group flex items-center gap-3 rounded-2xl px-4 py-3 sm:py-3.5',
-            'eink-bordered bg-base-100 border-base-content/10 not-eink:border',
-            'not-eink:shadow-sm not-eink:focus-within:shadow-md',
-            'transition-shadow duration-150',
+            'group flex items-center gap-3 rounded-full px-4 py-3 sm:px-5 sm:py-3.5',
+            'eink-bordered bg-base-100/90 border-base-content/10 not-eink:border',
+            'not-eink:shadow-sm',
+            'transition-colors duration-150',
+            'hover:bg-base-100',
             'focus-within:border-base-content/25',
           )}
         >
@@ -130,7 +127,7 @@ const LibraryHero: React.FC<LibraryHeroProps> = ({ libraryBooks }) => {
       </form>
 
       {capsules.length > 0 && (
-        <div className='flex flex-col items-center gap-2'>
+        <div className='flex max-w-[720px] flex-col items-center gap-2'>
           <span className='text-base-content/45 text-xs font-medium uppercase tracking-wide'>
             {recent.length > 0 ? _('Recent Searches') : _('Popular')}
           </span>

@@ -94,17 +94,20 @@ type BookshelfListContext = {
   discoveryHeader?: React.ReactNode;
 };
 
-// Responsive column scale tuned for cover legibility (weread-style): phones get
-// 3, tablets 4–5, desktops 6+, scaling up to 10 on very wide screens rather than
-// the previous 12 so covers stay large enough to read. Fixed columns (set via
-// settings.libraryColumns) override this through the inline gridTemplateColumns.
+// Auto-fit grid of fixed-width (~112–136px) cover columns, horizontally CENTERED
+// via justify-center. This is the fix for the recurring "content hugs the left
+// with a big empty right gutter" complaint: a half-full shelf (e.g. 7 books on a
+// wide screen) centers its row with symmetric side gaps instead of packing left;
+// a full shelf tiles edge-to-edge and wraps. auto-fit (NOT auto-fill) collapses
+// the empty trailing tracks so justify-center can actually center the real items.
+// Fixed columns (settings.libraryColumns) still override via inline gridTemplateColumns.
 const BOOKSHELF_GRID_CLASSES =
-  'bookshelf-items transform-wrapper mx-auto grid w-full max-w-screen-xl gap-x-4 gap-y-1 px-4 ' +
-  'sm:gap-x-5 sm:px-4 ' +
-  'grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 2xl:grid-cols-10';
+  'bookshelf-items transform-wrapper mx-auto grid w-full max-w-[1600px] justify-center gap-x-2 gap-y-1 px-4 ' +
+  'sm:gap-x-3 sm:px-6 ' +
+  'grid-cols-[repeat(auto-fit,minmax(7rem,8.5rem))]';
 
 const BOOKSHELF_LIST_CLASSES =
-  'bookshelf-items transform-wrapper mx-auto flex w-full max-w-screen-xl flex-col';
+  'bookshelf-items transform-wrapper mx-auto flex w-full max-w-[1600px] flex-col';
 
 const BookshelfGridList: GridComponents<BookshelfListContext>['List'] = React.forwardRef<
   HTMLDivElement,
@@ -746,7 +749,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       )}
       {showDeleteAlert && (
         <div
-          className={clsx('delete-alert fixed bottom-0 left-0 right-0 z-50 flex justify-center')}
+          className={clsx('delete-alert fixed inset-x-0 bottom-0 z-50 flex justify-center')}
           style={{
             paddingBottom: `${(safeAreaInsets?.bottom || 0) + 16}px`,
           }}

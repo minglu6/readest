@@ -57,12 +57,18 @@ const BookItem: React.FC<BookItemProps> = ({
   // the difference is visible at a glance.
   const isNotDownloaded = !!book.uploadedAt && !book.downloadedAt;
 
+  // Author shown under the title (weread-style). Fall back to the metadata author
+  // (e.g. EPUB/PDF contributors, which can be a string[]) when the top-level
+  // `book.author` is empty, so a book whose author only lives in metadata still
+  // shows it instead of a cover-only card. Mirrors BookCover's fallback.
+  const displayAuthor = book.author || book.metadata?.author;
+
   return (
     <div
       role='none'
       className={clsx(
         'book-item flex',
-        mode === 'grid' && 'h-full flex-col justify-end',
+        mode === 'grid' && 'h-full w-full flex-col justify-end',
         mode === 'list' && 'h-28 flex-row gap-4 overflow-hidden',
         mode === 'list' ? 'library-list-item' : 'library-grid-item',
         appService?.hasContextMenu ? 'cursor-pointer' : '',
@@ -75,10 +81,10 @@ const BookItem: React.FC<BookItemProps> = ({
           // Colored themes get a soft shadow for depth + a gentle hover lift
           // (grid only) so the shelf feels tactile; e-ink swaps the shadow for a
           // crisp 1px border (`.bookitem-main` already has an eink border rule
-          // in globals.css) and no-ops the transform, staying delineated and flat.
+          // in globals.css), staying delineated and flat.
           coverFit === 'crop' && 'not-eink:shadow-md',
           mode === 'grid' &&
-            'not-eink:transition-all not-eink:duration-200 not-eink:ease-out not-eink:group-hover:-translate-y-0.5 not-eink:group-hover:shadow-lg items-end',
+            'not-eink:transition-shadow not-eink:duration-150 not-eink:group-hover:shadow-lg w-full items-end',
           mode === 'list' && 'min-w-20 items-center',
           isNotDownloaded && 'opacity-70 grayscale',
         )}
@@ -142,14 +148,14 @@ const BookItem: React.FC<BookItemProps> = ({
           >
             {book.title}
           </h4>
-          {mode === 'grid' && book.author && (
+          {mode === 'grid' && (
             <p className='text-neutral-content/80 mt-0.5 line-clamp-1 text-[0.65rem] leading-tight'>
-              {formatAuthors(book.author, book.primaryLanguage) || ''}
+              {displayAuthor ? formatAuthors(displayAuthor, book.primaryLanguage) : _('Anonymous')}
             </p>
           )}
           {mode === 'list' && (
             <p className='text-neutral-content line-clamp-1 text-sm'>
-              {formatAuthors(book.author, book.primaryLanguage) || ''}
+              {displayAuthor ? formatAuthors(displayAuthor, book.primaryLanguage) : _('Anonymous')}
             </p>
           )}
         </div>

@@ -45,6 +45,16 @@ If you "don't need to run tests because it's a small change" — run them anyway
 - **Browser tests** (Playwright + Chromium): `pnpm test:browser`. Reserve for things that can't be tested in jsdom (real layout, scroll, drag).
 - **Tauri integration**: `pnpm tauri:dev:test` to start the app, then `pnpm test:tauri` for webdriver-driven tests.
 
+### Vitest storage environment
+
+`vitest.setup.ts` owns browser-storage compatibility for the whole jsdom suite. This machine can expose an incomplete Node-level `localStorage` object before jsdom finishes installing its own APIs, especially under local `NODE_OPTIONS`; tests should not paper over that one file at a time.
+
+Required behavior:
+
+- If `localStorage` or `sessionStorage` is missing `getItem`, `setItem`, `removeItem`, `clear`, or `key`, the setup file installs an in-memory `Storage`-compatible fallback.
+- `StorageEvent` construction must keep working when a test passes `storageArea: window.localStorage`; cross-tab auth tests depend on that.
+- Feature tests may still mock storage only when the behavior under test is the storage failure itself.
+
 ---
 
 ## Forbidden patterns

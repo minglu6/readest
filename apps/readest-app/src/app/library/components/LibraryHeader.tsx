@@ -99,9 +99,9 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
     <div
       ref={headerRef}
       className={clsx(
-        'titlebar z-10 flex h-[52px] w-full items-center py-2 pr-4 sm:h-[48px]',
-        windowButtonVisible ? 'sm:pr-4' : 'sm:pr-6',
-        isTrafficLightVisible ? 'pl-16' : 'pl-0 sm:pl-2',
+        'titlebar z-10 flex h-[52px] w-full items-center py-2 pe-4 sm:h-[48px]',
+        windowButtonVisible ? 'sm:pe-4' : 'sm:pe-6',
+        isTrafficLightVisible ? 'ps-16' : 'ps-0 sm:ps-2',
       )}
       style={{
         marginTop: appService?.hasSafeAreaInset
@@ -111,8 +111,8 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
             : '0px',
       }}
     >
-      <div className='flex w-full items-center justify-between space-x-6 sm:space-x-12'>
-        <div className='exclude-title-bar-mousedown relative flex w-full items-center pl-4'>
+      <div className='flex w-full items-center justify-between gap-x-4 sm:gap-x-8'>
+        <div className='exclude-title-bar-mousedown relative flex w-full items-center ps-4'>
           <div className='relative flex h-9 w-full items-center sm:h-7'>
             <span className='text-base-content/50 absolute ps-3'>
               <FaSearch className='h-4 w-4' />
@@ -134,13 +134,13 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                 // A soft 1px border (not just a fill) makes the search field read
                 // as the page's primary affordance; e-ink swaps to its own border.
                 'bg-base-100/80 border-base-content/10 not-eink:border',
-                'font-sans text-sm font-light',
+                'not-eink:shadow-sm font-sans text-sm font-normal',
                 'placeholder:text-base-content/50 truncate',
                 'focus:border-base-content/20 focus:outline-none focus:ring-0',
               )}
             />
           </div>
-          <div className='text-base-content/50 absolute right-4 flex items-center space-x-2 sm:space-x-4'>
+          <div className='text-base-content/50 absolute end-4 flex items-center gap-x-2 sm:gap-x-3'>
             {searchQuery && (
               <button
                 type='button'
@@ -154,7 +154,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                 <IoMdCloseCircle className='h-4 w-4' />
               </button>
             )}
-            <span className='bg-base-content/50 mx-2 h-4 w-[0.5px]'></span>
+            <span className='bg-base-content/20 mx-1 h-4 w-px'></span>
             {importEnabled ? (
               <Dropdown
                 label={_('Import Books')}

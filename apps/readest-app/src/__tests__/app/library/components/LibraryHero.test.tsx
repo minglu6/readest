@@ -1,8 +1,8 @@
 /**
- * Tests for the library "门面" hero: the prominent search box + capsule
+ * Tests for the compact library entry panel: the prominent search box + capsule
  * shortcuts rendered above the discovery rails in the default browsing state.
  *
- * Covers: greeting renders, search submit drives the `q` param via
+ * Covers: search affordance renders, search submit drives the `q` param via
  * navigateToLibrary, recent searches persist to localStorage and surface as
  * capsules, and the collection fallback when there is no search history.
  */
@@ -49,11 +49,11 @@ describe('LibraryHero', () => {
   });
   afterEach(cleanup);
 
-  it('renders the greeting and a search box', async () => {
+  it('renders the compact search box without the old oversized greeting', async () => {
     await renderHero([makeBook()]);
-    expect(screen.getByText('Your Library')).toBeTruthy();
-    expect(screen.getByText('Find your next read')).toBeTruthy();
     expect(screen.getByPlaceholderText('Search Books...')).toBeTruthy();
+    expect(screen.queryByText('Your Library')).toBeNull();
+    expect(screen.queryByText('Find your next read')).toBeNull();
   });
 
   it('submitting the search box drives the q param via navigateToLibrary', async () => {
