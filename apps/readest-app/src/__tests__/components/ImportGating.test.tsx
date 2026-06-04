@@ -10,8 +10,10 @@
  * rediscover the design intent.
  *
  * Covered:
- *   1. LibraryHeader — "Import Books" dropdown trigger is gone; the
- *      SyncButton takes its place.
+ *   1. LibraryHeader — "Import Books" dropdown trigger is gone. (Phase ③
+ *      moved the sync entry out of the titlebar into the shelf-view
+ *      header, so the readonly titlebar now shows neither Import nor
+ *      Sync — sync lives only in the shelf view.)
  *   2. ImportMenu — returns null when import is disabled (defense in
  *      depth; parent already hides the mount).
  *   3. LibraryEmptyState — "Import Books" button absent; replaced with
@@ -89,9 +91,11 @@ describe('LibraryHeader — Import Books trigger gating', () => {
     // The "Import Books" dropdown surfaces its label via aria-label on
     // the trigger button — should be absent in readonly mode.
     expect(screen.queryByLabelText('Import Books')).toBeNull();
-    // The SyncButton replaces it; its aria-label is the tooltip
-    // ("Never synced" in our mocked state).
-    expect(screen.getByLabelText('Never synced')).toBeTruthy();
+    // Phase ③: the sync entry moved to the shelf-view header, so the
+    // (non-shelf) library titlebar shows NO sync control either —
+    // neither the "Never synced" nor a "Synced X ago" label.
+    expect(screen.queryByLabelText('Never synced')).toBeNull();
+    expect(screen.queryByLabelText(/^Synced /)).toBeNull();
   });
 });
 

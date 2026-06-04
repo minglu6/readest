@@ -21,7 +21,6 @@ import WindowButtons from '@/components/WindowButtons';
 import Dropdown from '@/components/Dropdown';
 import SettingsMenu from './SettingsMenu';
 import ImportMenu from './ImportMenu';
-import SyncButton from './SyncButton';
 import ViewMenu from './ViewMenu';
 
 interface LibraryHeaderProps {
@@ -155,7 +154,12 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
               </button>
             )}
             <span className='bg-base-content/20 mx-1 h-4 w-px'></span>
-            {importEnabled ? (
+            {/* Import stays in the library titlebar (the bookstore view must
+                still import books). The sync entry, by contrast, moved to the
+                shelf-view header (`ShelfHeader`) — the user wants sync to be a
+                "shelf-only" affordance — so the readonly titlebar (import
+                disabled) now shows no action in this slot. */}
+            {importEnabled && (
               <Dropdown
                 label={_('Import Books')}
                 className={clsx(
@@ -170,8 +174,6 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                   onOpenCatalogManager={onOpenCatalogManager}
                 />
               </Dropdown>
-            ) : (
-              <SyncButton onPullLibrary={onPullLibrary} />
             )}
             {isMobile ? null : (
               <button

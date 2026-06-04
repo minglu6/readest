@@ -2,7 +2,7 @@
 
 import clsx from 'clsx';
 import * as React from 'react';
-import { MdChevronLeft, MdChevronRight } from 'react-icons/md';
+import { MdChevronRight } from 'react-icons/md';
 import { IoMdCloseCircle } from 'react-icons/io';
 import { PiBooks } from 'react-icons/pi';
 import { useState, useRef, useEffect, Suspense, useCallback } from 'react';
@@ -86,6 +86,7 @@ import DiscoveryHeader from './components/DiscoveryHeader';
 import LibraryHero from './components/LibraryHero';
 import Spinner from '@/components/Spinner';
 import LibraryHeader from './components/LibraryHeader';
+import ShelfHeader from './components/ShelfHeader';
 import Bookshelf from './components/Bookshelf';
 import LibraryEmptyState from './components/LibraryEmptyState';
 import LibrarySkeleton from './components/LibrarySkeleton';
@@ -1244,29 +1245,14 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           </button>
         </div>
       )}
-      {/* Shelf-view header (weread-style "我的书架"): a title row with a "返回书库"
-          link back to the default library/bookstore view. Rendered above the
-          shelf grid whenever the shelf view is active and the library is not in
-          its first-load skeleton state. */}
+      {/* Shelf-view header (weread-style "我的书架"): title + "返回书库" link, plus
+          the two shelf-only affordances the user asked to group here — the shelf
+          search box and the sync entry (moved out of the global titlebar). Driven
+          by the same `q` param so search composes with the shelf filter from
+          phase ②. Rendered above the shelf grid whenever the shelf view is active
+          and the library is not in its first-load skeleton state. */}
       {shelfView && !showSkeleton && (
-        <div className='flex flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6'>
-          <h1 className='text-bold-in-eink text-base-content text-lg font-semibold leading-tight'>
-            {_('My Shelf')}
-          </h1>
-          <button
-            type='button'
-            onClick={handleCloseShelf}
-            className={clsx(
-              'flex items-center gap-1',
-              'text-base-content/70 hover:text-base-content text-sm font-medium',
-              'focus-visible:ring-base-content/15 rounded focus-visible:outline-none focus-visible:ring-2',
-            )}
-            aria-label={_('Back to Library')}
-          >
-            <MdChevronLeft size={iconSize} aria-hidden />
-            <span className='underline-offset-4 hover:underline'>{_('Back to Library')}</span>
-          </button>
-        </div>
+        <ShelfHeader onClose={handleCloseShelf} onPullLibrary={pullLibrary} />
       )}
       {showSkeleton && (
         <div className='flex min-h-0 flex-grow flex-col overflow-hidden'>

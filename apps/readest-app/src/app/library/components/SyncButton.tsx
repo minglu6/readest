@@ -14,11 +14,14 @@ interface SyncButtonProps {
 }
 
 /**
- * Toolbar sync button shown in `LibraryHeader` in place of the (now
- * hidden) "Import Books" trigger when import is disabled. Surfaces the
- * "Synced X ago" / "Never synced" tooltip that used to live three levels
- * deep inside the Settings menu, so the user has direct access to the
- * one sync action available in the readonly deployment.
+ * Sync button surfacing the "Synced X ago" / "Never synced" status and a
+ * one-tap pull. Phase ③ moved it out of the global titlebar into the
+ * shelf-view header (`ShelfHeader`) — the user wants sync grouped with the
+ * shelf (weread-style), so it no longer appears in the bookstore titlebar.
+ *
+ * It reads the same state it always did — `isSyncing` from the library store
+ * and `lastSyncedAtBooks` from the settings store — so relocating it changes
+ * only where it renders, not the sync source of truth.
  *
  * Reuses existing i18n keys from `SettingsMenu` (`Synced {{time}}`,
  * `Never synced`) and the existing `animate-reverse-spin` class so we
