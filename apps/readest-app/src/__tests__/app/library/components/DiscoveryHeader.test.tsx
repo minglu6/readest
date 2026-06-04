@@ -27,6 +27,7 @@ interface RenderOpts {
   followedNames?: Set<string>;
   onToggleFollow?: (name: string) => void;
   onSelectCollection?: (name: string) => void;
+  onSelectTag?: (name: string) => void;
 }
 
 const renderHeader = async (libraryBooks: Book[], opts: RenderOpts = {}) => {
@@ -45,6 +46,7 @@ const renderHeader = async (libraryBooks: Book[], opts: RenderOpts = {}) => {
       onOpenBook={vi.fn()}
       onShowDetails={vi.fn()}
       onSelectCollection={opts.onSelectCollection ?? vi.fn()}
+      onSelectTag={opts.onSelectTag}
       followedNames={opts.followedNames}
       onToggleFollow={opts.onToggleFollow}
     />,
@@ -128,5 +130,48 @@ describe('DiscoveryHeader followed collections', () => {
     expect(screen.queryByLabelText('Unfollow Collection')).toBeNull();
     // Browse list still renders.
     expect(screen.getByText('Browse by Collection')).toBeTruthy();
+  });
+});
+
+describe('DiscoveryHeader my booklists (personal tags)', () => {
+  beforeEach(() => {
+    vi.resetModules();
+  });
+  afterEach(cleanup);
+
+  it('renders a "My Booklists" rail with the user\'s tags and counts', async () => {
+    const books = [
+      makeBook({ tags: ['Favourites', 'Sci-Fi'] }),
+      makeBook({ tags: ['Favourites'] }),
+    ];
+    await renderHeader(books, { onSelectTag: vi.fn() });
+
+    const heading = screen.getByText('My Booklists');
+    const section = heading.closest('section')!;
+    expect(within(section).getByText('Favourites')).toBeTruthy();
+    expect(within(section).getByText('Sci-Fi')).toBeTruthy();
+    // Favourites appears on two books => count 2.
+    const favChip = within(section).getByText('Favourites').closest('button')!;
+    expect(within(favChip).getByText('2')).toBeTruthy();
+  });
+
+  it('clicking a booklist chip filters the shelf to that tag', async () => {
+    const onSelectTag = vi.fn();
+    const books = [makeBook({ tags: ['Favourites'] })];
+    await renderHeader(books, { onSelectTag });
+    fireEvent.click(screen.getByText('Favourites'));
+    expect(onSelectTag).toHaveBeenCalledWith('Favourites');
+  });
+
+  it('does NOT render the rail when onSelectTag is not wired', async () => {
+    const books = [makeBook({ tags: ['Favourites'] })];
+    await renderHeader(books);
+    expect(screen.queryByText('My Booklists')).toBeNull();
+  });
+
+  it('does NOT render the rail when there are no tags', async () => {
+    const books = [makeBook({ collections: [{ name: 'Sci-Fi', isFeatured: false }] })];
+    await renderHeader(books, { onSelectTag: vi.fn() });
+    expect(screen.queryByText('My Booklists')).toBeNull();
   });
 });

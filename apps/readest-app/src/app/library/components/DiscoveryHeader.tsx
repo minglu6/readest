@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import * as React from 'react';
 import { useMemo } from 'react';
 import { PiStar, PiStarFill } from 'react-icons/pi';
+import { LuBookmark } from 'react-icons/lu';
 
 import { Book } from '@/types/book';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -9,7 +10,9 @@ import { formatAuthors } from '@/utils/book';
 import BookCover from '@/components/BookCover';
 import {
   CollectionSummary,
+  TagSummary,
   deriveCollections,
+  deriveTags,
   getContinueReadingBooks,
   getFeaturedBooks,
   getLatestUploadedBooks,
@@ -25,6 +28,8 @@ interface DiscoveryHeaderProps {
   onShowDetails: (book: Book) => void;
   /** Filter the bookshelf down to a single collection (by name). */
   onSelectCollection: (collectionName: string) => void;
+  /** Filter the bookshelf down to a single personal booklist (by tag). */
+  onSelectTag?: (tagName: string) => void;
   /** Collection names the user follows (drives the star + "收藏的书单" rail). */
   followedNames?: Set<string>;
   /** Follow / unfollow a collection by name (optimistic; never throws). */
@@ -44,6 +49,7 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
   onOpenBook,
   onShowDetails,
   onSelectCollection,
+  onSelectTag,
   followedNames,
   onToggleFollow,
 }) => {
@@ -54,6 +60,10 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
   const featured = useMemo(() => getFeaturedBooks(activeBooks), [activeBooks]);
   const latestUploaded = useMemo(() => getLatestUploadedBooks(activeBooks), [activeBooks]);
   const collections = useMemo(() => deriveCollections(activeBooks), [activeBooks]);
+  // Personal booklists derived from `book.tags` (M:N). Only shown when the page
+  // wires `onSelectTag` and the user has at least one tagged book.
+  const tags = useMemo(() => deriveTags(activeBooks), [activeBooks]);
+  const canSelectTag = !!onSelectTag;
 
   // The "收藏的书单" rail = followed collection names ∩ collections that still
   // exist in the user's library. A followed collection whose books are all gone
@@ -89,11 +99,13 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
   }, [featured]);
 
   const hasRecommended = featured.length > 0 || latestUploaded.length > 0;
+  const showTagRail = canSelectTag && tags.length > 0;
   const hasAnything =
     continueReading.length > 0 ||
     hasRecommended ||
     collections.length > 0 ||
-    followedCollections.length > 0;
+    followedCollections.length > 0 ||
+    showTagRail;
 
   if (!hasAnything) return null;
 
@@ -147,6 +159,20 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
               </CoverGrid>
             </SubRail>
           )}
+        </Section>
+      )}
+
+      {/* "我的书单": the user's personal booklists (M:N `book.tags`). Pinned near
+          the top so their own organisation is one tap away; distinguished from
+          admin collections by a bookmark glyph. Each chip filters the shelf to
+          that tag (?tag=). Only rendered when the page wires `onSelectTag`. */}
+      {showTagRail && onSelectTag && (
+        <Section title={_('My Booklists')}>
+          <div className='flex flex-wrap gap-2'>
+            {tags.map((tag) => (
+              <TagChip key={tag.name} tag={tag} onSelect={onSelectTag} t={_} />
+            ))}
+          </div>
         </Section>
       )}
 
@@ -317,6 +343,48 @@ const CollectionChip: React.FC<CollectionChipProps> = ({
       </button>
     )}
   </div>
+);
+
+interface TagChipProps {
+  tag: TagSummary;
+  onSelect: (tagName: string) => void;
+  t: (key: string) => string;
+}
+
+/**
+ * A single personal-booklist pill. Filters the shelf to that tag (?tag=). A
+ * leading bookmark glyph (not colour alone) distinguishes personal booklists
+ * from admin collections so the two rails read apart on monochrome e-ink too.
+ * Unlike CollectionChip there is no follow toggle — personal booklists are the
+ * user's own, so the whole chip is a single filter button.
+ */
+const TagChip: React.FC<TagChipProps> = ({ tag, onSelect, t }) => (
+  <button
+    type='button'
+    onClick={() => onSelect(tag.name)}
+    aria-label={t('Filter by booklist')}
+    className={clsx(
+      'eink-bordered group flex items-center gap-2',
+      'border-base-200 bg-base-100 rounded-full border py-1.5 pe-3.5 ps-3.5',
+      'text-base-content text-sm font-medium',
+      'not-eink:shadow-sm transition-colors duration-150',
+      'hover:border-base-300 hover:bg-base-200/60',
+      'focus-visible:ring-base-content/15 focus-visible:outline-none focus-visible:ring-2',
+    )}
+  >
+    <LuBookmark aria-hidden className='text-base-content/55 h-3.5 w-3.5 shrink-0' />
+    <span className='line-clamp-1'>{tag.name}</span>
+    <span
+      className={clsx(
+        'flex min-w-5 items-center justify-center rounded-full px-1.5',
+        'bg-base-200 text-base-content/70 text-xs',
+        'transition-colors duration-150',
+        'group-hover:bg-base-content group-hover:text-base-100',
+      )}
+    >
+      {tag.count}
+    </span>
+  </button>
 );
 
 /**

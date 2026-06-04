@@ -4,6 +4,9 @@ import {
   bookInCollection,
   filterBooksByCollection,
   deriveCollections,
+  bookHasTag,
+  filterBooksByTag,
+  deriveTags,
   getProgressPercentage,
   getContinueReadingBooks,
   getFeaturedBooks,
@@ -159,6 +162,82 @@ describe('deriveCollections', () => {
   });
 });
 
+describe('bookHasTag', () => {
+  it('should return true when the book carries the tag', () => {
+    const book = createMockBook({ tags: ['Sci-Fi', 'Favourites'] });
+    expect(bookHasTag(book, 'Favourites')).toBe(true);
+  });
+
+  it('should return false when the book lacks the tag', () => {
+    const book = createMockBook({ tags: ['Sci-Fi'] });
+    expect(bookHasTag(book, 'Favourites')).toBe(false);
+  });
+
+  it('should return false when tags is undefined', () => {
+    const book = createMockBook();
+    expect(bookHasTag(book, 'Favourites')).toBe(false);
+  });
+});
+
+describe('filterBooksByTag', () => {
+  it('should keep only books with the tag and drop deleted ones', () => {
+    const books = [
+      createMockBook({ hash: '1', tags: ['A'] }),
+      createMockBook({ hash: '2', tags: ['B'] }),
+      createMockBook({ hash: '3', tags: ['A', 'B'] }),
+      createMockBook({ hash: '4', deletedAt: Date.now(), tags: ['A'] }),
+    ];
+    const result = filterBooksByTag(books, 'A');
+    expect(result.map((b) => b.hash)).toEqual(['1', '3']);
+  });
+});
+
+describe('deriveTags', () => {
+  it('should aggregate tag memberships into name-keyed summaries with counts', () => {
+    const books = [
+      createMockBook({ tags: ['A', 'B'] }),
+      createMockBook({ tags: ['A'] }),
+      createMockBook({ tags: ['B'] }),
+    ];
+    const result = deriveTags(books);
+    const a = result.find((t) => t.name === 'A');
+    const b = result.find((t) => t.name === 'B');
+    expect(a?.count).toBe(2);
+    expect(b?.count).toBe(2);
+  });
+
+  it('should sort alphabetically by name', () => {
+    const books = [
+      createMockBook({ tags: ['Zebra'] }),
+      createMockBook({ tags: ['Apple'] }),
+      createMockBook({ tags: ['Mango'] }),
+    ];
+    const result = deriveTags(books);
+    expect(result.map((t) => t.name)).toEqual(['Apple', 'Mango', 'Zebra']);
+  });
+
+  it('should ignore deleted books and empty / whitespace tags', () => {
+    const books = [
+      createMockBook({ deletedAt: Date.now(), tags: ['A'] }),
+      createMockBook({ tags: ['', '  '] }),
+      createMockBook({ tags: ['B'] }),
+    ];
+    const result = deriveTags(books);
+    expect(result.map((t) => t.name)).toEqual(['B']);
+  });
+
+  it('should trim tag names when counting', () => {
+    const books = [createMockBook({ tags: ['  Spaced  '] }), createMockBook({ tags: ['Spaced'] })];
+    const result = deriveTags(books);
+    expect(result).toEqual([{ name: 'Spaced', count: 2 }]);
+  });
+
+  it('should return empty array when no tags present', () => {
+    const books = [createMockBook(), createMockBook()];
+    expect(deriveTags(books)).toEqual([]);
+  });
+});
+
 describe('getProgressPercentage', () => {
   it('should return null when no progress', () => {
     expect(getProgressPercentage(createMockBook())).toBeNull();
@@ -275,6 +354,7 @@ describe('shouldShowDiscovery', () => {
     queryTerm: '',
     group: '',
     collection: '',
+    tag: '',
     groupBy: LibraryGroupByType.Group,
   };
 
@@ -304,5 +384,9 @@ describe('shouldShowDiscovery', () => {
 
   it('should hide when a collection filter is active', () => {
     expect(shouldShowDiscovery({ ...base, collection: 'Recommended' })).toBe(false);
+  });
+
+  it('should hide when a personal-booklist (tag) filter is active', () => {
+    expect(shouldShowDiscovery({ ...base, tag: 'Favourites' })).toBe(false);
   });
 });

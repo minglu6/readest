@@ -30,6 +30,7 @@ import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useImportEnabled } from '@/hooks/useImportEnabled';
 import { navigateToLibrary, navigateToReader, showReaderWindow } from '@/utils/nav';
 import {
+  bookHasTag,
   bookInCollection,
   createBookFilter,
   createBookGroups,
@@ -51,6 +52,7 @@ import ModalPortal from '@/components/ModalPortal';
 import BookshelfItem, { generateBookshelfItems } from './BookshelfItem';
 import SelectModeActions from './SelectModeActions';
 import GroupingModal from './GroupingModal';
+import AddToBooklistModal from './AddToBooklistModal';
 import SetStatusAlert from './SetStatusAlert';
 
 interface BookshelfProps {
@@ -177,6 +179,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   const groupId = searchParams?.get('group') || '';
   const queryTerm = searchParams?.get('q') || null;
   const collectionFilter = searchParams?.get('collection') || null;
+  const tagFilter = searchParams?.get('tag') || null;
   const viewMode = searchParams?.get('view') || settings.libraryViewMode;
   const sortBy = ensureLibrarySortByType(searchParams?.get('sort'), settings.librarySortBy);
   const sortOrder = searchParams?.get('order') || (settings.librarySortAscending ? 'asc' : 'desc');
@@ -189,6 +192,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   const [showDeleteAlert, setShowDeleteAlert] = useState(false);
   const [showStatusAlert, setShowStatusAlert] = useState(false);
   const [showGroupingModal, setShowGroupingModal] = useState(false);
+  const [showBooklistModal, setShowBooklistModal] = useState(false);
   const [importBookUrl] = useState(searchParams?.get('url') || '');
 
   const abortDeletionRef = useRef(false);
@@ -237,8 +241,14 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     if (collectionFilter) {
       books = books.filter((book) => bookInCollection(book, collectionFilter));
     }
+    // Personal-booklist (`tag`) filter. Mutually exclusive with `collection` in
+    // practice (the page sets only one at a time), but applied independently so
+    // the two never interfere.
+    if (tagFilter) {
+      books = books.filter((book) => bookHasTag(book, tagFilter));
+    }
     return books;
-  }, [libraryBooks, queryTerm, collectionFilter]);
+  }, [libraryBooks, queryTerm, collectionFilter, tagFilter]);
 
   const currentBookshelfItems = useMemo(() => {
     if (groupBy === LibraryGroupByType.Group) {
@@ -426,6 +436,11 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   const groupSelectedBooks = () => {
     setShowSelectModeActions(false);
     setShowGroupingModal(true);
+  };
+
+  const addSelectedBooksToBooklist = () => {
+    setShowSelectModeActions(false);
+    setShowBooklistModal(true);
   };
 
   const showStatusSelection = () => {
@@ -675,12 +690,13 @@ const Bookshelf: React.FC<BookshelfProps> = ({
           <Spinner loading />
         </div>
       )}
-      {!showGroupingModal && isSelectMode && showSelectModeActions && (
+      {!showGroupingModal && !showBooklistModal && isSelectMode && showSelectModeActions && (
         <SelectModeActions
           selectedBooks={selectedBooks}
           safeAreaBottom={safeAreaInsets?.bottom || 0}
           onOpen={openSelectedBooks}
           onGroup={groupSelectedBooks}
+          onAddToBooklist={addSelectedBooksToBooklist}
           onDetails={openBookDetails}
           onStatus={showStatusSelection}
           onDelete={deleteSelectedBooks}
@@ -699,6 +715,22 @@ const Bookshelf: React.FC<BookshelfProps> = ({
             }}
             onConfirm={() => {
               setShowGroupingModal(false);
+              handleSetSelectMode(false);
+            }}
+          />
+        </ModalPortal>
+      )}
+      {showBooklistModal && selectedBooks.length > 0 && (
+        <ModalPortal>
+          <AddToBooklistModal
+            libraryBooks={libraryBooks}
+            selectedBooks={selectedBooks}
+            onCancel={() => {
+              setShowBooklistModal(false);
+              setShowSelectModeActions(true);
+            }}
+            onConfirm={() => {
+              setShowBooklistModal(false);
               handleSetSelectMode(false);
             }}
           />

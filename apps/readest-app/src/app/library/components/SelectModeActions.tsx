@@ -6,7 +6,7 @@ import {
   MdInfoOutline,
   MdCheckCircleOutline,
 } from 'react-icons/md';
-import { LuFolderPlus } from 'react-icons/lu';
+import { LuFolderPlus, LuBookmarkPlus } from 'react-icons/lu';
 import { useKeyDownActions } from '@/hooks/useKeyDownActions';
 import { useTranslation } from '@/hooks/useTranslation';
 import { isMd5 } from '@/utils/md5';
@@ -16,6 +16,7 @@ interface SelectModeActionsProps {
   safeAreaBottom: number;
   onOpen: () => void;
   onGroup: () => void;
+  onAddToBooklist: () => void;
   onDetails: () => void;
   onStatus: () => void;
   onDelete: () => void;
@@ -27,6 +28,7 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
   safeAreaBottom,
   onOpen,
   onGroup,
+  onAddToBooklist,
   onDetails,
   onStatus,
   onDelete,
@@ -75,6 +77,16 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
         >
           <LuFolderPlus />
           <div>{_('Group')}</div>
+        </button>
+        <button
+          onClick={onAddToBooklist}
+          className={clsx(
+            'flex flex-col items-center justify-center gap-1',
+            (!hasSelection || !hasValidBooks) && 'btn-disabled opacity-50',
+          )}
+        >
+          <LuBookmarkPlus />
+          <div>{_('Add to Booklist')}</div>
         </button>
         <button
           onClick={onStatus}

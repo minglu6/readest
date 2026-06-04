@@ -916,14 +916,33 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
 
   // Filter the bookshelf down to a single collection via the `collection` URL
   // param. Reuses the existing search-params plumbing so it composes with
-  // q / sort / view; the param is read by Bookshelf's `filteredBooks`.
+  // q / sort / view; the param is read by Bookshelf's `filteredBooks`. Clears
+  // the personal-booklist `tag` filter so the two stay mutually exclusive.
   const handleSelectCollection = useCallback(
     (collectionName: string) => {
       const params = new URLSearchParams(searchParams?.toString());
+      params.delete('tag');
       if (collectionName) {
         params.set('collection', collectionName);
       } else {
         params.delete('collection');
+      }
+      navigateToLibrary(router, params.toString());
+    },
+    [router, searchParams],
+  );
+
+  // Filter the bookshelf down to a single personal booklist via the `tag` URL
+  // param (mirrors handleSelectCollection). Clears `collection` so collection
+  // and personal-booklist filters never stack.
+  const handleSelectTag = useCallback(
+    (tagName: string) => {
+      const params = new URLSearchParams(searchParams?.toString());
+      params.delete('collection');
+      if (tagName) {
+        params.set('tag', tagName);
+      } else {
+        params.delete('tag');
       }
       navigateToLibrary(router, params.toString());
     },
@@ -988,6 +1007,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   const queryParam = searchParams?.get('q') || '';
   const groupParam = searchParams?.get('group') || '';
   const collectionParam = searchParams?.get('collection') || '';
+  const tagParam = searchParams?.get('tag') || '';
   const activeGroupBy = ensureLibraryGroupByType(
     searchParams?.get('groupBy'),
     settings.libraryGroupBy,
@@ -997,6 +1017,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       queryTerm: queryParam,
       group: groupParam,
       collection: collectionParam,
+      tag: tagParam,
       groupBy: activeGroupBy,
     }) && libraryBooks.some((book) => !book.deletedAt);
 
@@ -1016,6 +1037,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           onOpenBook={handleOpenBook}
           onShowDetails={handleShowDetailsBook}
           onSelectCollection={handleSelectCollection}
+          onSelectTag={handleSelectTag}
           followedNames={followedNames}
           onToggleFollow={handleToggleFollow}
         />
@@ -1123,6 +1145,26 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
             aria-label={_('Clear collection filter')}
           >
             <span className='line-clamp-1'>{collectionParam}</span>
+            <IoMdCloseCircle className='text-base-content/50 h-4 w-4' />
+          </button>
+        </div>
+      )}
+      {tagParam && (
+        <div className='flex flex-wrap items-center gap-2 px-4 py-2 sm:px-6'>
+          <span className='text-base-content/70 text-sm'>{_('My Booklist')}</span>
+          <button
+            type='button'
+            onClick={() => handleSelectTag('')}
+            className={clsx(
+              'eink-bordered group flex items-center gap-2',
+              'border-base-200 bg-base-100 rounded-full border py-1 pe-2 ps-3',
+              'text-base-content text-sm font-medium',
+              'hover:bg-base-200/60 transition-colors duration-150',
+              'focus-visible:ring-base-content/15 focus-visible:outline-none focus-visible:ring-2',
+            )}
+            aria-label={_('Clear booklist filter')}
+          >
+            <span className='line-clamp-1'>{tagParam}</span>
             <IoMdCloseCircle className='text-base-content/50 h-4 w-4' />
           </button>
         </div>

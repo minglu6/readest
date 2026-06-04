@@ -148,6 +148,56 @@ export const deriveCollections = (books: Book[]): CollectionSummary[] => {
   });
 };
 
+/** A personal-booklist summary derived from the `tags` membership on each book. */
+export interface TagSummary {
+  /** Tag name (the join key — personal booklists are matched by tag string). */
+  name: string;
+  /** Number of (non-deleted) books that carry this tag. */
+  count: number;
+}
+
+/**
+ * True when a book carries the given personal-booklist tag.
+ * Personal booklists are an M:N membership stored on `book.tags` (mirrors the
+ * admin `collections` membership, but user-owned and editable from the shelf).
+ */
+export const bookHasTag = (book: Book, tag: string): boolean => {
+  return (book.tags ?? []).includes(tag);
+};
+
+/**
+ * Filter books down to a single personal booklist (by tag). Deleted books are
+ * dropped. Mirrors `filterBooksByCollection`.
+ */
+export const filterBooksByTag = (books: Book[], tag: string): Book[] => {
+  return books.filter((book) => !book.deletedAt && bookHasTag(book, tag));
+};
+
+/**
+ * Derive the user's personal booklists from a library's books. Personal
+ * booklists live as per-book `tags` memberships (M:N, synced with the book via
+ * the normal book sync path); this aggregates them into a de-duplicated,
+ * name-keyed summary with book counts, sorted alphabetically by name. Deleted
+ * books and empty tag strings are ignored. Mirrors `deriveCollections`.
+ */
+export const deriveTags = (books: Book[]): TagSummary[] => {
+  const summaries = new Map<string, TagSummary>();
+  for (const book of books) {
+    if (book.deletedAt) continue;
+    for (const tag of book.tags ?? []) {
+      const name = tag?.trim();
+      if (!name) continue;
+      const existing = summaries.get(name);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        summaries.set(name, { name, count: 1 });
+      }
+    }
+  }
+  return Array.from(summaries.values()).sort((a, b) => a.name.localeCompare(b.name));
+};
+
 /** Compute a reading-progress percentage (0–100) or null when unknown. */
 export const getProgressPercentage = (book: Book): number | null => {
   if (!book.progress || !book.progress[1]) return null;
@@ -201,6 +251,8 @@ export interface DiscoveryVisibilityState {
   group: string;
   /** Active collection filter (`collection` URL param). */
   collection: string;
+  /** Active personal-booklist filter (`tag` URL param). */
+  tag: string;
   /** Effective groupBy (URL param resolved against the settings default). */
   groupBy: LibraryGroupByType;
 }
@@ -213,16 +265,18 @@ export interface DiscoveryVisibilityState {
  * folder (`Group`) shelf read as "default browsing" — so discovery shows in
  * both. We hide the rails only when the user searches (`queryTerm`), drills into
  * a specific group/series/author (`group`), filters by a collection
- * (`collection`), or explicitly picks a series/author grouping. An empty
- * `group` with the settings default of `Group` still counts as default browsing.
+ * (`collection`) or a personal booklist (`tag`), or explicitly picks a
+ * series/author grouping. An empty `group` with the settings default of `Group`
+ * still counts as default browsing.
  */
 export const shouldShowDiscovery = ({
   queryTerm,
   group,
   collection,
+  tag,
   groupBy,
 }: DiscoveryVisibilityState): boolean => {
-  if (queryTerm || group || collection) return false;
+  if (queryTerm || group || collection || tag) return false;
   return groupBy === LibraryGroupByType.None || groupBy === LibraryGroupByType.Group;
 };
 
