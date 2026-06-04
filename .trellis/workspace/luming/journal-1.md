@@ -975,3 +975,58 @@ Phase 6 落地 binary 桥接，plan B 完整端到端可工作。新 admin endpo
 ### Next Steps
 
 - None - task complete
+
+## Session 31: 微信读书式平台升级 + 竞品调研落地(封面/书单/发现区/排行榜/策展权限)
+
+**Date**: 2026-06-04
+**Task**: 微信读书式平台升级 + 竞品调研落地(封面/书单/发现区/排行榜/策展权限)
+**Branch**: `dev`
+
+### Summary
+
+Epic A/B/C 收官 + 竞品调研落地。封面: 上传自动后台抽取(去手动按钮)、存量回填、用户端真封面渲染、中性兜底。管理端书目页: 表格→微信读书式卡片网格(真封面 presign)、书单 chip 顶部筛选、上传不阻塞+自动预选当前书单(多对多标签模型)。用户端 library: weread 式发现区(继续阅读/推荐=精选+最新/按书单浏览/检索)→居中定宽列+宽松大封面网格+4列适中继续阅读卡; 修滚轮失效回归(发现区移入 Virtuoso Header 单滚动器)。Epic C: 计时器+会话记录+全站实名周/总榜; P0 企业风险缓解(部门相对榜+每日8h封顶防刷+本周对比+透明告知+数据最小化, 用户决策不可退出)。水印密集铺满。dev mock 登录纯 localStorage。deep-research 竞品报告(14条 P0/P1/P2)存档。#5 策展(CURATOR)角色: 后端 RBAC(canCurate/canManageBooks, 书单端点放开+书目读按可见性过滤+写仍SUPER_ADMIN+成员加入越权 guard, 经 trellis-check 安全复核)+管理端 UI 角色门控。剩余 roadmap(#1/#2/#4/#7 等)为调研新增范围, 另开任务。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash       | Message       |
+| ---------- | ------------- |
+| `7c3adaff` | (see git log) |
+| `5a3e88c5` | (see git log) |
+| `7fac4cae` | (see git log) |
+| `7a7f0a89` | (see git log) |
+| `aaae1f9d` | (see git log) |
+| `0263ac44` | (see git log) |
+| `4c537fcb` | (see git log) |
+| `fa70cefa` | (see git log) |
+| `40c6a557` | (see git log) |
+| `270094b5` | (see git log) |
+| `54065739` | (see git log) |
+| `d8f31425` | (see git log) |
+| `2735d840` | (see git log) |
+| `ad71e180` | (see git log) |
+| `1fb95cb9` | (see git log) |
+| `1e236005` | (see git log) |
+| `b5727305` | (see git log) |
+| `ad4b846d` | (see git log) |
+| `9eae1226` | (see git log) |
+| `d3025a77` | (see git log) |
+| `b4a422d3` | (see git log) |
+| `210a2920` | (see git log) |
+| `4bbe7806` | (see git log) |
+| `4aa9a6d5` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
