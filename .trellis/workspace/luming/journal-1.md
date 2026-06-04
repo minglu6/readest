@@ -1030,3 +1030,37 @@ Epic A/B/C 收官 + 竞品调研落地。封面: 上传自动后台抽取(去手
 ### Next Steps
 
 - None - task complete
+
+## Session 32: 用户端书单(收藏管理员书单+个人书单tags) + 书架阅读状态筛选 (竞品 roadmap #4/#1)
+
+**Date**: 2026-06-04
+**Task**: 用户端书单(收藏管理员书单+个人书单tags) + 书架阅读状态筛选 (竞品 roadmap #4/#1)
+**Branch**: `dev`
+
+### Summary
+
+落地竞品调研 roadmap #4+#1。#4 用户端书单(新任务 06-04-user-booklists): 切片1 收藏/关注管理员书单(同步跨端)——migration 0006 user_collection_follows + API /api/user/collection-follows(GET/POST/DELETE, userNo+service-role) + useCollectionFollows hook + DiscoveryHeader 收藏星标/'收藏的书单'区; 切片2 个人书单(Book.tags M:N)——libraryUtils deriveTags/filterBooksByTag、AddToBooklistModal(三态成员编辑 all/some/none 避免误删)、SelectModeActions'加入书单'、'我的书单'区、Bookshelf ?tag= 过滤、持久化照搬分组经 auto-sync 跨端。#1 书架阅读状态筛选: 核实排序/分组/视图(ViewMenu)+collection/tag 筛选本已存在, 补 bookMatchesStatus(三态推断)+ViewMenu'阅读状态'节(?status= URL)+page pill + 进度排序(LibrarySortByType.Progress)。均浏览器端到端实测(关注→过滤→取关; 多选→新建个人书单→tag过滤→移出; 阅读状态→在读过滤); i18n zh-CN/zh-TW 齐全; 测试 4465 通过、lint 干净。验证数据(临时部门/关注/tag)全部还原。Supabase 迁移本地 supabase-db 至 0006。剩余 roadmap #10/#12/#2 + P2 未做。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash       | Message       |
+| ---------- | ------------- |
+| `886801e2` | (see git log) |
+| `445525ab` | (see git log) |
+| `8987fe0a` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
