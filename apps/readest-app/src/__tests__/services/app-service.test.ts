@@ -35,6 +35,14 @@ vi.mock('@/services/bookService', () => ({
   saveBookConfig: vi.fn().mockResolvedValue(undefined),
 }));
 
+// The import gate is now hardcoded `true` (hybrid model — users may import
+// their own books). This suite exercises the service-layer guard's DISABLED
+// branch, so it mocks the gate off: the `importBook` short-circuit must still
+// refuse and never touch disk if a deployment ever turns import back off.
+vi.mock('@/helpers/import', () => ({
+  isImportEnabled: () => false,
+}));
+
 vi.mock('@/services/cloudService', () => ({
   deleteBook: vi.fn().mockResolvedValue(undefined),
   uploadFileToCloud: vi.fn().mockResolvedValue('url'),
@@ -345,10 +353,9 @@ describe('BaseAppService', () => {
 
   describe('importBook gating', () => {
     test('refuses to import and never reaches BookSvc.importBook when import is disabled', async () => {
-      // `isImportEnabled()` is hardcoded `false` for the iSungrow private
-      // deployment. Even if every UI gate is bypassed and `importBook`
-      // is invoked directly (e.g. via dev tools or a future caller),
-      // no disk I/O may occur and the method must return null.
+      // With the gate mocked off (see top-of-file `@/helpers/import` mock), even
+      // if every UI gate is bypassed and `importBook` is invoked directly (dev
+      // tools or a future caller), no disk I/O may occur and it must return null.
       const file = '/some/path/book.epub';
       const result = await service.importBook(file, []);
       expect(result).toBeNull();

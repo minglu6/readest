@@ -16,6 +16,11 @@ export interface DBBook {
   // or null/absent when the book is only in the library. Carried by the books
   // sync channel so shelf membership follows the user across devices.
   added_to_shelf_at?: string | null;
+  // iSungrow hybrid model: true for books the user imported themselves (see
+  // Book.isUserImported). Round-tripped by the books sync POST/GET so the
+  // private mark follows the user across devices. Defaults to false on the
+  // server (admin-pushed books never set it).
+  is_user_imported?: boolean | null;
 
   metadata?: string | null;
   // B4a: cover image served by the platform (admin-synced books). Format is a

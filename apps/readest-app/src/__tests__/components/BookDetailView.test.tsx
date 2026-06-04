@@ -9,9 +9,10 @@ vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (s: string) => s,
 }));
 
-// `useImportEnabled` gates the "Upload to Cloud" icon. The real hook is a
-// hardcoded `false` for the iSungrow readonly MVP; we mock it so each test can
-// assert both the readonly (false) and import-enabled (true) branches.
+// The cloud-transfer icons are gated on BOTH the import flag AND provenance
+// (`book.isUserImported`): only the user's OWN imported books expose manual
+// upload/download to their personal cloud — admin 书库 books stay clean. We mock
+// the import hook so each test can drive the enabled/disabled branches.
 const mockImportEnabled = vi.fn<() => boolean>(() => false);
 vi.mock('@/hooks/useImportEnabled', () => ({
   useImportEnabled: () => mockImportEnabled(),
@@ -134,19 +135,23 @@ describe('BookDetailView cloud-transfer gating', () => {
     expect(queryByLabelText('Upload to Cloud')).toBeNull();
   });
 
-  it('shows the "Upload to Cloud" icon when import is enabled', () => {
+  it('shows the "Upload to Cloud" icon for a user-imported book when import is enabled', () => {
     mockImportEnabled.mockReturnValue(true);
-    const { queryByLabelText } = renderView({ onUpload: vi.fn(), onDownload: vi.fn() });
+    const { queryByLabelText } = renderView({
+      book: makeBook({ isUserImported: true }),
+      onUpload: vi.fn(),
+      onDownload: vi.fn(),
+    });
     expect(queryByLabelText('Upload to Cloud')).toBeTruthy();
   });
 
   it('does not gate the upload icon on a book without a local copy even when import is enabled', () => {
     // The pre-existing `book.downloadedAt && onUpload` guard must still hold:
-    // import being enabled never makes an upload icon appear for a book that
-    // has no downloaded copy to push.
+    // import being enabled never makes an upload icon appear for a user-imported
+    // book that has no downloaded copy to push.
     mockImportEnabled.mockReturnValue(true);
     const { queryByLabelText } = renderView({
-      book: makeBook({ downloadedAt: undefined }),
+      book: makeBook({ isUserImported: true, downloadedAt: undefined }),
       onUpload: vi.fn(),
       onDownload: vi.fn(),
     });
@@ -162,10 +167,28 @@ describe('BookDetailView cloud-transfer gating', () => {
     expect(queryByTitle('Download from Cloud')).toBeNull();
   });
 
-  it('shows the "Download from Cloud" icon when import is enabled', () => {
+  it('shows the "Download from Cloud" icon for a user-imported book when import is enabled', () => {
     mockImportEnabled.mockReturnValue(true);
-    const { queryByTitle } = renderView({ onUpload: vi.fn(), onDownload: vi.fn() });
+    const { queryByTitle } = renderView({
+      book: makeBook({ isUserImported: true }),
+      onUpload: vi.fn(),
+      onDownload: vi.fn(),
+    });
     expect(queryByTitle('Download from Cloud')).toBeTruthy();
+  });
+
+  it('hides both cloud icons on an admin 书库 book even when import is enabled', () => {
+    // Provenance gate: a book the user did NOT import (admin-pushed) shows no
+    // manual upload/download — it auto-downloads on open and is already in the
+    // cloud, so its detail view stays clean (Edit / Delete only).
+    mockImportEnabled.mockReturnValue(true);
+    const { queryByLabelText, queryByTitle } = renderView({
+      book: makeBook({ isUserImported: false }),
+      onUpload: vi.fn(),
+      onDownload: vi.fn(),
+    });
+    expect(queryByLabelText('Upload to Cloud')).toBeNull();
+    expect(queryByTitle('Download from Cloud')).toBeNull();
   });
 
   it('leaves only Edit and Delete actions in readonly mode', () => {

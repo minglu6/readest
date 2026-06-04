@@ -6,8 +6,8 @@ import { useImportEnabled } from '@/hooks/useImportEnabled';
 afterEach(() => cleanup());
 
 describe('useImportEnabled', () => {
-  it('returns false matching the helper', () => {
+  it('returns true matching the helper (hybrid model — user import enabled)', () => {
     const { result } = renderHook(() => useImportEnabled());
-    expect(result.current).toBe(false);
+    expect(result.current).toBe(true);
   });
 });

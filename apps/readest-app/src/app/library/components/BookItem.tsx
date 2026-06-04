@@ -1,17 +1,12 @@
 import clsx from 'clsx';
 import { MdCheckCircle, MdCheckCircleOutline } from 'react-icons/md';
-import {
-  LiaCloudUploadAltSolid,
-  LiaCloudDownloadAltSolid,
-  LiaInfoCircleSolid,
-} from 'react-icons/lia';
+import { LiaCloudUploadAltSolid, LiaInfoCircleSolid, LiaLockSolid } from 'react-icons/lia';
 
 import { Book } from '@/types/book';
 import { useEnv } from '@/context/EnvContext';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslation } from '@/hooks/useTranslation';
-import { useSettingsStore } from '@/store/settingsStore';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useImportEnabled } from '@/hooks/useImportEnabled';
 import { LibraryCoverFitType, LibraryViewModeType } from '@/types/settings';
@@ -28,7 +23,6 @@ interface BookItemProps {
   bookSelected: boolean;
   transferProgress: number | null;
   handleBookUpload: (book: Book) => void;
-  handleBookDownload: (book: Book, options?: { redownload?: boolean; queued?: boolean }) => void;
   showBookDetailsModal: (book: Book) => void;
 }
 
@@ -40,7 +34,6 @@ const BookItem: React.FC<BookItemProps> = ({
   bookSelected,
   transferProgress,
   handleBookUpload,
-  handleBookDownload,
   showBookDetailsModal,
 }) => {
   const _ = useTranslation();
@@ -48,7 +41,6 @@ const BookItem: React.FC<BookItemProps> = ({
   const searchParams = useSearchParams();
   const { user } = useAuth();
   const { appService } = useEnv();
-  const { settings } = useSettingsStore();
   const iconSize15 = useResponsiveSize(15);
   const importEnabled = useImportEnabled();
 
@@ -60,12 +52,6 @@ const BookItem: React.FC<BookItemProps> = ({
   // to restrict to shelf books, so the two always agree on which view we're in.
   const isShelfView = searchParams?.get('shelf') === '1';
   const showProgress = isShelfView && (!!book.progress || !!book.readingStatus);
-
-  // In the iSungrow readonly deployment a book that has been uploaded by
-  // admin but not yet downloaded locally needs to read as "metadata-only
-  // card, click to download". We desaturate the cover and badge it so
-  // the difference is visible at a glance.
-  const isNotDownloaded = !!book.uploadedAt && !book.downloadedAt;
 
   // Author shown under the title (weread-style). Fall back to the metadata author
   // (e.g. EPUB/PDF contributors, which can be a string[]) when the top-level
@@ -96,7 +82,6 @@ const BookItem: React.FC<BookItemProps> = ({
           mode === 'grid' &&
             'not-eink:transition-shadow not-eink:duration-150 not-eink:group-hover:shadow-lg w-full items-end',
           mode === 'list' && 'min-w-20 items-center',
-          isNotDownloaded && 'opacity-70 grayscale',
         )}
       >
         <BookCover
@@ -123,19 +108,22 @@ const BookItem: React.FC<BookItemProps> = ({
             )}
           </div>
         )}
-        {isNotDownloaded && !isSelectMode && importEnabled && (
+        {/* Private/"anonymous" marker (weread-style): the user's OWN imported
+            books carry a small lock in the bottom-left corner so they read apart
+            from admin 书库 books at a glance. Icon-only (a glyph, not colour
+            alone) so it stays legible on monochrome e-ink. */}
+        {book.isUserImported && (
           <div
             className={clsx(
-              'absolute end-1 top-1',
-              'flex items-center gap-0.5 rounded-sm px-1 py-0.5',
-              'bg-base-content/70 text-base-100',
-              'text-[0.6em] font-medium uppercase tracking-wide',
+              'absolute bottom-1 start-1',
+              'flex items-center justify-center rounded-sm p-0.5',
+              'bg-base-content/65 text-base-100',
               'pointer-events-none',
             )}
-            aria-label={_('Not Downloaded')}
+            aria-label={_('Private')}
+            title={_('Private')}
           >
-            <LiaCloudDownloadAltSolid aria-hidden className='h-3 w-3' />
-            <span>{_('Not Downloaded')}</span>
+            <LiaLockSolid aria-hidden className='h-3 w-3' />
           </div>
         )}
       </div>
@@ -212,16 +200,16 @@ const BookItem: React.FC<BookItemProps> = ({
                 ></div>
               )
             ) : (
-              // Both manual cloud icons (upload + download) are import-only. In
-              // the iSungrow readonly deployment (`importEnabled === false`)
-              // opening a book auto-downloads it on demand, so the manual
-              // download icon is redundant; upload never applies since users
-              // don't push their own books. The whole button stays out of the
-              // DOM in readonly mode.
+              // Manual cloud-upload — only for the user's OWN imported books that
+              // aren't in their personal cloud yet, so they can push them up for
+              // cross-device reading. Admin 书库 books are already in the cloud
+              // and auto-download on open, so they show no transfer button here;
+              // download is never manual in this deployment.
               importEnabled &&
-              ((!book.uploadedAt && importEnabled) || (book.uploadedAt && !book.downloadedAt)) && (
+              book.isUserImported &&
+              !book.uploadedAt && (
                 <button
-                  aria-label={!book.uploadedAt ? _('Upload Book') : _('Download Book')}
+                  aria-label={_('Upload Book')}
                   className='show-cloud-button -m-2 p-2'
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={() => {
@@ -229,19 +217,10 @@ const BookItem: React.FC<BookItemProps> = ({
                       navigateToLogin(router);
                       return;
                     }
-                    if (!book.uploadedAt) {
-                      handleBookUpload(book);
-                    } else if (!book.downloadedAt) {
-                      handleBookDownload(book, { queued: true });
-                    }
+                    handleBookUpload(book);
                   }}
                 >
-                  {!book.uploadedAt && settings.autoUpload && importEnabled && (
-                    <LiaCloudUploadAltSolid size={iconSize15} />
-                  )}
-                  {book.uploadedAt && !book.downloadedAt && (
-                    <LiaCloudDownloadAltSolid size={iconSize15} />
-                  )}
+                  <LiaCloudUploadAltSolid size={iconSize15} />
                 </button>
               )
             )}

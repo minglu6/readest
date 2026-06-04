@@ -2,12 +2,11 @@
  * Import gating tests across UI entry points listed in the PRD
  * `05-20-library-sync-button-and-on-demand-download-readonly-mode`.
  *
- * In the iSungrow private deployment the user must never see any import
- * affordance — books are admin-uploaded corporate assets. Every UI entry
- * is gated on `useImportEnabled()` which is hardcoded `false`. These
- * tests pin "rendered" vs "not rendered" so a future contributor adding
- * a new import entry will only have to add another assertion here, not
- * rediscover the design intent.
+ * The deployment now ENABLES user import by default (hybrid model — see
+ * `helpers/import.ts`), but every import UI entry is still gated on
+ * `useImportEnabled()` so a deployment can turn import back off. These tests
+ * mock the gate OFF and pin "not rendered" for each entry — the defense-in-depth
+ * contract a future contributor adding a new import entry must preserve.
  *
  * Covered:
  *   1. LibraryHeader — "Import Books" dropdown trigger is gone. (Phase ③
@@ -39,6 +38,7 @@ describe('LibraryHeader — Import Books trigger gating', () => {
   });
 
   it('does not render the "Import Books" dropdown when import is disabled', async () => {
+    vi.doMock('@/hooks/useImportEnabled', () => ({ useImportEnabled: () => false }));
     vi.doMock('@/hooks/useTranslation', stubTranslationFactory);
     vi.doMock('@/hooks/useResponsiveSize', () => ({ useResponsiveSize: () => 18 }));
     vi.doMock('@/hooks/useTrafficLight', () => ({
@@ -105,6 +105,7 @@ describe('ImportMenu — defense-in-depth gating', () => {
   });
 
   it('renders null when import is disabled even if mounted directly', async () => {
+    vi.doMock('@/hooks/useImportEnabled', () => ({ useImportEnabled: () => false }));
     vi.doMock('@/hooks/useTranslation', stubTranslationFactory);
     vi.doMock('@/context/EnvContext', () => ({
       useEnv: () => ({ appService: { isOnlineCatalogsAccessible: false } }),
@@ -128,6 +129,7 @@ describe('LibraryEmptyState — Import Books button gating', () => {
   });
 
   it('hides the "Import Books" button and shows the admin-waiting copy', async () => {
+    vi.doMock('@/hooks/useImportEnabled', () => ({ useImportEnabled: () => false }));
     vi.doMock('@/hooks/useTranslation', stubTranslationFactory);
     vi.doMock('@/context/EnvContext', () => ({
       useEnv: () => ({ appService: { isMobile: false } }),

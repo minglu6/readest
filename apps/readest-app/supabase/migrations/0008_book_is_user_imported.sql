@@ -1,0 +1,28 @@
+-- 0008_book_is_user_imported.sql
+--
+-- Adds the per-book "user imported" provenance marker that the user-app books
+-- sync channel writes (transformBookToDB → `is_user_imported`).
+--
+-- Purpose
+--   iSungrow hybrid model: the deployment now lets end users import their OWN
+--   ebooks (relaxing the previous readonly "all books come from admin" rule),
+--   alongside the admin-pushed 书库 books. This column records whether a row
+--   originated from a user's local import (true) or an admin push (false). It
+--   drives the private "lock" badge on the cover and gates the per-book
+--   cloud-upload affordance in the user app, and is round-tripped by the books
+--   sync POST/GET so the private mark follows the user across devices.
+--
+-- Notes
+--   * Idempotent: `ADD COLUMN IF NOT EXISTS` so re-running on an environment
+--     that already has the column is a no-op.
+--   * NOT NULL DEFAULT false — every existing row (all admin-pushed) and any
+--     admin push that omits the column resolve to false, matching the user-side
+--     `!book.isUserImported` check. Only the user app's import path writes true.
+--   * Server-side service-role writes only (no RLS policy here), matching the
+--     existing migration convention for the user-app `books` table.
+--
+-- !! After applying, reload the PostgREST schema cache or the books sync push
+--    will fail with "column ... in schema cache":
+--      docker restart supabase-rest
+
+ALTER TABLE books ADD COLUMN IF NOT EXISTS is_user_imported boolean NOT NULL DEFAULT false;

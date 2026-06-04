@@ -10,6 +10,12 @@ vi.mock('@/hooks/useTranslation', () => ({
   },
 }));
 
+// Import is enabled by default now (hybrid model). This suite pins the gate-OFF
+// empty state (admin-waiting copy, no import CTA), so it mocks the gate false.
+vi.mock('@/hooks/useImportEnabled', () => ({
+  useImportEnabled: () => false,
+}));
+
 const useAuthMock = vi.fn();
 vi.mock('@/context/AuthContext', () => ({
   useAuth: () => useAuthMock(),
@@ -36,12 +42,11 @@ afterEach(() => {
   useEnvMock.mockReset();
 });
 
-describe('LibraryEmptyState (readonly deployment — useImportEnabled() === false)', () => {
-  // In the iSungrow private deployment, useImportEnabled is hardcoded
-  // `false`, so the empty state shows "Waiting for admin to upload
-  // books" instead of the import CTA. These tests pin that behavior;
-  // if the gate ever becomes runtime-configurable, the matrix of
-  // (import enabled, mobile, logged in) needs to be re-tested.
+describe('LibraryEmptyState (import disabled — useImportEnabled() === false)', () => {
+  // With the gate mocked off (top-of-file), the empty state shows "Waiting for
+  // admin to upload books" instead of the import CTA. These tests pin that
+  // gate-off branch; the import-enabled empty state (import CTA shown) is the
+  // production default now and is covered by the app working end-to-end.
 
   it('shows title and admin-waiting copy and no Import button when logged out on desktop', () => {
     useEnvMock.mockReturnValue({ appService: { isMobile: false } });

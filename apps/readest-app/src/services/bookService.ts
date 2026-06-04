@@ -369,6 +369,12 @@ export async function importBook(
       deletedAt: transient ? Date.now() : null,
       downloadedAt: Date.now(),
       updatedAt: Date.now(),
+      // Provenance: every book reaching importBook is a user's OWN local import
+      // (file / drag-drop / open-with / OPDS). Admin 书库 books never go through
+      // here — they arrive via sync (transformBookFromDB). This drives the
+      // private "lock" badge + personal cloud-upload affordance (see
+      // Book.isUserImported).
+      isUserImported: true,
     };
     // update series info from metadata
     if (book.metadata?.belongsTo?.series) {

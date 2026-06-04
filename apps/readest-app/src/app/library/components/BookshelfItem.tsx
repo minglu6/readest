@@ -419,7 +419,6 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
               bookSelected={itemSelected}
               transferProgress={transferProgress}
               handleBookUpload={handleBookUpload}
-              handleBookDownload={handleBookDownload}
               showBookDetailsModal={showBookDetailsModal}
             />
           ) : (

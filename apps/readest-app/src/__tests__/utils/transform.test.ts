@@ -254,6 +254,54 @@ describe('transformBookToDB / transformBookFromDB addedToShelfAt (shelf membersh
   });
 });
 
+describe('transformBookToDB / transformBookFromDB isUserImported (provenance)', () => {
+  const baseBook: Book = {
+    hash: 'hash1',
+    format: 'PDF',
+    title: 'My Imported Book',
+    author: 'Me',
+    createdAt: 1700000000000,
+    updatedAt: 1700000001000,
+  };
+  const dbBase: DBBook = {
+    user_id: 'user1',
+    book_hash: 'hash1',
+    format: 'PDF',
+    title: 'My Imported Book',
+    author: 'Me',
+    created_at: '2023-11-14T22:13:20.000Z',
+    updated_at: '2023-11-14T22:13:21.000Z',
+  };
+
+  it('serializes isUserImported=true to is_user_imported true', () => {
+    const db = transformBookToDB({ ...baseBook, isUserImported: true }, 'user1');
+    expect(db.is_user_imported).toBe(true);
+  });
+
+  it('writes is_user_imported=false for admin books (isUserImported absent)', () => {
+    // Admin-pushed books never set the flag; the column must resolve to false so
+    // they stay clean (no private badge / no transfer UI).
+    expect(transformBookToDB(baseBook, 'user1').is_user_imported).toBe(false);
+  });
+
+  it('reads is_user_imported back to isUserImported (null/absent → false)', () => {
+    expect(transformBookFromDB({ ...dbBase, is_user_imported: true }).isUserImported).toBe(true);
+    expect(transformBookFromDB({ ...dbBase, is_user_imported: false }).isUserImported).toBe(false);
+    expect(transformBookFromDB({ ...dbBase, is_user_imported: null }).isUserImported).toBe(false);
+    expect(transformBookFromDB(dbBase).isUserImported).toBe(false);
+  });
+
+  it('round-trips isUserImported through the DB transform', () => {
+    const db = transformBookToDB({ ...baseBook, isUserImported: true }, 'user1');
+    const restored = transformBookFromDB({
+      ...db,
+      created_at: new Date(baseBook.createdAt).toISOString(),
+      updated_at: new Date(baseBook.updatedAt).toISOString(),
+    });
+    expect(restored.isUserImported).toBe(true);
+  });
+});
+
 describe('transformBookConfigToDB / transformBookConfigFromDB rsvpPosition', () => {
   const baseConfig: BookConfig = {
     bookHash: 'hash1',

@@ -177,19 +177,18 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
                 </div>
               </Dropdown>
             )}
-            {/* Both cloud transfer buttons are import-only. In the iSungrow
-                readonly deployment (`importEnabled === false`) opening a book
-                auto-downloads it on demand, so the manual "Download/Re-download
-                from Cloud" entry is redundant — and "Upload to Cloud" never
-                applies since users don't push their own books. Both stay out of
-                the DOM in readonly mode, leaving Edit / Delete (+ Export under
-                its own `exportEnabled` gate). Mirrors BookItem.tsx's gating. */}
-            {book.uploadedAt && onDownload && importEnabled && (
+            {/* Cloud transfer buttons are gated on PROVENANCE, not just the
+                import flag: only the user's OWN imported books expose manual
+                upload/download to their personal cloud. Admin 书库 books stay
+                clean (Edit / Delete only) — they're already in the cloud and
+                auto-download on open. Mirrors BookItem.tsx's gating. (Export
+                stays under its own `exportEnabled` gate.) */}
+            {book.isUserImported && book.uploadedAt && onDownload && importEnabled && (
               <button onClick={onDownload} title={_('Download from Cloud')}>
                 <MdOutlineCloudDownload className='fill-base-content' />
               </button>
             )}
-            {book.downloadedAt && onUpload && importEnabled && (
+            {book.isUserImported && book.downloadedAt && onUpload && importEnabled && (
               <button
                 onClick={onUpload}
                 aria-label={_('Upload to Cloud')}
