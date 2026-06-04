@@ -1064,3 +1064,39 @@ Epic A/B/C 收官 + 竞品调研落地。封面: 上传自动后台抽取(去手
 ### Next Steps
 
 - None - task complete
+
+## Session 33: library 微信读书式重构 + 书架/书库分离(阶段①②③)
+
+**Date**: 2026-06-04
+**Task**: library 微信读书式重构 + 书架/书库分离(阶段①②③)
+**Branch**: `dev`
+
+### Summary
+
+library 视觉收口(全站封面容器1180居中+书左对齐去justify-center硬居中+顶部统一为单个居中大搜索框、隐藏titlebar重复搜索)；书架/书库分离三阶段：①Book.addedToShelfAt时间戳+libraryStore.setBookOnShelf+关书主动返回时'加入书架?'弹窗(AddToShelfAlert,仅主动关书路径)+migration0007+transform双向 ②?shelf=1书库/书架两视图切换(注:不能用view=shelf会撞grid/list视图模式)+'我的书架'入口+空状态 ③新建ShelfHeader把同步按钮与书架检索归到书架视图、书库titlebar不再显示同步。migration0007已在本地dev supabase跑通+云端同步验证(关键坑:加列后须docker restart supabase-rest刷PostgREST schema cache否则整个book同步挂)。全部lint绿/test4504passed/浏览器逐项实测。dev分支未合main；生产上线需跑migration0007+reload PostgREST。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash       | Message       |
+| ---------- | ------------- |
+| `6e6d258a` | (see git log) |
+| `2ea55e50` | (see git log) |
+| `c410626e` | (see git log) |
+| `484360d8` | (see git log) |
+| `69656dfb` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
