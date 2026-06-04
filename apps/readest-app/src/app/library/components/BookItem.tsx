@@ -9,7 +9,7 @@ import {
 import { Book } from '@/types/book';
 import { useEnv } from '@/context/EnvContext';
 import { useAuth } from '@/context/AuthContext';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
@@ -45,11 +45,21 @@ const BookItem: React.FC<BookItemProps> = ({
 }) => {
   const _ = useTranslation();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { user } = useAuth();
   const { appService } = useEnv();
   const { settings } = useSettingsStore();
   const iconSize15 = useResponsiveSize(15);
   const importEnabled = useImportEnabled();
+
+  // Reading progress is a "my shelf" affordance (weread-style): the dedicated
+  // shelf view (?shelf=1) shows each book's progress, but the browse/书库 grid
+  // (and its collection/tag/search filters) presents books as a clean catalog
+  // with no personal progress — mirroring weread's 书城 (catalog) vs 书架
+  // (reading shelf) split. `?shelf=1` is the same param the Bookshelf grid uses
+  // to restrict to shelf books, so the two always agree on which view we're in.
+  const isShelfView = searchParams?.get('shelf') === '1';
+  const showProgress = isShelfView && (!!book.progress || !!book.readingStatus);
 
   // In the iSungrow readonly deployment a book that has been uploaded by
   // admin but not yet downloaded locally needs to read as "metadata-only
@@ -113,7 +123,7 @@ const BookItem: React.FC<BookItemProps> = ({
             )}
           </div>
         )}
-        {isNotDownloaded && !isSelectMode && (
+        {isNotDownloaded && !isSelectMode && importEnabled && (
           <div
             className={clsx(
               'absolute end-1 top-1',
@@ -165,16 +175,13 @@ const BookItem: React.FC<BookItemProps> = ({
           </h4>
         )}
         <div
-          className={clsx(
-            'flex items-center',
-            book.progress || book.readingStatus ? 'justify-between' : 'justify-end',
-          )}
+          className={clsx('flex items-center', showProgress ? 'justify-between' : 'justify-end')}
           style={{
             height: `${iconSize15}px`,
             minHeight: `${iconSize15}px`,
           }}
         >
-          {(book.progress || book.readingStatus) && <ReadingProgress book={book} />}
+          {showProgress && <ReadingProgress book={book} />}
           <div className='flex items-center justify-center gap-x-2'>
             {!appService?.isMobile && (
               <button
@@ -205,9 +212,13 @@ const BookItem: React.FC<BookItemProps> = ({
                 ></div>
               )
             ) : (
-              // Upload icon only renders in import-enabled deployments.
-              // The download icon stays available in readonly mode — it's
-              // how the user selectively pulls a metadata-only card.
+              // Both manual cloud icons (upload + download) are import-only. In
+              // the iSungrow readonly deployment (`importEnabled === false`)
+              // opening a book auto-downloads it on demand, so the manual
+              // download icon is redundant; upload never applies since users
+              // don't push their own books. The whole button stays out of the
+              // DOM in readonly mode.
+              importEnabled &&
               ((!book.uploadedAt && importEnabled) || (book.uploadedAt && !book.downloadedAt)) && (
                 <button
                   aria-label={!book.uploadedAt ? _('Upload Book') : _('Download Book')}
