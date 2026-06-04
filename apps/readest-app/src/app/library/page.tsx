@@ -39,6 +39,7 @@ import { useUICSS } from '@/hooks/useUICSS';
 import { useDemoBooks } from './hooks/useDemoBooks';
 import { useBooksSync } from './hooks/useBooksSync';
 import { useScheduledSync } from './hooks/useScheduledSync';
+import { useCollectionFollows } from './hooks/useCollectionFollows';
 import { useOPDSSubscriptions } from '@/hooks/useOPDSSubscriptions';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useTransferStore } from '@/store/transferStore';
@@ -187,6 +188,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   const { pullLibrary, pushLibrary } = useBooksSync();
   const { checkOPDSSubscriptions } = useOPDSSubscriptions();
   const { isDragging } = useDragDropImport();
+  const { followedNames, toggleFollow: handleToggleFollow } = useCollectionFollows();
 
   // Periodic + on-visibility sync. Pass `null` when no user is signed in
   // so the listener / interval are not registered at all.
@@ -1014,6 +1016,8 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           onOpenBook={handleOpenBook}
           onShowDetails={handleShowDetailsBook}
           onSelectCollection={handleSelectCollection}
+          followedNames={followedNames}
+          onToggleFollow={handleToggleFollow}
         />
       </div>
     ) : null;

@@ -1,13 +1,14 @@
 import clsx from 'clsx';
 import * as React from 'react';
 import { useMemo } from 'react';
-import { PiStarFill } from 'react-icons/pi';
+import { PiStar, PiStarFill } from 'react-icons/pi';
 
 import { Book } from '@/types/book';
 import { useTranslation } from '@/hooks/useTranslation';
 import { formatAuthors } from '@/utils/book';
 import BookCover from '@/components/BookCover';
 import {
+  CollectionSummary,
   deriveCollections,
   getContinueReadingBooks,
   getFeaturedBooks,
@@ -24,6 +25,10 @@ interface DiscoveryHeaderProps {
   onShowDetails: (book: Book) => void;
   /** Filter the bookshelf down to a single collection (by name). */
   onSelectCollection: (collectionName: string) => void;
+  /** Collection names the user follows (drives the star + "收藏的书单" rail). */
+  followedNames?: Set<string>;
+  /** Follow / unfollow a collection by name (optimistic; never throws). */
+  onToggleFollow?: (collectionName: string) => void;
 }
 
 /**
@@ -39,6 +44,8 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
   onOpenBook,
   onShowDetails,
   onSelectCollection,
+  followedNames,
+  onToggleFollow,
 }) => {
   const _ = useTranslation();
 
@@ -47,6 +54,16 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
   const featured = useMemo(() => getFeaturedBooks(activeBooks), [activeBooks]);
   const latestUploaded = useMemo(() => getLatestUploadedBooks(activeBooks), [activeBooks]);
   const collections = useMemo(() => deriveCollections(activeBooks), [activeBooks]);
+
+  // The "收藏的书单" rail = followed collection names ∩ collections that still
+  // exist in the user's library. A followed collection whose books are all gone
+  // (admin deleted / unshared) simply drops off — it never renders a dead chip.
+  const followedCollections = useMemo(
+    () =>
+      followedNames ? collections.filter((collection) => followedNames.has(collection.name)) : [],
+    [collections, followedNames],
+  );
+  const canFollow = !!followedNames && !!onToggleFollow;
 
   // Group featured books by their featured collection name so each curated
   // collection shows as its own small sub-rail; books without a featured
@@ -72,7 +89,11 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
   }, [featured]);
 
   const hasRecommended = featured.length > 0 || latestUploaded.length > 0;
-  const hasAnything = continueReading.length > 0 || hasRecommended || collections.length > 0;
+  const hasAnything =
+    continueReading.length > 0 ||
+    hasRecommended ||
+    collections.length > 0 ||
+    followedCollections.length > 0;
 
   if (!hasAnything) return null;
 
@@ -129,43 +150,40 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
         </Section>
       )}
 
+      {/* "收藏的书单": the user's followed collections that still exist in their
+          library (deleted/unshared ones are filtered out upstream). Pinned above
+          the full browse list so favourites are one tap away. */}
+      {followedCollections.length > 0 && (
+        <Section title={_('Followed Collections')}>
+          <div className='flex flex-wrap gap-2'>
+            {followedCollections.map((collection) => (
+              <CollectionChip
+                key={collection.name}
+                collection={collection}
+                followed
+                canFollow={canFollow}
+                onSelect={onSelectCollection}
+                onToggleFollow={onToggleFollow}
+                t={_}
+              />
+            ))}
+          </div>
+        </Section>
+      )}
+
       {collections.length > 0 && (
         <Section title={_('Browse by Collection')}>
           <div className='flex flex-wrap gap-2'>
             {collections.map((collection) => (
-              <button
+              <CollectionChip
                 key={collection.name}
-                type='button'
-                onClick={() => onSelectCollection(collection.name)}
-                className={clsx(
-                  'eink-bordered group flex items-center gap-2',
-                  'border-base-200 bg-base-100 rounded-full border px-3.5 py-1.5',
-                  'text-base-content text-sm font-medium',
-                  'not-eink:shadow-sm transition-colors duration-150',
-                  'hover:border-base-300 hover:bg-base-200/60',
-                  'focus-visible:ring-base-content/15 focus-visible:outline-none focus-visible:ring-2',
-                )}
-              >
-                {/* Featured collections carry a star icon (not color alone) so
-                    admin-curated lists stand out on monochrome e-ink too. */}
-                {collection.isFeatured && (
-                  <PiStarFill
-                    aria-label={_('Featured')}
-                    className='text-primary eink:text-base-content h-3.5 w-3.5 shrink-0'
-                  />
-                )}
-                <span className='line-clamp-1'>{collection.name}</span>
-                <span
-                  className={clsx(
-                    'flex min-w-5 items-center justify-center rounded-full px-1.5',
-                    'bg-base-200 text-base-content/70 text-xs',
-                    'transition-colors duration-150',
-                    'group-hover:bg-base-content group-hover:text-base-100',
-                  )}
-                >
-                  {collection.count}
-                </span>
-              </button>
+                collection={collection}
+                followed={!!followedNames?.has(collection.name)}
+                canFollow={canFollow}
+                onSelect={onSelectCollection}
+                onToggleFollow={onToggleFollow}
+                t={_}
+              />
             ))}
           </div>
         </Section>
@@ -206,6 +224,98 @@ const SubRail: React.FC<{ title: string; children: React.ReactNode }> = ({ title
   <div className='flex flex-col gap-4'>
     <h3 className='text-base-content/75 text-sm font-semibold'>{title}</h3>
     {children}
+  </div>
+);
+
+interface CollectionChipProps {
+  collection: CollectionSummary;
+  /** Whether the current user follows this collection (drives the star fill). */
+  followed: boolean;
+  /** Whether the follow toggle is wired (hidden when the page didn't pass it). */
+  canFollow: boolean;
+  onSelect: (collectionName: string) => void;
+  onToggleFollow?: (collectionName: string) => void;
+  t: (key: string) => string;
+}
+
+/**
+ * A single collection pill: the main body filters the shelf to that collection;
+ * the trailing star toggles a follow. Nesting `<button>`s is invalid HTML, so
+ * the body and the star are siblings inside a non-interactive container (the
+ * container only carries the shared hover/group styling). The follow star uses
+ * a filled-vs-outline glyph — not colour alone — so its state reads on e-ink.
+ * An admin-featured collection keeps a leading filled star as a *static* badge,
+ * visually separated from the interactive follow toggle at the trailing edge.
+ */
+const CollectionChip: React.FC<CollectionChipProps> = ({
+  collection,
+  followed,
+  canFollow,
+  onSelect,
+  onToggleFollow,
+  t,
+}) => (
+  <div
+    className={clsx(
+      'eink-bordered group flex items-center gap-2',
+      'border-base-200 bg-base-100 rounded-full border py-1.5 pe-1.5 ps-3.5',
+      'not-eink:shadow-sm transition-colors duration-150',
+      'focus-within:ring-base-content/15 hover:border-base-300 hover:bg-base-200/60 focus-within:ring-2',
+    )}
+  >
+    <button
+      type='button'
+      onClick={() => onSelect(collection.name)}
+      className={clsx(
+        'flex items-center gap-2 text-start',
+        'text-base-content text-sm font-medium',
+        'focus-visible:outline-none',
+      )}
+    >
+      {/* Featured collections carry a static leading star (not colour alone) so
+          admin-curated lists stand out on monochrome e-ink too. */}
+      {collection.isFeatured && (
+        <PiStarFill
+          aria-label={t('Featured')}
+          className='text-primary eink:text-base-content h-3.5 w-3.5 shrink-0'
+        />
+      )}
+      <span className='line-clamp-1'>{collection.name}</span>
+      <span
+        className={clsx(
+          'flex min-w-5 items-center justify-center rounded-full px-1.5',
+          'bg-base-200 text-base-content/70 text-xs',
+          'transition-colors duration-150',
+          'group-hover:bg-base-content group-hover:text-base-100',
+        )}
+      >
+        {collection.count}
+      </span>
+    </button>
+    {canFollow && (
+      <button
+        type='button'
+        aria-pressed={followed}
+        aria-label={followed ? t('Unfollow Collection') : t('Follow Collection')}
+        title={followed ? t('Unfollow Collection') : t('Follow Collection')}
+        onClick={(e) => {
+          // Don't let the follow toggle trip the chip's shelf-filter button.
+          e.stopPropagation();
+          onToggleFollow?.(collection.name);
+        }}
+        className={clsx(
+          'flex h-6 w-6 shrink-0 items-center justify-center rounded-full',
+          'transition-colors duration-150',
+          'hover:bg-base-200 focus-visible:ring-base-content/15 focus-visible:outline-none focus-visible:ring-2',
+        )}
+      >
+        {followed ? (
+          <PiStarFill aria-hidden className='text-primary eink:text-base-content h-4 w-4' />
+        ) : (
+          <PiStar aria-hidden className='text-base-content/45 h-4 w-4' />
+        )}
+      </button>
+    )}
   </div>
 );
 

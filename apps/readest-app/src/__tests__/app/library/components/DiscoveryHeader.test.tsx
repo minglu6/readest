@@ -1,0 +1,132 @@
+/**
+ * Tests for the DiscoveryHeader "收藏的书单" rail + per-chip follow star
+ * (task `06-04-user-booklists`, slice 1).
+ *
+ * Covers: the followed rail = followedNames ∩ existing collections (a stale
+ * follow whose books are gone is NOT rendered), the star toggles via
+ * onToggleFollow without tripping the chip's onSelectCollection (stopPropagation),
+ * and the star is hidden when the follow callback isn't wired.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+
+import type { Book } from '@/types/book';
+
+const makeBook = (overrides?: Partial<Book>): Book =>
+  ({
+    hash: Math.random().toString(36).slice(2),
+    title: 'A Book',
+    author: 'An Author',
+    format: 'epub',
+    updatedAt: Date.now(),
+    createdAt: Date.now(),
+    ...overrides,
+  }) as Book;
+
+interface RenderOpts {
+  followedNames?: Set<string>;
+  onToggleFollow?: (name: string) => void;
+  onSelectCollection?: (name: string) => void;
+}
+
+const renderHeader = async (libraryBooks: Book[], opts: RenderOpts = {}) => {
+  vi.resetModules();
+  vi.doMock('@/hooks/useTranslation', () => ({
+    useTranslation: () => (key: string) => key,
+  }));
+  // Mock BookCover so the rails don't pull next/image into jsdom.
+  vi.doMock('@/components/BookCover', () => ({
+    default: ({ book }: { book: Book }) => <div data-testid='cover'>{book.title}</div>,
+  }));
+  const { default: DiscoveryHeader } = await import('@/app/library/components/DiscoveryHeader');
+  render(
+    <DiscoveryHeader
+      libraryBooks={libraryBooks}
+      onOpenBook={vi.fn()}
+      onShowDetails={vi.fn()}
+      onSelectCollection={opts.onSelectCollection ?? vi.fn()}
+      followedNames={opts.followedNames}
+      onToggleFollow={opts.onToggleFollow}
+    />,
+  );
+};
+
+describe('DiscoveryHeader followed collections', () => {
+  beforeEach(() => {
+    vi.resetModules();
+  });
+  afterEach(cleanup);
+
+  it('renders a "Followed Collections" rail for followed names that still exist', async () => {
+    const books = [
+      makeBook({ collections: [{ name: 'Sci-Fi', isFeatured: false }] }),
+      makeBook({ collections: [{ name: 'History', isFeatured: false }] }),
+    ];
+    await renderHeader(books, { followedNames: new Set(['Sci-Fi']) });
+
+    const heading = screen.getByText('Followed Collections');
+    expect(heading).toBeTruthy();
+    // The followed rail (the section that owns that heading) shows Sci-Fi.
+    const followedSection = heading.closest('section')!;
+    expect(within(followedSection).getByText('Sci-Fi')).toBeTruthy();
+    expect(within(followedSection).queryByText('History')).toBeNull();
+  });
+
+  it('does NOT render the followed rail for a stale follow whose books are gone', async () => {
+    // User follows "Gone" but no book carries that collection anymore.
+    const books = [makeBook({ collections: [{ name: 'Sci-Fi', isFeatured: false }] })];
+    await renderHeader(books, { followedNames: new Set(['Gone']) });
+    expect(screen.queryByText('Followed Collections')).toBeNull();
+    // Browse-by-collection still renders the real collection.
+    expect(screen.getByText('Browse by Collection')).toBeTruthy();
+  });
+
+  it('omits the followed rail entirely when nothing is followed', async () => {
+    const books = [makeBook({ collections: [{ name: 'Sci-Fi', isFeatured: false }] })];
+    await renderHeader(books, { followedNames: new Set() });
+    expect(screen.queryByText('Followed Collections')).toBeNull();
+  });
+
+  it('clicking the star toggles follow without triggering onSelectCollection', async () => {
+    const onToggleFollow = vi.fn();
+    const onSelectCollection = vi.fn();
+    const books = [makeBook({ collections: [{ name: 'Sci-Fi', isFeatured: false }] })];
+    await renderHeader(books, {
+      followedNames: new Set(),
+      onToggleFollow,
+      onSelectCollection,
+    });
+
+    // Unfollowed => the star's aria-label is "Follow Collection".
+    const star = screen.getByLabelText('Follow Collection');
+    fireEvent.click(star);
+    expect(onToggleFollow).toHaveBeenCalledWith('Sci-Fi');
+    // stopPropagation: the shelf filter must NOT fire from the star click.
+    expect(onSelectCollection).not.toHaveBeenCalled();
+  });
+
+  it('clicking the chip body filters the shelf to that collection', async () => {
+    const onSelectCollection = vi.fn();
+    const books = [makeBook({ collections: [{ name: 'Poetry', isFeatured: false }] })];
+    await renderHeader(books, { followedNames: new Set(), onSelectCollection });
+    fireEvent.click(screen.getByText('Poetry'));
+    expect(onSelectCollection).toHaveBeenCalledWith('Poetry');
+  });
+
+  it('a followed chip exposes an "Unfollow Collection" star', async () => {
+    const books = [makeBook({ collections: [{ name: 'Sci-Fi', isFeatured: false }] })];
+    await renderHeader(books, { followedNames: new Set(['Sci-Fi']), onToggleFollow: vi.fn() });
+    // Both the followed rail chip and the browse-list chip render an unfollow star.
+    expect(screen.getAllByLabelText('Unfollow Collection').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('hides the follow star entirely when the follow callback is not wired', async () => {
+    const books = [makeBook({ collections: [{ name: 'Sci-Fi', isFeatured: false }] })];
+    // No followedNames / onToggleFollow => canFollow is false.
+    await renderHeader(books);
+    expect(screen.queryByLabelText('Follow Collection')).toBeNull();
+    expect(screen.queryByLabelText('Unfollow Collection')).toBeNull();
+    // Browse list still renders.
+    expect(screen.getByText('Browse by Collection')).toBeTruthy();
+  });
+});
