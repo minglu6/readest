@@ -1037,9 +1037,10 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   // `Header`) so the hero + recommendations + book grid live in one scroller and
   // scroll together (weread-style). Rendering them as a sibling above a `height:0`
   // Bookshelf previously killed the only scroller, breaking wheel scroll. The
-  // `mx-auto max-w-screen-xl` wrapper centers them in the same column as the grid
-  // (LibraryHero/DiscoveryHeader carry their own px-* gutters). Hidden in select
-  // mode and whenever discovery is gated off.
+  // outer max-width keeps the header in the same scroller as the book grid;
+  // LibraryHero/DiscoveryHeader carry the narrower weread-style content column
+  // and their own px-* gutters. Hidden in select mode and whenever discovery is
+  // gated off.
   const discoveryNode =
     showDiscovery && !isSelectMode ? (
       <div className='mx-auto w-full max-w-[1600px]'>

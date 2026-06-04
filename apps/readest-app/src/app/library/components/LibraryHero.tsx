@@ -84,7 +84,7 @@ const LibraryHero: React.FC<LibraryHeroProps> = ({ libraryBooks }) => {
   );
 
   return (
-    <div className='library-hero flex flex-col items-center gap-3 px-4 pb-2 pt-4 text-center sm:px-6 sm:pb-3 sm:pt-5'>
+    <div className='library-hero mx-auto flex w-full max-w-[1180px] flex-col items-stretch gap-3 px-4 pb-2 pt-4 sm:px-6 sm:pb-3 sm:pt-5'>
       {/* Compact search entry only — no oversized greeting/title block. The
           titlebar already labels the page as the library, so a big hero heading
           just pushed the actual books below the fold; weread keeps the top light
@@ -97,7 +97,7 @@ const LibraryHero: React.FC<LibraryHeroProps> = ({ libraryBooks }) => {
           e.preventDefault();
           runSearch(value);
         }}
-        className='mx-auto w-full max-w-[720px]'
+        className='w-full'
       >
         <label
           className={clsx(
@@ -127,11 +127,11 @@ const LibraryHero: React.FC<LibraryHeroProps> = ({ libraryBooks }) => {
       </form>
 
       {capsules.length > 0 && (
-        <div className='flex max-w-[720px] flex-col items-center gap-2'>
-          <span className='text-base-content/45 text-xs font-medium uppercase tracking-wide'>
+        <div className='flex flex-col items-stretch gap-2'>
+          <span className='text-base-content/45 px-1 text-xs font-medium uppercase tracking-wide'>
             {recent.length > 0 ? _('Recent Searches') : _('Popular')}
           </span>
-          <div className='flex flex-wrap justify-center gap-2'>
+          <div className='-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0'>
             {capsules.map((term) => (
               <button
                 key={term}
@@ -139,7 +139,7 @@ const LibraryHero: React.FC<LibraryHeroProps> = ({ libraryBooks }) => {
                 onClick={() => runSearch(term)}
                 className={clsx(
                   'eink-bordered rounded-full px-3.5 py-1.5',
-                  'bg-base-100 border-base-content/10 not-eink:border',
+                  'bg-base-100 border-base-content/10 not-eink:border shrink-0',
                   'text-base-content/80 text-sm font-medium',
                   'not-eink:shadow-sm transition-colors duration-150',
                   'hover:border-base-content/20 hover:bg-base-200/60 hover:text-base-content',

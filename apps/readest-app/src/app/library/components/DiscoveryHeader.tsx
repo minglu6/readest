@@ -38,8 +38,9 @@ interface DiscoveryHeaderProps {
 
 /**
  * The "discovery" rails rendered above the bookshelf grid (weread-style):
- * Continue Reading, Recommended (featured + latest uploads), and Browse by
- * Collection. Purely derived from the already-loaded library — no extra fetch.
+ * Continue Reading, personal shelf shortcuts, then Recommended (featured +
+ * latest uploads). Purely derived from the already-loaded library — no extra
+ * fetch.
  *
  * Rendered only when the shelf is in its default state (no search / collection /
  * group filter); the page gates that so search and filters take over the view.
@@ -110,7 +111,7 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
   if (!hasAnything) return null;
 
   return (
-    <div className='discovery-header flex flex-col gap-8 px-4 pb-7 pt-3 sm:gap-10 sm:px-6 sm:pb-9 sm:pt-5'>
+    <div className='discovery-header mx-auto flex w-full max-w-[1180px] flex-col gap-7 px-4 pb-8 pt-3 sm:gap-8 sm:px-6 sm:pb-10 sm:pt-4'>
       {continueReading.length > 0 && (
         <Section title={_('Continue Reading')}>
           <CardGrid>
@@ -123,6 +124,59 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
               />
             ))}
           </CardGrid>
+        </Section>
+      )}
+
+      {/* "我的书单": the user's personal booklists (M:N `book.tags`). Pinned near
+          the top so their own organisation is one tap away; distinguished from
+          admin collections by a bookmark glyph. Each chip filters the shelf to
+          that tag (?tag=). Only rendered when the page wires `onSelectTag`. */}
+      {showTagRail && onSelectTag && (
+        <Section title={_('My Booklists')}>
+          <ShelfChipRow>
+            {tags.map((tag) => (
+              <TagChip key={tag.name} tag={tag} onSelect={onSelectTag} t={_} />
+            ))}
+          </ShelfChipRow>
+        </Section>
+      )}
+
+      {/* "收藏的书单": the user's followed collections that still exist in their
+          library (deleted/unshared ones are filtered out upstream). Pinned above
+          the full browse list so favourites are one tap away. */}
+      {followedCollections.length > 0 && (
+        <Section title={_('Followed Collections')}>
+          <ShelfChipRow>
+            {followedCollections.map((collection) => (
+              <CollectionChip
+                key={collection.name}
+                collection={collection}
+                followed
+                canFollow={canFollow}
+                onSelect={onSelectCollection}
+                onToggleFollow={onToggleFollow}
+                t={_}
+              />
+            ))}
+          </ShelfChipRow>
+        </Section>
+      )}
+
+      {collections.length > 0 && (
+        <Section title={_('Browse by Collection')}>
+          <ShelfChipRow>
+            {collections.map((collection) => (
+              <CollectionChip
+                key={collection.name}
+                collection={collection}
+                followed={!!followedNames?.has(collection.name)}
+                canFollow={canFollow}
+                onSelect={onSelectCollection}
+                onToggleFollow={onToggleFollow}
+                t={_}
+              />
+            ))}
+          </ShelfChipRow>
         </Section>
       )}
 
@@ -161,59 +215,6 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
           )}
         </Section>
       )}
-
-      {/* "我的书单": the user's personal booklists (M:N `book.tags`). Pinned near
-          the top so their own organisation is one tap away; distinguished from
-          admin collections by a bookmark glyph. Each chip filters the shelf to
-          that tag (?tag=). Only rendered when the page wires `onSelectTag`. */}
-      {showTagRail && onSelectTag && (
-        <Section title={_('My Booklists')}>
-          <div className='flex flex-wrap gap-2'>
-            {tags.map((tag) => (
-              <TagChip key={tag.name} tag={tag} onSelect={onSelectTag} t={_} />
-            ))}
-          </div>
-        </Section>
-      )}
-
-      {/* "收藏的书单": the user's followed collections that still exist in their
-          library (deleted/unshared ones are filtered out upstream). Pinned above
-          the full browse list so favourites are one tap away. */}
-      {followedCollections.length > 0 && (
-        <Section title={_('Followed Collections')}>
-          <div className='flex flex-wrap gap-2'>
-            {followedCollections.map((collection) => (
-              <CollectionChip
-                key={collection.name}
-                collection={collection}
-                followed
-                canFollow={canFollow}
-                onSelect={onSelectCollection}
-                onToggleFollow={onToggleFollow}
-                t={_}
-              />
-            ))}
-          </div>
-        </Section>
-      )}
-
-      {collections.length > 0 && (
-        <Section title={_('Browse by Collection')}>
-          <div className='flex flex-wrap gap-2'>
-            {collections.map((collection) => (
-              <CollectionChip
-                key={collection.name}
-                collection={collection}
-                followed={!!followedNames?.has(collection.name)}
-                canFollow={canFollow}
-                onSelect={onSelectCollection}
-                onToggleFollow={onToggleFollow}
-                t={_}
-              />
-            ))}
-          </div>
-        </Section>
-      )}
     </div>
   );
 };
@@ -231,13 +232,9 @@ interface SectionProps {
 }
 
 const Section: React.FC<SectionProps> = ({ title, description, children }) => (
-  <section className='flex flex-col gap-4'>
+  <section className='flex flex-col gap-3.5'>
     <div className='flex flex-col gap-1'>
-      <h2 className='text-bold-in-eink text-base-content flex items-center gap-2 text-lg font-semibold leading-tight tracking-tight'>
-        <span
-          aria-hidden
-          className='bg-base-content/70 not-eink:block hidden h-4 w-1 rounded-full'
-        />
+      <h2 className='text-bold-in-eink text-base-content text-[1.05rem] font-semibold leading-tight'>
         {title}
       </h2>
       {description && <p className='text-base-content/60 text-sm leading-relaxed'>{description}</p>}
@@ -247,8 +244,14 @@ const Section: React.FC<SectionProps> = ({ title, description, children }) => (
 );
 
 const SubRail: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
-  <div className='flex flex-col gap-3.5'>
-    <h3 className='text-base-content/70 text-sm font-medium'>{title}</h3>
+  <div className='flex flex-col gap-3'>
+    <h3 className='text-base-content/65 text-sm font-medium'>{title}</h3>
+    {children}
+  </div>
+);
+
+const ShelfChipRow: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div className='-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0'>
     {children}
   </div>
 );
@@ -284,8 +287,8 @@ const CollectionChip: React.FC<CollectionChipProps> = ({
   <div
     className={clsx(
       'eink-bordered group flex items-center gap-2',
-      'border-base-200 bg-base-100/90 min-h-9 rounded-full border py-1.5 pe-1.5 ps-3.5',
-      'not-eink:shadow-sm transition-colors duration-150',
+      'border-base-200/80 bg-base-100/85 min-h-9 shrink-0 rounded-full border py-1.5 pe-1.5 ps-3.5',
+      'not-eink:shadow-[0_1px_5px_rgba(0,0,0,0.04)] transition-colors duration-150',
       'focus-within:ring-base-content/15 hover:border-base-300 hover:bg-base-200/60 focus-within:ring-2',
     )}
   >
@@ -365,9 +368,9 @@ const TagChip: React.FC<TagChipProps> = ({ tag, onSelect, t }) => (
     aria-label={t('Filter by booklist')}
     className={clsx(
       'eink-bordered group flex items-center gap-2',
-      'border-base-200 bg-base-100/90 min-h-9 rounded-full border py-1.5 pe-3.5 ps-3.5',
+      'border-base-200/80 bg-base-100/85 min-h-9 shrink-0 rounded-full border py-1.5 pe-3.5 ps-3.5',
       'text-base-content text-sm font-medium',
-      'not-eink:shadow-sm transition-colors duration-150',
+      'not-eink:shadow-[0_1px_5px_rgba(0,0,0,0.04)] transition-colors duration-150',
       'hover:border-base-300 hover:bg-base-200/60',
       'focus-visible:ring-base-content/15 focus-visible:outline-none focus-visible:ring-2',
     )}
@@ -402,14 +405,13 @@ const CoverGrid: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 );
 
 /**
- * Auto-fit, horizontally-CENTERED cover grid for the Continue Reading shelf —
- * same compact scale as the recommendation grid and the bookshelf, so the whole
- * page reads at one consistent centered rhythm (weread-style). A few in-progress
- * books center with symmetric side gaps rather than packing at the left edge.
- * RTL-safe; e-ink gets the same grid.
+ * Auto-fit, horizontally-CENTERED card grid for the Continue Reading shelf.
+ * Wider cards echo a weread-style top shelf entry: cover thumbnail, title, and
+ * a slim progress line. A few in-progress books still center as a group rather
+ * than packing at the left edge. RTL-safe; e-ink gets the same grid.
  */
 const CardGrid: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className='grid grid-cols-[repeat(auto-fit,minmax(6rem,7.5rem))] justify-center gap-x-4 gap-y-6'>
+  <div className='grid grid-cols-[repeat(auto-fit,minmax(15rem,18rem))] justify-center gap-3'>
     {children}
   </div>
 );
@@ -425,40 +427,51 @@ const CompactBookCard: React.FC<CompactBookCardProps> = ({ book, onOpenBook, pro
   const pct = getProgressPercentage(book);
   const displayAuthor = book.author || book.metadata?.author;
   return (
-    // Vertical cover card identical in scale to the recommendation rails and the
-    // bookshelf grid — covers never get cropped into stretched horizontal slabs.
-    // Title, author (or 佚名 fallback), then the read-progress label, weread-style.
+    // Horizontal top-shelf card: small cover + title + progress, matching the
+    // quick-resume affordance common in weread-like library home screens.
     <button
       type='button'
       onClick={() => onOpenBook(book)}
       aria-label={book.title}
       className={clsx(
-        'group flex w-full flex-col text-start',
-        'focus-visible:ring-base-content/15 rounded-lg focus-visible:outline-none focus-visible:ring-2',
+        'eink-bordered group flex min-h-[7.25rem] w-full gap-3 rounded-xl border p-3 text-start',
+        'border-base-200/80 bg-base-100/85 not-eink:shadow-sm',
+        'hover:bg-base-100 not-eink:hover:shadow transition-colors duration-150',
+        'focus-visible:ring-base-content/15 focus-visible:outline-none focus-visible:ring-2',
       )}
     >
-      <div className='bookitem-main not-eink:shadow not-eink:group-hover:shadow-lg relative aspect-[28/41] w-full overflow-hidden rounded-lg transition-shadow duration-150'>
+      <div className='bookitem-main not-eink:shadow not-eink:group-hover:shadow-md relative aspect-[28/41] w-14 shrink-0 overflow-hidden rounded-md transition-shadow duration-150'>
         <BookCover
           book={book}
           mode='grid'
           coverFit='crop'
-          imageClassName='rounded-lg not-eink:shadow'
+          imageClassName='rounded-md not-eink:shadow'
         />
       </div>
-      <span className='text-base-content mt-2.5 line-clamp-2 text-sm font-medium leading-snug'>
-        {book.title}
-      </span>
-      <span className='text-base-content/55 mt-0.5 line-clamp-1 text-xs leading-tight'>
-        {displayAuthor ? formatAuthors(displayAuthor, book.primaryLanguage) : _('Anonymous')}
-      </span>
-      {pct !== null && (
-        <span
-          className='text-primary eink:text-base-content mt-1 text-xs font-medium'
-          aria-label={progressLabel ?? `${pct}%`}
-        >
-          {progressLabel ?? `${pct}%`}
+      <span className='flex min-w-0 flex-1 flex-col justify-center'>
+        <span className='text-base-content line-clamp-2 text-sm font-semibold leading-snug'>
+          {book.title}
         </span>
-      )}
+        <span className='text-base-content/55 mt-1 line-clamp-1 text-xs leading-tight'>
+          {displayAuthor ? formatAuthors(displayAuthor, book.primaryLanguage) : _('Anonymous')}
+        </span>
+        {pct !== null && (
+          <span className='mt-3 flex flex-col gap-1.5'>
+            <span className='bg-base-200 h-1 overflow-hidden rounded-full' aria-hidden>
+              <span
+                className='bg-primary eink:bg-base-content block h-full rounded-full'
+                style={{ inlineSize: `${pct}%` }}
+              />
+            </span>
+            <span
+              className='text-primary eink:text-base-content text-xs font-medium'
+              aria-label={progressLabel ?? `${pct}%`}
+            >
+              {progressLabel ?? `${pct}%`}
+            </span>
+          </span>
+        )}
+      </span>
     </button>
   );
 };

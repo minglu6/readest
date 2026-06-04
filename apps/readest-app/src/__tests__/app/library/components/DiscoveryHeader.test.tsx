@@ -133,6 +133,52 @@ describe('DiscoveryHeader followed collections', () => {
   });
 });
 
+describe('DiscoveryHeader weread-style layout order', () => {
+  beforeEach(() => {
+    vi.resetModules();
+  });
+  afterEach(cleanup);
+
+  it('puts resume reading and shelf shortcuts before recommendation rails', async () => {
+    const books = [
+      makeBook({
+        title: 'Reading Now',
+        progress: [30, 100],
+        tags: ['Favourites'],
+        collections: [{ name: 'Sci-Fi', isFeatured: false }],
+      }),
+      makeBook({
+        title: 'Featured Pick',
+        collections: [{ name: 'Editors', isFeatured: true }],
+      }),
+    ];
+    await renderHeader(books, {
+      onSelectTag: vi.fn(),
+      followedNames: new Set(['Sci-Fi']),
+      onToggleFollow: vi.fn(),
+    });
+
+    const continueHeading = screen.getByText('Continue Reading');
+    const booklistsHeading = screen.getByText('My Booklists');
+    const followedHeading = screen.getByText('Followed Collections');
+    const browseHeading = screen.getByText('Browse by Collection');
+    const recommendedHeading = screen.getByText('Recommended');
+
+    expect(continueHeading.compareDocumentPosition(booklistsHeading)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(booklistsHeading.compareDocumentPosition(followedHeading)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(followedHeading.compareDocumentPosition(browseHeading)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(browseHeading.compareDocumentPosition(recommendedHeading)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+});
+
 describe('DiscoveryHeader my booklists (personal tags)', () => {
   beforeEach(() => {
     vi.resetModules();
