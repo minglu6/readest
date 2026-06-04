@@ -94,20 +94,21 @@ type BookshelfListContext = {
   discoveryHeader?: React.ReactNode;
 };
 
-// Auto-fit grid of fixed-width (~112–136px) cover columns, horizontally CENTERED
-// via justify-center. This is the fix for the recurring "content hugs the left
-// with a big empty right gutter" complaint: a half-full shelf (e.g. 7 books on a
-// wide screen) centers its row with symmetric side gaps instead of packing left;
-// a full shelf tiles edge-to-edge and wraps. auto-fit (NOT auto-fill) collapses
-// the empty trailing tracks so justify-center can actually center the real items.
-// Fixed columns (settings.libraryColumns) still override via inline gridTemplateColumns.
+// CENTERED content column (mx-auto max-w-[1180px], same width as the hero and
+// discovery rails) — weread-style — with covers LEFT-ALIGNED inside it (grid's
+// default justify-start, NOT justify-center). The centered column gives the page
+// symmetric outer margins; left-aligning the covers inside means a half-full
+// shelf packs neatly from the column's left edge instead of floating a few covers
+// in the dead center of a wide page (the look the user rejected). auto-fit keeps a
+// steady ~120–136px cover and wraps. Fixed columns (settings.libraryColumns)
+// still override via inline gridTemplateColumns.
 const BOOKSHELF_GRID_CLASSES =
-  'bookshelf-items transform-wrapper mx-auto grid w-full max-w-[1600px] justify-center gap-x-2 gap-y-1 px-4 ' +
-  'sm:gap-x-3 sm:px-6 ' +
+  'bookshelf-items transform-wrapper mx-auto grid w-full max-w-[1180px] gap-x-3 gap-y-2 px-4 ' +
+  'sm:gap-x-4 sm:px-6 ' +
   'grid-cols-[repeat(auto-fit,minmax(7rem,8.5rem))]';
 
 const BOOKSHELF_LIST_CLASSES =
-  'bookshelf-items transform-wrapper mx-auto flex w-full max-w-[1600px] flex-col';
+  'bookshelf-items transform-wrapper mx-auto flex w-full max-w-[1180px] flex-col';
 
 const BookshelfGridList: GridComponents<BookshelfListContext>['List'] = React.forwardRef<
   HTMLDivElement,

@@ -185,20 +185,30 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
           title={_('Recommended')}
           description={_('Hand-picked by editors and freshly added titles')}
         >
-          {featuredGroups.map(([collectionName, books]) => (
-            <SubRail key={collectionName || '__featured__'} title={collectionName || _('Featured')}>
-              <CoverGrid>
-                {books.map((book) => (
-                  <LargeBookCard
-                    key={book.hash}
-                    book={book}
-                    onOpenBook={onOpenBook}
-                    onShowDetails={onShowDetails}
-                  />
-                ))}
-              </CoverGrid>
-            </SubRail>
-          ))}
+          {/* Only spotlight a featured collection as its own cover row when it has
+              enough books to fill one (>=3). A 1–2 book collection (e.g. 曹老师书单)
+              just left a big empty right gutter AND duplicated its "Browse by
+              Collection" chip, so it stays reachable via the chip instead of a
+              near-empty rail. */}
+          {featuredGroups
+            .filter(([, books]) => books.length >= 3)
+            .map(([collectionName, books]) => (
+              <SubRail
+                key={collectionName || '__featured__'}
+                title={collectionName || _('Featured')}
+              >
+                <CoverGrid>
+                  {books.map((book) => (
+                    <LargeBookCard
+                      key={book.hash}
+                      book={book}
+                      onOpenBook={onOpenBook}
+                      onShowDetails={onShowDetails}
+                    />
+                  ))}
+                </CoverGrid>
+              </SubRail>
+            ))}
           {latestUploaded.length > 0 && (
             <SubRail title={_('Recently Added')}>
               <CoverGrid>
@@ -391,29 +401,27 @@ const TagChip: React.FC<TagChipProps> = ({ tag, onSelect, t }) => (
 );
 
 /**
- * Auto-fit, horizontally-CENTERED cover grid for the recommended / recently-added
- * shelves. Compact ~112px covers tile across the width and wrap; a short curated
- * list (e.g. 2 books) centers with symmetric side gaps instead of stranding 2
- * covers at the left edge. auto-fit collapses empty trailing tracks so
- * justify-center centers the real items. Same scale as the bookshelf grid below
- * for one consistent rhythm (weread-style). RTL-safe; e-ink gets the same grid.
+ * Auto-fit cover grid for the recommended / recently-added shelves, LEFT-ALIGNED
+ * (grid default justify-start, NOT justify-center) inside the centered content
+ * column. Covers pack from the left and wrap; the page's symmetric margins come
+ * from the centered max-w column, not from centering the covers themselves. Same
+ * ~120px scale as the bookshelf grid for one consistent rhythm (weread-style).
+ * RTL-safe; e-ink gets the same grid.
  */
 const CoverGrid: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className='grid grid-cols-[repeat(auto-fit,minmax(6rem,7.5rem))] justify-center gap-x-4 gap-y-6'>
+  <div className='grid grid-cols-[repeat(auto-fit,minmax(6.5rem,8rem))] gap-x-4 gap-y-6'>
     {children}
   </div>
 );
 
 /**
- * Auto-fit, horizontally-CENTERED card grid for the Continue Reading shelf.
- * Wider cards echo a weread-style top shelf entry: cover thumbnail, title, and
- * a slim progress line. A few in-progress books still center as a group rather
- * than packing at the left edge. RTL-safe; e-ink gets the same grid.
+ * Auto-fit card grid for the Continue Reading shelf, LEFT-ALIGNED (grid default
+ * justify-start) inside the centered content column. Wider cards echo a weread
+ * top-shelf entry: cover thumbnail, title, slim progress line. A few in-progress
+ * cards pack from the left rather than floating in the page center. RTL-safe.
  */
 const CardGrid: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className='grid grid-cols-[repeat(auto-fit,minmax(15rem,18rem))] justify-center gap-3'>
-    {children}
-  </div>
+  <div className='grid grid-cols-[repeat(auto-fit,minmax(15rem,18rem))] gap-3'>{children}</div>
 );
 
 interface CompactBookCardProps {
