@@ -112,3 +112,69 @@ describe('BookDetailView export gating', () => {
     expect(queryByTitle('Export Book')).toBeNull();
   });
 });
+
+describe('BookDetailView reading-decision panel', () => {
+  it('renders progress percentage, status badge, shelf marker and last-updated', () => {
+    const { container, getByText } = renderView({
+      book: makeBook({
+        progress: [30, 100], // 30%
+        readingStatus: 'reading',
+        addedToShelfAt: Date.now(),
+      }),
+    });
+
+    // Progress percent + an accessible progressbar (not text/colour alone).
+    expect(getByText('30%')).toBeTruthy();
+    const bar = container.querySelector('.reading-state [role="progressbar"]');
+    expect(bar).toBeTruthy();
+    expect(bar!.getAttribute('aria-valuenow')).toBe('30');
+
+    // Reading-status badge + shelf marker both render.
+    expect(getByText('Reading')).toBeTruthy();
+    expect(getByText('On Shelf')).toBeTruthy();
+
+    // "Last updated" label is shown (the value is locale-formatted, so only
+    // assert the honest label, never a fake "last read").
+    expect(getByText(/Last updated/)).toBeTruthy();
+  });
+
+  it('renders collection (featured) and personal-booklist chips under "Belongs to"', () => {
+    const { container, getByText } = renderView({
+      book: makeBook({
+        collections: [
+          { name: 'Editor Picks', isFeatured: true },
+          { name: 'Newsletter', isFeatured: false },
+        ],
+        tags: ['Weekend Reads'],
+      }),
+    });
+
+    const belongsTo = container.querySelector('.belongs-to');
+    expect(belongsTo).toBeTruthy();
+    expect(getByText('Belongs to')).toBeTruthy();
+    expect(getByText('Editor Picks')).toBeTruthy();
+    expect(getByText('Newsletter')).toBeTruthy();
+    expect(getByText('Weekend Reads')).toBeTruthy();
+  });
+
+  it('degrades gracefully when there is no progress, status, shelf or booklist', () => {
+    const { container, getByText } = renderView({
+      book: makeBook({
+        progress: undefined,
+        readingStatus: undefined,
+        addedToShelfAt: undefined,
+        collections: undefined,
+        tags: undefined,
+      }),
+    });
+
+    // No progress => "Not started", no progressbar bar, no status badge.
+    expect(getByText('Not started')).toBeTruthy();
+    expect(container.querySelector('.reading-state [role="progressbar"]')).toBeNull();
+    expect(container.querySelector('.reading-state [role="status"]')).toBeNull();
+
+    // No shelf marker and the whole "Belongs to" block is omitted.
+    expect(container.textContent).not.toContain('On Shelf');
+    expect(container.querySelector('.belongs-to')).toBeNull();
+  });
+});

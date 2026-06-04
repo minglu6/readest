@@ -9,6 +9,8 @@ import {
   MdExpandMore,
   MdExpandLess,
 } from 'react-icons/md';
+import { PiStarFill } from 'react-icons/pi';
+import { LuBookmark, LuLibrary } from 'react-icons/lu';
 
 import { Book } from '@/types/book';
 import { BookMetadata } from '@/libs/document';
@@ -24,6 +26,7 @@ import {
   formatPublisher,
   formatTitle,
 } from '@/utils/book';
+import { getProgressPercentage } from '@/app/library/utils/libraryUtils';
 import { saveSysSettings } from '@/helpers/settings';
 import BookCover from '@/components/BookCover';
 import Dropdown from '../Dropdown';
@@ -58,6 +61,42 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
   const { envConfig } = useEnv();
   const { settings } = useSettingsStore();
   const exportEnabled = useExportEnabled();
+
+  // --- Reading-decision panel (weread-style) ---------------------------------
+  // A lightweight, read-only summary of "my state + where this book belongs",
+  // surfaced above the metadata accordions so the user can judge the book at a
+  // glance. Everything here is derived from fields already on the library `Book`
+  // (no extra fetch, no book-content load) — see types/book.ts.
+  const progressPercentage = getProgressPercentage(book);
+  const readingStatus = book.readingStatus;
+  const readingStatusLabel =
+    readingStatus === 'finished'
+      ? _('Finished')
+      : readingStatus === 'reading'
+        ? _('Reading')
+        : readingStatus === 'unread'
+          ? _('Unread')
+          : null;
+  const onShelf = book.addedToShelfAt != null;
+  const lastUpdatedLabel = formatDate(book.updatedAt);
+
+  // "Belongs to" chips: admin collections (starred when featured) + personal
+  // booklists (`tags`). De-duplicated by name with collections winning so a name
+  // shared by both never renders twice. The whole section is hidden when empty.
+  const belongsToChips: { name: string; isFeatured: boolean; isTag: boolean }[] = [];
+  const seenChipNames = new Set<string>();
+  for (const collection of book.collections ?? []) {
+    const name = collection.name?.trim();
+    if (!name || seenChipNames.has(name)) continue;
+    seenChipNames.add(name);
+    belongsToChips.push({ name, isFeatured: collection.isFeatured, isTag: false });
+  }
+  for (const tag of book.tags ?? []) {
+    const name = tag?.trim();
+    if (!name || seenChipNames.has(name)) continue;
+    seenChipNames.add(name);
+    belongsToChips.push({ name, isFeatured: false, isTag: true });
+  }
 
   const toggleSeriesCollapse = () => {
     saveSysSettings(envConfig, 'metadataSeriesCollapsed', !settings.metadataSeriesCollapsed);
@@ -153,6 +192,94 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
             )}
           </div>
         </div>
+      </div>
+
+      <div className='reading-decision flex flex-col gap-3'>
+        {/* Reading-state row: progress + status badge + shelf marker + the last
+            update time. Purely derived from the library Book — no fetch. */}
+        <div className='reading-state flex flex-wrap items-center gap-x-3 gap-y-2'>
+          <div className='flex items-center gap-1.5'>
+            <span className='text-base-content text-sm font-semibold tabular-nums'>
+              {progressPercentage === null ? _('Not started') : `${progressPercentage}%`}
+            </span>
+            {progressPercentage !== null && (
+              <span
+                className='bg-base-content/15 eink-bordered relative h-1 w-16 overflow-hidden rounded-full'
+                role='progressbar'
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={progressPercentage}
+                aria-label={`${progressPercentage}%`}
+              >
+                <span
+                  aria-hidden
+                  className='bg-primary eink:bg-base-content absolute inset-y-0 start-0 rounded-full'
+                  style={{ width: `${progressPercentage}%` }}
+                />
+              </span>
+            )}
+          </div>
+          {readingStatusLabel && (
+            <span
+              className={clsx(
+                'eink-bordered inline-flex items-center rounded-full border px-2 py-0.5',
+                'text-xs font-medium',
+                readingStatus === 'finished'
+                  ? 'border-emerald-300/50 bg-emerald-100 text-emerald-700 dark:border-emerald-700/50 dark:bg-emerald-900/90 dark:text-emerald-300'
+                  : readingStatus === 'reading'
+                    ? 'border-base-300 bg-base-200 text-base-content/80'
+                    : 'border-amber-300/50 bg-amber-100 text-amber-700 dark:border-amber-700/50 dark:bg-amber-900/80 dark:text-amber-300',
+              )}
+              role='status'
+            >
+              {readingStatusLabel}
+            </span>
+          )}
+          {onShelf && (
+            <span
+              className={clsx(
+                'eink-bordered text-base-content/70 inline-flex items-center gap-1 rounded-full border px-2 py-0.5',
+                'border-base-300 bg-base-200 text-xs font-medium',
+              )}
+            >
+              <LuLibrary aria-hidden className='h-3 w-3 shrink-0' />
+              {_('On Shelf')}
+            </span>
+          )}
+          {lastUpdatedLabel && (
+            <span className='text-neutral-content/70 text-xs'>
+              {_('Last updated')}: {lastUpdatedLabel}
+            </span>
+          )}
+        </div>
+
+        {/* "Belongs to" chips: admin collections + personal booklists. The whole
+            block is omitted when the book has neither. */}
+        {belongsToChips.length > 0 && (
+          <div className='belongs-to flex flex-wrap items-center gap-2'>
+            <span className='text-neutral-content/70 text-xs font-medium'>{_('Belongs to')}</span>
+            {belongsToChips.map((chip) => (
+              <span
+                key={`${chip.isTag ? 'tag' : 'collection'}:${chip.name}`}
+                className={clsx(
+                  'eink-bordered inline-flex items-center gap-1 rounded-full border px-2 py-0.5',
+                  'border-base-200/80 bg-base-100/85 text-base-content text-xs font-medium',
+                )}
+              >
+                {chip.isFeatured && (
+                  <PiStarFill
+                    aria-label={_('Featured')}
+                    className='text-primary eink:text-base-content h-3 w-3 shrink-0'
+                  />
+                )}
+                {chip.isTag && (
+                  <LuBookmark aria-hidden className='text-base-content/55 h-3 w-3 shrink-0' />
+                )}
+                <span className='line-clamp-1'>{chip.name}</span>
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className='text-base-content my-4'>
