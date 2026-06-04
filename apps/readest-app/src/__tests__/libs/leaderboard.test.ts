@@ -10,9 +10,11 @@ import {
   WEEK_WINDOW_MS,
   clampLimit,
   fetchLeaderboard,
+  formatDelta,
   formatReadingTime,
   maskUserId,
   parsePeriod,
+  parseScope,
   periodSince,
   splitReadingTime,
 } from '@/libs/leaderboard';
@@ -28,6 +30,47 @@ describe('parsePeriod', () => {
     expect(parsePeriod(null)).toBe('week');
     expect(parsePeriod(undefined)).toBe('week');
     expect(parsePeriod('ALL')).toBe('week');
+  });
+});
+
+describe('parseScope', () => {
+  test('returns "dept" only for the exact "dept" string', () => {
+    expect(parseScope('dept')).toBe('dept');
+  });
+
+  test('defaults to "all" for anything else', () => {
+    expect(parseScope('all')).toBe('all');
+    expect(parseScope('')).toBe('all');
+    expect(parseScope(null)).toBe('all');
+    expect(parseScope(undefined)).toBe('all');
+    expect(parseScope('DEPT')).toBe('all');
+  });
+});
+
+describe('formatDelta', () => {
+  test('no baseline (prev=0) with activity this week => pct null, up', () => {
+    expect(formatDelta(3_600_000, 0)).toEqual({ pct: null, direction: 'up' });
+  });
+
+  test('no baseline and no activity => pct null, flat', () => {
+    expect(formatDelta(0, 0)).toEqual({ pct: null, direction: 'flat' });
+  });
+
+  test('equal totals => 0%, flat', () => {
+    expect(formatDelta(3_600_000, 3_600_000)).toEqual({ pct: 0, direction: 'flat' });
+  });
+
+  test('increase => positive rounded pct, up', () => {
+    expect(formatDelta(5_000_000, 4_000_000)).toEqual({ pct: 25, direction: 'up' });
+  });
+
+  test('decrease => negative rounded pct, down', () => {
+    expect(formatDelta(3_000_000, 4_000_000)).toEqual({ pct: -25, direction: 'down' });
+  });
+
+  test('non-finite / negative inputs are coerced to 0', () => {
+    expect(formatDelta(NaN, 4_000_000)).toEqual({ pct: -100, direction: 'down' });
+    expect(formatDelta(4_000_000, -5)).toEqual({ pct: null, direction: 'up' });
   });
 });
 
@@ -150,7 +193,15 @@ describe('fetchLeaderboard', () => {
 
   test('GETs the period-scoped URL with the bearer token and returns the body', async () => {
     getAccessTokenMock.mockResolvedValueOnce('tok-123');
-    const payload = { period: 'week', entries: [], self: null };
+    const payload = {
+      period: 'week',
+      scope: 'all',
+      department: null,
+      availableDepartments: [],
+      entries: [],
+      self: null,
+      selfCompare: { thisWeekMs: 0, prevWeekMs: 0 },
+    };
     const fetchSpy = vi.fn(
       async (_url: string, _init?: RequestInit) =>
         new Response(JSON.stringify(payload), { status: 200 }),
@@ -161,10 +212,33 @@ describe('fetchLeaderboard', () => {
     expect(res).toEqual(payload);
 
     const [url, init] = fetchSpy.mock.calls[0]!;
-    expect(url).toBe('/api/reading-leaderboard?period=week');
+    // Defaults to scope=all; no department param when not a dept board.
+    expect(url).toBe('/api/reading-leaderboard?period=week&scope=all');
     expect(init?.method).toBe('GET');
     const headers = init?.headers as Record<string, string>;
     expect(headers['Authorization']).toBe('Bearer tok-123');
+  });
+
+  test('appends scope=dept + department for a department board', async () => {
+    getAccessTokenMock.mockResolvedValueOnce('tok-123');
+    const payload = {
+      period: 'week',
+      scope: 'dept',
+      department: 'ENG',
+      availableDepartments: ['ENG'],
+      entries: [],
+      self: null,
+      selfCompare: { thisWeekMs: 0, prevWeekMs: 0 },
+    };
+    const fetchSpy = vi.fn(
+      async (_url: string, _init?: RequestInit) =>
+        new Response(JSON.stringify(payload), { status: 200 }),
+    );
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+
+    await fetchLeaderboard('week', 'dept', 'ENG');
+    const [url] = fetchSpy.mock.calls[0]!;
+    expect(url).toBe('/api/reading-leaderboard?period=week&scope=dept&department=ENG');
   });
 
   test('throws on a non-ok response', async () => {

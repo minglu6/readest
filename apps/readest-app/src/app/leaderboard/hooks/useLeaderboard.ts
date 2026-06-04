@@ -3,6 +3,7 @@ import {
   fetchLeaderboard,
   type LeaderboardPeriod,
   type LeaderboardResponse,
+  type LeaderboardScope,
 } from '@/libs/leaderboard';
 
 interface UseLeaderboardResult {
@@ -13,12 +14,19 @@ interface UseLeaderboardResult {
 }
 
 /**
- * Fetches a leaderboard board for the given `period` and re-fetches when the
- * period (week/all) changes. Keeps the previous board visible while a new one
- * loads to avoid a flash of empty state on the tab switch — only the first load
- * shows the full-screen spinner.
+ * Fetches a leaderboard board for the given `period` / `scope` / `department`
+ * and re-fetches whenever any of them changes. Keeps the previous board visible
+ * while a new one loads to avoid a flash of empty state on a tab/scope switch —
+ * only the first load shows the full-screen spinner.
+ *
+ * `department` is only meaningful when `scope === 'dept'`; it's ignored by the
+ * API for the global board, so passing it through harmlessly is fine.
  */
-export const useLeaderboard = (period: LeaderboardPeriod): UseLeaderboardResult => {
+export const useLeaderboard = (
+  period: LeaderboardPeriod,
+  scope: LeaderboardScope = 'all',
+  department?: string,
+): UseLeaderboardResult => {
   const [data, setData] = useState<LeaderboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -30,7 +38,7 @@ export const useLeaderboard = (period: LeaderboardPeriod): UseLeaderboardResult 
     let cancelled = false;
     setLoading(true);
     setError(false);
-    fetchLeaderboard(period)
+    fetchLeaderboard(period, scope, scope === 'dept' ? department : undefined)
       .then((res) => {
         if (cancelled) return;
         setData(res);
@@ -47,7 +55,7 @@ export const useLeaderboard = (period: LeaderboardPeriod): UseLeaderboardResult 
     return () => {
       cancelled = true;
     };
-  }, [period, reloadKey]);
+  }, [period, scope, department, reloadKey]);
 
   return { data, loading, error, reload };
 };
