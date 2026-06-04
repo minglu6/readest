@@ -46,6 +46,16 @@ interface Props {
   initialCollections?: SerializedCollection[];
   /** bookId -> collectionIds[] membership map (for filtering + card chips). */
   collectionIdsByBook?: Record<string, string[]>;
+  /**
+   * May the current user run book-write actions (上传/编辑/删除书)? Derived
+   * server-side from `canManageBooks(user)` (SUPER_ADMIN-only) and passed as a
+   * plain boolean — the client never sees the full user. `false` hides the
+   * actions the API would 403; curation actions (书单/加入书单/筛选) stay visible for
+   * every viewer (CURATOR + SUPER_ADMIN). Defaults to `false` so a missing prop
+   * fails closed rather than exposing a write button. Pure UI tier; the API is
+   * the real gate.
+   */
+  canManageBooks?: boolean;
 }
 
 // Grid-friendly page size — the WeChat-Reading-style dense grid runs up to 10
@@ -60,6 +70,7 @@ export default function BooksListClient({
   initialBooks,
   initialCollections = [],
   collectionIdsByBook = {},
+  canManageBooks = false,
 }: Props) {
   const router = useRouter();
   const [search, setSearch] = useState('');
@@ -276,6 +287,11 @@ export default function BooksListClient({
       <header className='space-y-2'>
         <h1 className='text-heading-2 text-text-primary'>书目列表</h1>
         <p className='text-body-sm text-text-secondary'>共 {initialBooks.length} 条记录。</p>
+        {/* Curator-mode hint — only when the viewer can't manage书目, so they
+            know up-front their scope is策展 (书单/精选) rather than catalog入库. */}
+        {canManageBooks ? null : (
+          <p className='text-caption text-text-tip'>{COLLECTION_LABELS.curatorModeHint}</p>
+        )}
       </header>
 
       {/* Upload success banner — explicit, dismissible "上传成功" signal that
@@ -392,9 +408,13 @@ export default function BooksListClient({
             </label>
           ) : null}
         </div>
-        <Button variant='primary' onClick={() => setUploadOpen(true)}>
-          新增
-        </Button>
+        {/* 新增 (upload书目) — book-write action, SUPER_ADMIN-only. Hidden for a
+            CURATOR so they never click into a 403. */}
+        {canManageBooks ? (
+          <Button variant='primary' onClick={() => setUploadOpen(true)}>
+            新增
+          </Button>
+        ) : null}
       </section>
 
       {/* Card grid — replaces the SGTP table. Empty state when there's nothing
@@ -427,6 +447,9 @@ export default function BooksListClient({
               coverUrl={b.coverUrl}
               collections={cardCollectionsFor(b.id)}
               selected={selectedBookIds.has(b.id)}
+              // Gates the card's 编辑 menu item — a book-write action the API
+              // restricts to SUPER_ADMIN. 详情/下载/加入书单 (read + curation) stay.
+              canManageBooks={canManageBooks}
               onToggleSelect={() => toggleRow(b.id)}
               onEdit={() => setEditingBook(b)}
               onAddToCollection={() => setBulkAdd({ bookIds: [b.id] })}

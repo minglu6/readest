@@ -41,6 +41,13 @@ export interface BookCardProps {
   /** 书单 this book belongs to (already resolved id → name). */
   collections: BookCardCollection[];
   selected: boolean;
+  /**
+   * May the viewer run book-write actions? When `false` (a CURATOR) the 编辑
+   * menu item is hidden — editing书目 metadata is SUPER_ADMIN-only on the API,
+   * so we never offer a button that would 403. 详情/下载/加入书单 stay regardless
+   * (read + curation). Defaults to `false` so the card fails closed.
+   */
+  canManageBooks?: boolean;
   onToggleSelect: () => void;
   /** Open the edit drawer for this book (incl. 书单 membership). */
   onEdit: () => void;
@@ -56,6 +63,7 @@ export default function BookCard({
   coverUrl,
   collections,
   selected,
+  canManageBooks = false,
   onToggleSelect,
   onEdit,
   onAddToCollection,
@@ -171,18 +179,22 @@ export default function BookCard({
                 <DownloadIcon width={16} height={16} />
                 下载
               </a>
-              <button
-                type='button'
-                role='menuitem'
-                onClick={() => {
-                  setMenuOpen(false);
-                  onEdit();
-                }}
-                className='text-body-sm text-text-primary flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-[#F9F9FB]'
-              >
-                <EditIcon width={16} height={16} />
-                编辑
-              </button>
+              {/* 编辑 (write书目 metadata) — SUPER_ADMIN-only. Hidden for a
+                  CURATOR; 详情/下载/加入书单 below stay (read + curation). */}
+              {canManageBooks ? (
+                <button
+                  type='button'
+                  role='menuitem'
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onEdit();
+                  }}
+                  className='text-body-sm text-text-primary flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-[#F9F9FB]'
+                >
+                  <EditIcon width={16} height={16} />
+                  编辑
+                </button>
+              ) : null}
               <button
                 type='button'
                 role='menuitem'

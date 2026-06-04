@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import BooksListClient from '../../app/books/BooksListClient';
 import type { SerializedBook, SerializedCollection } from '../../app/books/page';
-import { getSecrecyLabel } from '../../libs/business';
+import { COLLECTION_LABELS, getSecrecyLabel } from '../../libs/business';
 
 // Mock the cover extractor so the automatic backfill is deterministic — the
 // real `extractCoverWithTimeout` would dynamically import pdfjs and try to
@@ -72,7 +72,7 @@ function makeBook(overrides: Partial<SerializedBook> & { id: string }): Serializ
 
 describe('<BooksListClient /> card grid', () => {
   it('renders the heading + core filter / action landmarks', () => {
-    render(<BooksListClient initialBooks={[]} />);
+    render(<BooksListClient initialBooks={[]} canManageBooks />);
     expect(screen.getByRole('heading', { name: '书目列表' })).toBeTruthy();
     expect(screen.getByPlaceholderText('搜索标题…')).toBeTruthy();
     expect(screen.getByRole('button', { name: '重置' })).toBeTruthy();
@@ -203,7 +203,7 @@ describe('<BooksListClient /> card grid', () => {
   });
 
   it('clicking "新增" opens the upload drawer', () => {
-    render(<BooksListClient initialBooks={[]} />);
+    render(<BooksListClient initialBooks={[]} canManageBooks />);
     expect(screen.queryByRole('dialog', { name: '上传书目' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '新增' }));
     expect(screen.getByRole('dialog', { name: '上传书目' })).toBeTruthy();
@@ -211,7 +211,7 @@ describe('<BooksListClient /> card grid', () => {
 
   it('opens the edit drawer from a card menu', () => {
     const book = makeBook({ id: 'aaa', title: 'Pickme', author: '某作者' });
-    render(<BooksListClient initialBooks={[book]} />);
+    render(<BooksListClient initialBooks={[book]} canManageBooks />);
     fireEvent.click(screen.getByRole('button', { name: 'Pickme 操作' }));
     fireEvent.click(screen.getByRole('menuitem', { name: '编辑' }));
     expect(screen.getByRole('dialog', { name: '编辑书目' })).toBeTruthy();
@@ -221,6 +221,75 @@ describe('<BooksListClient /> card grid', () => {
     const book = makeBook({ id: 'a', title: 'X', coverKey: null });
     render(<BooksListClient initialBooks={[book]} />);
     expect(screen.queryByRole('button', { name: /生成封面/ })).toBeNull();
+  });
+});
+
+describe('<BooksListClient /> role gating (CURATOR vs SUPER_ADMIN)', () => {
+  const collections: SerializedCollection[] = [
+    { id: 'c1', name: '曹老师书单', description: null, isFeatured: false, bookCount: 1 },
+  ];
+
+  it('CURATOR (canManageBooks=false): hides 新增 + card 编辑, keeps curation actions', () => {
+    const book = makeBook({ id: 'aaa', title: 'Pickme' });
+    render(
+      <BooksListClient
+        initialBooks={[book]}
+        initialCollections={collections}
+        collectionIdsByBook={{ aaa: ['c1'] }}
+        canManageBooks={false}
+      />,
+    );
+
+    // Book-write actions are gone — no 新增 (upload) button.
+    expect(screen.queryByRole('button', { name: '新增' })).toBeNull();
+
+    // Card ⋯ menu: no 编辑 (book-write), but 详情/下载/加入书单 (read + curation) stay.
+    fireEvent.click(screen.getByRole('button', { name: 'Pickme 操作' }));
+    expect(screen.queryByRole('menuitem', { name: '编辑' })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: '详情' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: '下载' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: '加入书单' })).toBeTruthy();
+
+    // Curation actions remain available to the CURATOR.
+    expect(screen.getByRole('button', { name: /新建书单/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /曹老师书单/ })).toBeTruthy();
+    // The 策展模式 scope hint is surfaced for the CURATOR.
+    expect(screen.getByText(COLLECTION_LABELS.curatorModeHint)).toBeTruthy();
+  });
+
+  it('CURATOR still gets the bulk 加入书单 action after selecting a card', () => {
+    const book = makeBook({ id: 'aaa', title: 'Pickme' });
+    render(
+      <BooksListClient
+        initialBooks={[book]}
+        initialCollections={collections}
+        canManageBooks={false}
+      />,
+    );
+    fireEvent.click(screen.getByLabelText('选择 Pickme'));
+    expect(screen.getByText('已选 1')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '加入书单' })).toBeTruthy();
+  });
+
+  it('SUPER_ADMIN (canManageBooks=true): 新增 + card 编辑 are present (regression)', () => {
+    const book = makeBook({ id: 'aaa', title: 'Pickme' });
+    render(
+      <BooksListClient
+        initialBooks={[book]}
+        initialCollections={collections}
+        collectionIdsByBook={{ aaa: ['c1'] }}
+        canManageBooks
+      />,
+    );
+
+    // Both book-write affordances are present.
+    expect(screen.getByRole('button', { name: '新增' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Pickme 操作' }));
+    expect(screen.getByRole('menuitem', { name: '编辑' })).toBeTruthy();
+
+    // Curation actions present too, and no 策展模式 hint for SUPER_ADMIN.
+    expect(screen.getByRole('button', { name: /新建书单/ })).toBeTruthy();
+    expect(screen.queryByText(COLLECTION_LABELS.curatorModeHint)).toBeNull();
   });
 });
 

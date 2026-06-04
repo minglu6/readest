@@ -128,6 +128,13 @@ export const COLLECTION_LABELS = {
   noCollections: '暂无书单',
   /** Count suffix, e.g. "12 本". */
   bookCountUnit: '本',
+  /**
+   * Role-mode hint shown to a CURATOR on the books page. They can run the
+   * curation surface (书单/精选/成员) but the catalog write actions (上传/编辑书) are
+   * SUPER_ADMIN-only, so we surface that scope up-front instead of letting them
+   * hunt for a hidden button.
+   */
+  curatorModeHint: '策展模式：可管理书单与精选，书目录入需管理员',
 } as const;
 
 /**

@@ -31,6 +31,7 @@ import { headers } from 'next/headers';
 import { getDb } from '@/db/client';
 import {
   canCurate,
+  canManageBooks,
   filterBooksForUser,
   resolveUserFromRequest,
   type BookWithMetadata,
@@ -81,6 +82,14 @@ export default async function BooksPage() {
       </main>
     );
   }
+
+  // Role-capability flag for the client shell. We deliberately ship only this
+  // boolean (not the whole `user`) so the browser bundle learns the minimum:
+  // whether to render the book-write actions (新增/编辑/删除书) that the API gates
+  // SUPER_ADMIN-only. A CURATOR gets `false` → those buttons never render, so
+  // they can't click into a guaranteed 403. This is the UI tier of a
+  // defence-in-depth gate; the API stays the fail-closed source of truth.
+  const userCanManageBooks = canManageBooks(user);
 
   const { db } = getDb();
   const [allBooksRaw, collectionsWithCounts, memberships] = await Promise.all([
@@ -149,6 +158,7 @@ export default async function BooksPage() {
       initialBooks={initialBooks}
       initialCollections={initialCollections}
       collectionIdsByBook={collectionIdsByBook}
+      canManageBooks={userCanManageBooks}
     />
   );
 }
