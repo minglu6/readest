@@ -28,9 +28,15 @@ interface BooksGridProps {
   bookKeys: string[];
   onCloseBook: (bookKey: string) => void;
   onGoToLibrary: () => void;
+  onGoToShelf: () => void;
 }
 
-const BooksGrid: React.FC<BooksGridProps> = ({ bookKeys, onCloseBook, onGoToLibrary }) => {
+const BooksGrid: React.FC<BooksGridProps> = ({
+  bookKeys,
+  onCloseBook,
+  onGoToLibrary,
+  onGoToShelf,
+}) => {
   const _ = useTranslation();
   const { appService } = useEnv();
   const { getConfig, getBookData } = useBookDataStore();
@@ -128,6 +134,7 @@ const BooksGrid: React.FC<BooksGridProps> = ({ bookKeys, onCloseBook, onGoToLibr
               isHoveredAnim={bookKeys.length > 2}
               onCloseBook={onCloseBook}
               onGoToLibrary={onGoToLibrary}
+              onGoToShelf={onGoToShelf}
               onDropdownOpenChange={(isOpen) => setDropdownOpenBook(isOpen ? bookKey : '')}
             />
             <FoliateViewer

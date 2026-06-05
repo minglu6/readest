@@ -238,6 +238,10 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
     navigateToLibrary(router, '', undefined, true);
   };
 
+  const navigateBackToShelf = () => {
+    navigateToLibrary(router, 'shelf=1', undefined, true);
+  };
+
   const saveSettingsAndGoToLibrary = () => {
     saveSettings(envConfig, settings);
     navigateBackToLibrary();
@@ -286,13 +290,16 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
     resolve();
   };
 
-  const handleCloseBooksToLibrary = async () => {
+  // Shared active-close-to-X flow: prompt add-to-shelf, tear down the open
+  // book(s), then run `navigate` (书库 home or 书架). The Tauri non-main-window
+  // path closes the window and ensures the main library window instead.
+  const handleCloseBooksAndNavigate = async (navigate: () => void) => {
     await maybePromptAddToShelf();
     handleCloseBooks();
     if (isTauriAppPlatform()) {
       const currentWindow = getCurrentWindow();
       if (currentWindow.label === 'main') {
-        navigateBackToLibrary();
+        navigate();
       } else {
         if (appService) {
           await ensureMainLibraryWindow(appService);
@@ -300,9 +307,12 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
         currentWindow.close();
       }
     } else {
-      navigateBackToLibrary();
+      navigate();
     }
   };
+
+  const handleCloseBooksToLibrary = () => handleCloseBooksAndNavigate(navigateBackToLibrary);
+  const handleCloseBooksToShelf = () => handleCloseBooksAndNavigate(navigateBackToShelf);
 
   const handleCloseBook = async (bookKey: string) => {
     // Active close via the header close button — prompt for the shelf first
@@ -351,6 +361,7 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
         bookKeys={bookKeys}
         onCloseBook={handleCloseBook}
         onGoToLibrary={handleCloseBooksToLibrary}
+        onGoToShelf={handleCloseBooksToShelf}
       />
       {isSettingsDialogOpen && <SettingsDialog bookKey={settingsDialogBookKey} />}
       <Notebook />

@@ -1,12 +1,14 @@
 import clsx from 'clsx';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { PiDotsThreeVerticalBold } from 'react-icons/pi';
+import { PiBooks, PiDotsThreeVerticalBold } from 'react-icons/pi';
+import { MdLibraryAdd, MdLibraryAddCheck } from 'react-icons/md';
 import { VscLibrary } from 'react-icons/vsc';
 
 import { Insets } from '@/types/misc';
 import { useEnv } from '@/context/EnvContext';
 import { useThemeStore } from '@/store/themeStore';
 import { useReaderStore } from '@/store/readerStore';
+import { useLibraryStore } from '@/store/libraryStore';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useSidebarStore } from '@/store/sidebarStore';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -41,6 +43,7 @@ interface HeaderBarProps {
   screenInsets: Insets;
   onCloseBook: (bookKey: string) => void;
   onGoToLibrary: () => void;
+  onGoToShelf: () => void;
   onDropdownOpenChange?: (isOpen: boolean) => void;
 }
 
@@ -53,6 +56,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
   screenInsets,
   onCloseBook,
   onGoToLibrary,
+  onGoToShelf,
   onDropdownOpenChange,
 }) => {
   const _ = useTranslation();
@@ -65,6 +69,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
   const { isSideBarVisible, getIsSideBarVisible } = useSidebarStore();
   const { getView, getViewSettings, setHoveredBookKey } = useReaderStore();
   const { getBookData, getConfig } = useBookDataStore();
+  const { setBookOnShelf } = useLibraryStore();
   const viewSettings = getViewSettings(bookKey);
   const bookData = getBookData(bookKey);
   const bookConfig = getConfig(bookKey);
@@ -74,6 +79,21 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isMetaHashDialogOpen, setIsMetaHashDialogOpen] = useState(false);
   const [headerWidth, setHeaderWidth] = useState(0);
+
+  // "加入书架" (weread-style) — toggle the open book on/off the user's shelf
+  // straight from the reader header. Seeded from the book's `addedToShelfAt`,
+  // optimistic on tap, persisted via setBookOnShelf (which also syncs).
+  const shelfBook = bookData?.book;
+  const [onShelf, setOnShelf] = useState(() => !!shelfBook?.addedToShelfAt);
+  useEffect(() => {
+    setOnShelf(!!shelfBook?.addedToShelfAt);
+  }, [shelfBook?.addedToShelfAt]);
+  const handleToggleShelf = () => {
+    if (!shelfBook) return;
+    const next = !onShelf;
+    setOnShelf(next);
+    void setBookOnShelf(envConfig, shelfBook, next, Date.now()).catch(() => setOnShelf(!next));
+  };
   const view = getView(bookKey);
   const iconSize16 = useResponsiveSize(16);
   const iconSize18 = useResponsiveSize(18);
@@ -221,6 +241,30 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
             >
               <VscLibrary size={iconSize18} className='fill-base-content' />
             </button>
+            {/* 我的书架 — jump to the dedicated shelf view (?shelf=1), weread-style. */}
+            <button
+              title={_('My Shelf')}
+              className='btn btn-ghost hidden h-8 min-h-8 w-8 p-0 sm:flex'
+              onClick={onGoToShelf}
+            >
+              <PiBooks size={iconSize18} className='fill-base-content' />
+            </button>
+            {/* 加入书架 — toggle the current book on/off the shelf. The glyph
+                (add vs added-check) carries the state, so it reads on e-ink. */}
+            {shelfBook && (
+              <button
+                title={onShelf ? _('On Shelf') : _('Add to Shelf')}
+                aria-pressed={onShelf}
+                className='btn btn-ghost hidden h-8 min-h-8 w-8 p-0 sm:flex'
+                onClick={handleToggleShelf}
+              >
+                {onShelf ? (
+                  <MdLibraryAddCheck size={iconSize18} className='fill-primary' />
+                ) : (
+                  <MdLibraryAdd size={iconSize18} className='fill-base-content' />
+                )}
+              </button>
+            )}
             <BookmarkToggler bookKey={bookKey} />
             <TranslationToggler bookKey={bookKey} />
           </div>
