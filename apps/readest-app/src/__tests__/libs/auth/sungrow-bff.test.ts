@@ -43,6 +43,18 @@ describe('callParseJwt', () => {
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
+  test('extracts the Chinese display name from the top-level `username` field', async () => {
+    mockFetchOnce({ userCode: 'luming2', userNo: '10041885', locale: 'zh_CN', username: '卢明' });
+    const result = await callParseJwt(ENV, 'access-token-1');
+    expect(result).toEqual({
+      userCode: 'luming2',
+      userNo: '10041885',
+      locale: 'zh_CN',
+      username: '卢明',
+    });
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
   test('logs structured warn for iSungrow business-error envelope (HTTP 200 + {code,message,requestid})', async () => {
     // This is the exact shape SIT returned that cost us ~5 rounds of debugging:
     //   HTTP 200 with body `{code:'error', message:'此token已过期!', requestid:'...'}`

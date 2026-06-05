@@ -13,6 +13,8 @@ export interface Identity {
   userNo: string;
   locale: string;
   id: string;
+  /** Chinese display name from iSungrow SSO (`username`, e.g. "卢明"). */
+  username?: string;
 }
 
 export interface TokenBundle {

@@ -68,6 +68,12 @@ export interface SungrowJwtResponse {
   userCode: string;
   userNo: string;
   locale: string;
+  /**
+   * Chinese display name — iSungrow's top-level `username` field (e.g. "卢明").
+   * Optional: some identities may omit it, so the display layer falls back to
+   * `userCode` when it is absent.
+   */
+  username?: string;
 }
 
 const isStringRecord = (value: unknown): value is Record<string, unknown> =>
@@ -93,7 +99,12 @@ export const parseJwtResponse = (raw: unknown): SungrowJwtResponse | null => {
   if (!isStringRecord(raw)) return null;
   const { userCode, userNo, locale } = raw;
   if (!isString(userCode) || !isString(userNo) || !isString(locale)) return null;
-  return { userCode, userNo, locale };
+  // iSungrow carries the Chinese display name in the top-level `username` field
+  // (verified against the test SSO parseJwt response). Keep it optional so a
+  // missing/blank name degrades to a userCode fallback at the display layer.
+  const username =
+    isString(raw['username']) && raw['username'].length > 0 ? raw['username'] : undefined;
+  return { userCode, userNo, locale, username };
 };
 
 /**
@@ -237,6 +248,7 @@ export interface SungrowSessionPayload {
     userNo: string;
     locale: string;
     id: string;
+    username?: string;
   };
 }
 
@@ -258,6 +270,7 @@ export const buildSessionResponse = (
       userNo: identity.userNo,
       locale: identity.locale,
       id: identity.userCode,
+      username: identity.username,
     },
   };
 };

@@ -40,6 +40,13 @@ export type UserPermissions = {
   /** ['*'] = company-wide */
   departments: string[];
   maxSecrecy: SecrecyLevel;
+  /**
+   * Chinese display name from the SSO identity cookie (`username`, e.g. "卢明").
+   * Sourced from `sso-user`, NOT `admin_users` (which has no name column), so it
+   * is only present on the SSO path; mock users and name-less identities leave
+   * it undefined and the UI falls back to `userCode`.
+   */
+  displayName?: string;
 };
 
 /**
@@ -233,7 +240,7 @@ const isString = (value: unknown): value is string => typeof value === 'string';
  */
 function readSsoUserCookie(
   cookieHeader: string | null,
-): { userNo: string; userCode: string } | null {
+): { userNo: string; userCode: string; username?: string } | null {
   const raw = readCookieFromHeader(cookieHeader, COOKIE_USER);
   if (!raw) return null;
   try {
@@ -243,7 +250,8 @@ function readSsoUserCookie(
     const userNo = parsed['userNo'];
     const userCode = parsed['userCode'];
     if (!isString(userNo) || !isString(userCode)) return null;
-    return { userNo, userCode };
+    const username = isString(parsed['username']) ? parsed['username'] : undefined;
+    return { userNo, userCode, username };
   } catch {
     return null;
   }
@@ -272,7 +280,10 @@ export async function resolveUserFromRequest(
     const identity = readSsoUserCookie(cookieHeader);
     if (identity) {
       const perms = await getUserPermissionsByUserNo(identity.userNo, options);
-      if (perms) return perms;
+      // The Chinese display name lives only in the SSO identity cookie (the
+      // admin_users row has no name column), so graft it onto the resolved
+      // perms for the top-bar display. Absent name → fall back to userCode.
+      if (perms) return identity.username ? { ...perms, displayName: identity.username } : perms;
     }
     // SSO cookie present but the user is not in admin_users — treat as no
     // admin auth (the SSO user successfully logged in but isn't authorised

@@ -30,11 +30,13 @@ const parseBffSession = (raw: unknown): AuthSession | null => {
   const { userCode, userNo, locale } = identity;
   if (!isString(userCode) || !isString(userNo) || !isString(locale)) return null;
   const id = isString(identity['id']) ? identity['id'] : userCode;
+  const username = isString(identity['username']) ? identity['username'] : undefined;
   const parsedIdentity: Identity = {
     userCode,
     userNo,
     locale,
     id,
+    username,
   };
   return {
     identity: parsedIdentity,
@@ -70,7 +72,8 @@ const readPersisted = (): AuthSession | null => {
     const userNo = isString(parsed['userNo']) ? parsed['userNo'] : '';
     const locale = isString(parsed['locale']) ? parsed['locale'] : 'zh_CN';
     const id = isString(parsed['id']) ? parsed['id'] : userCode;
-    const identity: Identity = { userCode, userNo, locale, id };
+    const username = isString(parsed['username']) ? parsed['username'] : undefined;
+    const identity: Identity = { userCode, userNo, locale, id, username };
     return {
       identity,
       tokens: { accessToken, refreshToken, expiresAt: 0 },

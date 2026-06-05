@@ -87,11 +87,11 @@ const ProfilePage = () => {
     );
   }
 
-  // Post-Supabase: iSungrow SSO Identity has `userCode` (login name) +
-  // `userNo` (employee number) but no avatar URL, full name, or email.
-  // We surface the userCode as the headline and userNo as the secondary line
-  // so the profile page still has identifying info to display.
-  const userDisplayName = user?.userCode ?? '-';
+  // Post-Supabase: iSungrow SSO Identity has `username` (Chinese name, e.g.
+  // "卢明"), `userCode` (login name) + `userNo` (employee number) but no avatar
+  // URL or email. Prefer the Chinese name as the headline (fall back to the
+  // userCode when the SSO identity omits it) and userNo as the secondary line.
+  const userDisplayName = user?.username || user?.userCode || '-';
   const userSecondaryLine = user?.userNo ?? '';
 
   return (

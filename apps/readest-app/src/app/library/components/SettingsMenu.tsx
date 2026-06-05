@@ -269,10 +269,11 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onPullLibrary, setIsDropdow
     setIsDropdownOpen?.(false);
   };
 
-  // Post-Supabase: Identity from iSungrow SSO carries `userCode` (login name)
-  // but no avatar URL or full name. Display the userCode in the "Logged in as"
-  // chip and fall back to the default icon for the avatar slot.
-  const userDisplayName = user?.userCode ?? null;
+  // Post-Supabase: Identity from iSungrow SSO carries `username` (Chinese name,
+  // e.g. "卢明") + `userCode` (login name) but no avatar URL. Prefer the Chinese
+  // name in the "Logged in as" chip (fall back to userCode when absent) and use
+  // the default icon for the avatar slot.
+  const userDisplayName = user?.username || user?.userCode || null;
   const themeModeLabel =
     themeMode === 'dark'
       ? _('Dark Mode')

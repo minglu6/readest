@@ -114,6 +114,27 @@ describe('resolveUserFromRequest — SSO cookie path', () => {
     expect(user?.maxSecrecy).toBe(3);
   });
 
+  test('SSO sso-user `username` surfaces as displayName (Chinese name)', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const dbOverride = stubDb({ byUserNo: { '10041885': SAMPLE_ROW } });
+    const userJson = encodeURIComponent(
+      JSON.stringify({
+        userCode: 'luming2',
+        userNo: '10041885',
+        locale: 'zh_CN',
+        id: 'luming2',
+        username: '卢明',
+      }),
+    );
+    const req = new Request('http://localhost/books', {
+      headers: { cookie: `sso-access-token=ACCESS; sso-user=${userJson}` },
+    });
+    const user = await resolveUserFromRequest(req, { dbOverride });
+    // The admin_users row keys on userNo, so userCode comes from the DB row;
+    // the Chinese name is grafted from the cookie identity for display.
+    expect(user?.displayName).toBe('卢明');
+  });
+
   test('production: SSO cookie present but userNo not in admin_users → null', async () => {
     vi.stubEnv('NODE_ENV', 'production');
     const dbOverride = stubDb({ byUserNo: {} });

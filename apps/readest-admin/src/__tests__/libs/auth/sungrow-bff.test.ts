@@ -82,6 +82,17 @@ describe('callParseJwt', () => {
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
+  test('extracts the Chinese display name from the top-level `username` field', async () => {
+    mockFetchOnce({ userCode: 'luming2', userNo: '10041885', locale: 'zh_CN', username: '卢明' });
+    const result = await callParseJwt(ENV, 'access-token-x');
+    expect(result).toEqual({
+      userCode: 'luming2',
+      userNo: '10041885',
+      locale: 'zh_CN',
+      username: '卢明',
+    });
+  });
+
   test('returns null and warns on the expired-token envelope', async () => {
     mockFetchOnce({ code: 'error', message: '此token已过期!', requestid: 'req-2' });
     const result = await callParseJwt(ENV, 'expired-token');
@@ -106,6 +117,19 @@ describe('buildSessionResponse', () => {
       userNo: '10041885',
       locale: 'zh_CN',
       id: 'lightmanlu',
+    });
+  });
+
+  test('carries the Chinese display name (username) into the identity', () => {
+    const tokens = { access_token: 'a', refresh_token: 'r', expires_in: 60 };
+    const identity = { userCode: 'luming2', userNo: '10041885', locale: 'zh_CN', username: '卢明' };
+    const payload = buildSessionResponse(tokens, identity);
+    expect(payload.identity).toEqual({
+      userCode: 'luming2',
+      userNo: '10041885',
+      locale: 'zh_CN',
+      id: 'luming2',
+      username: '卢明',
     });
   });
 });

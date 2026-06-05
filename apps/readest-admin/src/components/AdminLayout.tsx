@@ -36,11 +36,17 @@ export interface AdminLayoutProps {
   children: ReactNode;
 }
 
-async function readCurrentUserCode(): Promise<string> {
+async function readCurrentUser(): Promise<{ userCode: string; displayName: string }> {
   const h = await headers();
   const request = new Request('http://localhost/_layout', { headers: h });
   const user = await resolveUserFromRequest(request);
-  return user?.userCode ?? '';
+  // `userCode` drives the mock-switcher gate (`isMockUserCode`); `displayName`
+  // is the human label shown in the top bar — the SSO Chinese name (卢明) when
+  // present, otherwise the userCode.
+  return {
+    userCode: user?.userCode ?? '',
+    displayName: user?.displayName || user?.userCode || '',
+  };
 }
 
 /**
@@ -64,10 +70,10 @@ export default async function AdminLayout({ children }: AdminLayoutProps) {
   if (await isAuthPath()) {
     return <div className='bg-background min-h-screen'>{children}</div>;
   }
-  const currentUser = await readCurrentUserCode();
+  const { userCode: currentUser, displayName } = await readCurrentUser();
   const devAuth = isDevAuthAllowed();
   // The mock-user switcher is for swapping a MOCK identity (admin/alice/bob/
-  // carol). When a REAL SSO user is logged in (even in dev) — e.g. `lightmanlu`
+  // carol). When a REAL SSO user is logged in (even in dev) — e.g. `luming2`
   // logging in via the test SSO — show the static current-user display (like
   // production) instead of the mock dropdown. Empty/unknown → keep the switcher
   // so the dev fallback still lets you pick a mock user.
@@ -85,7 +91,7 @@ export default async function AdminLayout({ children }: AdminLayoutProps) {
         ) : (
           <div className='inline-flex items-center gap-2'>
             <span className='text-body-sm text-text-secondary'>当前用户</span>
-            <span className='text-body-sm text-text-primary'>{currentUser || '—'}</span>
+            <span className='text-body-sm text-text-primary'>{displayName || '—'}</span>
             <LogoutButton />
           </div>
         )}
