@@ -456,7 +456,7 @@ const TagChip: React.FC<TagChipProps> = ({ tag, onSelect, t }) => (
  * RTL-safe; e-ink gets the same grid.
  */
 const CoverGrid: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className='grid grid-cols-[repeat(auto-fit,minmax(6.5rem,8rem))] gap-x-4 gap-y-6'>
+  <div className='grid grid-cols-[repeat(auto-fit,minmax(7.5rem,9rem))] gap-x-3 gap-y-5'>
     {children}
   </div>
 );
@@ -476,7 +476,17 @@ const CompactBookCard: React.FC<CompactBookCardProps> = ({ book, onOpenBook, pro
     // (cover, then title + author below), so "Continue Reading" sits in the same
     // visual rhythm instead of as bulky horizontal cards. A slim progress line
     // under the author keeps the in-progress signal without dominating the card.
-    <div className='flex w-full flex-col'>
+    <div
+      className={clsx(
+        'flex w-full flex-col',
+        // Light "floating card" surface (weread-style) so each book lifts off the
+        // page — soft white fill + hairline + small shadow + rounded. e-ink swaps
+        // to its own 1px border via eink-bordered. The cover keeps its normal
+        // book size; the card just frames it.
+        'eink-bordered border-base-200/70 bg-base-100/75 rounded-xl border p-2.5',
+        'not-eink:shadow-sm not-eink:hover:shadow-md transition-shadow duration-150',
+      )}
+    >
       <button
         type='button'
         onClick={() => onOpenBook(book)}
@@ -533,7 +543,17 @@ const LargeBookCard: React.FC<LargeBookCardProps> = ({ book, onOpenBook, onShowD
   return (
     // Fills its auto-fit grid column so covers stay at one consistent scale across
     // the page (weread-style), centered as a group when the shelf is half-full.
-    <div className='flex w-full flex-col'>
+    <div
+      className={clsx(
+        'flex w-full flex-col',
+        // Light "floating card" surface (weread-style) so each book lifts off the
+        // page — soft white fill + hairline + small shadow + rounded. e-ink swaps
+        // to its own 1px border via eink-bordered. The cover keeps its normal
+        // book size; the card just frames it.
+        'eink-bordered border-base-200/70 bg-base-100/75 rounded-xl border p-2.5',
+        'not-eink:shadow-sm not-eink:hover:shadow-md transition-shadow duration-150',
+      )}
+    >
       <button
         type='button'
         onClick={() => onOpenBook(book)}
