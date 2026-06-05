@@ -375,6 +375,12 @@ export async function importBook(
       // private "lock" badge + personal cloud-upload affordance (see
       // Book.isUserImported).
       isUserImported: true,
+      // A user's own imported book IS their book, so it lands on their personal
+      // shelf (书架) immediately — importing from the shelf view then actually
+      // shows it there, and there's no need to read it and accept the "add to
+      // shelf?" prompt first (`shouldPromptAddToShelf` skips it since
+      // addedToShelfAt is already set). Transient previews are excluded.
+      addedToShelfAt: transient ? undefined : Date.now(),
     };
     // update series info from metadata
     if (book.metadata?.belongsTo?.series) {
