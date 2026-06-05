@@ -146,7 +146,7 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
       {showContinueReading && (
         <Section title={_('Continue Reading')} action={shelfLink}>
           {continueReading.length > 0 ? (
-            <ContinueGrid>
+            <CoverGrid>
               {continueReading.map((book) => (
                 <CompactBookCard
                   key={book.hash}
@@ -155,7 +155,7 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
                   progressLabel={formatProgress(book)}
                 />
               ))}
-            </ContinueGrid>
+            </CoverGrid>
           ) : (
             <p className='text-base-content/55 text-sm leading-relaxed'>
               {_('No books in progress yet. Open a book to start reading.')}
@@ -461,19 +461,6 @@ const CoverGrid: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   </div>
 );
 
-/**
- * Spacious grid for the Continue Reading horizontal cards (weread-style): wide
- * cards that pack a few per row with generous gaps, LEFT-ALIGNED inside the
- * centered column. `auto-fill` (not auto-fit) keeps each card a steady width and
- * leaves empty tracks on the right rather than stretching 2–3 cards across the
- * whole row. RTL-safe; e-ink gets the same grid.
- */
-const ContinueGrid: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className='grid grid-cols-[repeat(auto-fill,minmax(16rem,20rem))] gap-4 sm:gap-5'>
-    {children}
-  </div>
-);
-
 interface CompactBookCardProps {
   book: Book;
   onOpenBook: (book: Book) => void;
@@ -485,54 +472,59 @@ const CompactBookCard: React.FC<CompactBookCardProps> = ({ book, onOpenBook, pro
   const pct = getProgressPercentage(book);
   const displayAuthor = book.author || book.metadata?.author;
   return (
-    // Spacious horizontal "continue reading" card (weread-style): a normal-sized
-    // cover on the left, title + author (+ a slim progress line) on the right,
-    // with generous padding so the row breathes instead of feeling cramped. The
-    // whole card is the click target; e-ink swaps to its own 1px border.
-    <button
-      type='button'
-      onClick={() => onOpenBook(book)}
-      aria-label={book.title}
+    // Vertical book-sized cover card — same scale + card surface as the
+    // Recommended covers (LargeBookCard), so "Continue Reading" sits in the same
+    // visual rhythm (cover, then title + author below) rather than as a wide
+    // horizontal card. A slim progress line under the author keeps the
+    // in-progress signal without dominating. Card size comes from CoverGrid.
+    <div
       className={clsx(
-        'eink-bordered group flex w-full items-center gap-4 rounded-2xl border p-4 text-start sm:gap-5 sm:p-5',
-        'border-base-200/70 bg-base-100/85 not-eink:shadow-sm',
-        'not-eink:hover:shadow-md transition-shadow duration-150',
-        'focus-visible:ring-base-content/15 focus-visible:outline-none focus-visible:ring-2',
+        'flex w-full flex-col',
+        'eink-bordered border-base-200/70 bg-base-100/75 rounded-xl border p-2.5',
+        'not-eink:shadow-sm not-eink:hover:shadow-md transition-shadow duration-150',
       )}
     >
-      <div className='bookitem-main not-eink:shadow relative aspect-[28/41] w-16 shrink-0 overflow-hidden rounded-md sm:w-[4.5rem]'>
+      <button
+        type='button'
+        onClick={() => onOpenBook(book)}
+        aria-label={book.title}
+        className={clsx(
+          'bookitem-main relative aspect-[28/41] w-full overflow-hidden rounded-lg',
+          'not-eink:shadow not-eink:hover:shadow-lg',
+          'transition-shadow duration-150',
+          'focus-visible:ring-base-content/15 focus-visible:outline-none focus-visible:ring-2',
+        )}
+      >
         <BookCover
           book={book}
           mode='grid'
           coverFit='crop'
-          imageClassName='rounded-md not-eink:shadow'
+          imageClassName='rounded-lg not-eink:shadow'
         />
-      </div>
-      <span className='flex min-w-0 flex-1 flex-col gap-1.5'>
-        <span className='text-base-content line-clamp-2 text-[0.95rem] font-semibold leading-snug'>
-          {book.title}
-        </span>
-        <span className='text-base-content/55 line-clamp-1 text-sm leading-tight'>
-          {displayAuthor ? formatAuthors(displayAuthor, book.primaryLanguage) : _('Anonymous')}
-        </span>
-        {pct !== null && (
-          <span className='mt-1 flex items-center gap-2'>
-            <span className='bg-base-200 h-1 flex-1 overflow-hidden rounded-full' aria-hidden>
-              <span
-                className='bg-primary eink:bg-base-content block h-full rounded-full'
-                style={{ inlineSize: `${pct}%` }}
-              />
-            </span>
-            <span
-              className='text-base-content/50 shrink-0 text-xs tabular-nums'
-              aria-label={progressLabel ?? `${pct}%`}
-            >
-              {progressLabel ?? `${pct}%`}
-            </span>
-          </span>
-        )}
+      </button>
+      <span className='text-base-content mt-2.5 line-clamp-2 min-h-10 text-sm font-medium leading-snug'>
+        {book.title}
       </span>
-    </button>
+      <span className='text-base-content/55 mt-0.5 line-clamp-1 text-xs leading-tight'>
+        {displayAuthor ? formatAuthors(displayAuthor, book.primaryLanguage) : _('Anonymous')}
+      </span>
+      {pct !== null && (
+        <span className='mt-1.5 flex items-center gap-1.5'>
+          <span className='bg-base-200 h-1 flex-1 overflow-hidden rounded-full' aria-hidden>
+            <span
+              className='bg-primary eink:bg-base-content block h-full rounded-full'
+              style={{ inlineSize: `${pct}%` }}
+            />
+          </span>
+          <span
+            className='text-primary eink:text-base-content shrink-0 text-[0.65rem] font-medium tabular-nums'
+            aria-label={progressLabel ?? `${pct}%`}
+          >
+            {progressLabel ?? `${pct}%`}
+          </span>
+        </span>
+      )}
+    </div>
   );
 };
 
