@@ -72,7 +72,15 @@ const ShelfHeader: React.FC<ShelfHeaderProps> = ({ onClose, onPullLibrary }) => 
   };
 
   return (
-    <div className='flex flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6'>
+    // CENTERED content column — same `mx-auto max-w-[1180px]` as the bookshelf
+    // grid — so the header sits over the grid instead of hugging the full-page
+    // edges. The inline padding is bumped one step past the grid container
+    // (`sm:px-8` vs the grid's `sm:px-6`) by exactly the per-cell `sm:px-2` the
+    // bookshelf items add, so the title lines up with the first cover's LEFT
+    // edge and the search/sync line up with the last cover's RIGHT edge
+    // (weread-style: the username heading sits flush with the cover row), not
+    // 8px off. Base padding stays `px-4` (cells have no inline padding there).
+    <div className='mx-auto flex w-full max-w-[1180px] flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-8'>
       <div className='flex items-center gap-3'>
         <h1 className='text-bold-in-eink text-base-content text-lg font-semibold leading-tight'>
           {_('My Shelf')}
