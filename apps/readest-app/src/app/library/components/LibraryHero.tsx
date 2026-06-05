@@ -1,4 +1,5 @@
 import clsx from 'clsx';
+import Image from 'next/image';
 import * as React from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -85,6 +86,22 @@ const LibraryHero: React.FC<LibraryHeroProps> = ({ libraryBooks }) => {
 
   return (
     <div className='library-hero mx-auto flex w-full max-w-[1180px] flex-col items-center gap-5 px-4 pb-7 pt-8 sm:px-6 sm:pb-9 sm:pt-12'>
+      {/* Brand lockup above the search field — a small app emblem beside the
+          bold brand name, centered as one unit (the weread pattern). The name is
+          the literal brand string, not a translated key. `text-base-content`
+          keeps it legible across colour themes and e-ink (the logo flattens on
+          monochrome, which is acceptable). */}
+      <div className='flex items-center justify-center gap-2.5'>
+        <Image
+          src='/icon.png'
+          alt=''
+          width={36}
+          height={36}
+          priority
+          className='h-9 w-9 rounded-lg'
+        />
+        <span className='text-base-content text-2xl font-bold tracking-wide'>阳光读书</span>
+      </div>
       {/* Compact search entry only — no oversized greeting/title block. The
           titlebar already labels the page as the library, so a big hero heading
           just pushed the actual books below the fold; weread keeps the top light
