@@ -271,6 +271,13 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     if (shelfOnly) {
       books = books.filter((book) => bookOnShelf(book));
     }
+    // 书库 (admin catalog) vs 书架 (personal): a user's OWN imported books are
+    // private and belong to their shelf (书架) only — outside the shelf view they
+    // must NOT surface in the 书库 browse. Exception: a personal-booklist (`tag`)
+    // filter is the user's own organisation, so it may include + show imports.
+    if (!shelfOnly && !tagFilter) {
+      books = books.filter((book) => !book.isUserImported);
+    }
     return books;
   }, [libraryBooks, queryTerm, collectionFilter, tagFilter, statusFilter, shelfOnly]);
 

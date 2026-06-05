@@ -248,6 +248,38 @@ describe('DiscoveryHeader "My Shelf" entry', () => {
     await renderHeader(books);
     expect(screen.queryByText('My Shelf')).toBeNull();
   });
+});
+
+describe('DiscoveryHeader excludes user-imported books from the 书库 catalog rails', () => {
+  beforeEach(() => {
+    vi.resetModules();
+  });
+  afterEach(cleanup);
+
+  it('keeps a user-imported in-progress book OUT of Continue Reading (it lives in 书架)', async () => {
+    // A private import must not surface in the 书库 (admin catalog) discovery —
+    // only admin books do. The import is reachable via 我的书架.
+    const books = [
+      makeBook({ title: 'Admin In-Progress', progress: [30, 100] }),
+      makeBook({ title: 'My Import In-Progress', progress: [40, 100], isUserImported: true }),
+    ];
+    await renderHeader(books, { onOpenShelf: vi.fn() });
+
+    const section = screen.getByText('Continue Reading').closest('section')!;
+    // (title renders twice — the mocked cover + the card title — so use *All*.)
+    expect(within(section).getAllByText('Admin In-Progress').length).toBeGreaterThan(0);
+    expect(within(section).queryByText('My Import In-Progress')).toBeNull();
+  });
+
+  it('still derives personal-booklist (tag) chips from imports, so a booklist can include them', async () => {
+    // The exception: personal booklists are the user's own organisation, so the
+    // chip derivation uses ALL books (incl. imports) — filtering by it shows them.
+    const books = [makeBook({ title: 'My Import', isUserImported: true, tags: ['Imports'] })];
+    await renderHeader(books, { onSelectTag: vi.fn() });
+
+    const section = screen.getByText('My Booklists').closest('section')!;
+    expect(within(section).getByText('Imports')).toBeTruthy();
+  });
 
   it('keeps the "My Shelf" entry reachable even with no in-progress books', async () => {
     // No continue-reading books, but a collection rail keeps discovery rendered.

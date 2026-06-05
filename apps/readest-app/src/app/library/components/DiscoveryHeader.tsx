@@ -63,9 +63,17 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
   const _ = useTranslation();
 
   const activeBooks = useMemo(() => libraryBooks.filter((book) => !book.deletedAt), [libraryBooks]);
-  const continueReading = useMemo(() => getContinueReadingBooks(activeBooks), [activeBooks]);
-  const featured = useMemo(() => getFeaturedBooks(activeBooks), [activeBooks]);
-  const latestUploaded = useMemo(() => getLatestUploadedBooks(activeBooks), [activeBooks]);
+  // 书库 (admin catalog) discovery rails exclude the user's OWN imported books —
+  // those are private and live in 书架 (我的书架), not the catalog browse. The
+  // personal-booklist (tag) chips below still derive from `activeBooks`, so a
+  // booklist the user made can include imports.
+  const catalogBooks = useMemo(
+    () => activeBooks.filter((book) => !book.isUserImported),
+    [activeBooks],
+  );
+  const continueReading = useMemo(() => getContinueReadingBooks(catalogBooks), [catalogBooks]);
+  const featured = useMemo(() => getFeaturedBooks(catalogBooks), [catalogBooks]);
+  const latestUploaded = useMemo(() => getLatestUploadedBooks(catalogBooks), [catalogBooks]);
   const collections = useMemo(() => deriveCollections(activeBooks), [activeBooks]);
   // Personal booklists derived from `book.tags` (M:N). Only shown when the page
   // wires `onSelectTag` and the user has at least one tagged book.
