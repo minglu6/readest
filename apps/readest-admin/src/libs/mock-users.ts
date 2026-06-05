@@ -86,3 +86,14 @@ export function listMockUsersForUI(): ReadonlyArray<MockUserRow> {
     maxSecrecy: u.maxSecrecy,
   }));
 }
+
+/**
+ * True when `userCode` is one of the dev/test mock identities (admin / alice /
+ * bob / carol). The AdminLayout top bar uses this to decide between the mock
+ * switcher (a mock identity) and the static current-user display (a REAL SSO
+ * user): a real iSungrow login in dev — e.g. `lightmanlu` — is NOT a mock user,
+ * so the switcher hides and the layout matches production.
+ */
+export function isMockUserCode(userCode: string | null | undefined): boolean {
+  return !!userCode && Object.hasOwn(MOCK_USERS, userCode);
+}
