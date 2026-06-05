@@ -129,7 +129,10 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
       onClick={onOpenShelf}
       className={clsx(
         'group/shelf flex items-center gap-0.5',
-        'text-base-content/70 hover:text-base-content text-sm font-medium',
+        // Accent-coloured link (weread-style blue) for clear hierarchy; e-ink has
+        // no colour so it falls back to base-content and leans on the underline +
+        // chevron, which read on monochrome.
+        'text-primary eink:text-base-content hover:text-primary/80 text-sm font-semibold',
         'focus-visible:ring-base-content/15 rounded focus-visible:outline-none focus-visible:ring-2',
       )}
     >
@@ -139,7 +142,7 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
   ) : null;
 
   return (
-    <div className='discovery-header mx-auto flex w-full max-w-[1180px] flex-col gap-7 px-4 pb-8 pt-3 sm:gap-8 sm:px-6 sm:pb-10 sm:pt-4'>
+    <div className='discovery-header mx-auto flex w-full max-w-[1180px] flex-col gap-10 px-4 pb-10 pt-8 sm:gap-12 sm:px-6 sm:pb-12 sm:pt-10'>
       {showContinueReading && (
         <Section title={_('Continue Reading')} action={shelfLink}>
           {continueReading.length > 0 ? (
@@ -281,10 +284,10 @@ interface SectionProps {
 }
 
 const Section: React.FC<SectionProps> = ({ title, description, action, children }) => (
-  <section className='flex flex-col gap-3.5'>
+  <section className='flex flex-col gap-4'>
     <div className='flex items-start justify-between gap-3'>
       <div className='flex min-w-0 flex-col gap-1'>
-        <h2 className='text-bold-in-eink text-base-content text-[1.05rem] font-semibold leading-tight'>
+        <h2 className='text-bold-in-eink text-base-content text-xl font-bold leading-tight'>
           {title}
         </h2>
         {description && (

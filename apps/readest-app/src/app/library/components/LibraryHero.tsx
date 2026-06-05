@@ -84,7 +84,7 @@ const LibraryHero: React.FC<LibraryHeroProps> = ({ libraryBooks }) => {
   );
 
   return (
-    <div className='library-hero mx-auto flex w-full max-w-[1180px] flex-col items-center gap-4 px-4 pb-3 pt-6 sm:px-6 sm:pb-4 sm:pt-9'>
+    <div className='library-hero mx-auto flex w-full max-w-[1180px] flex-col items-center gap-5 px-4 pb-7 pt-8 sm:px-6 sm:pb-9 sm:pt-12'>
       {/* Compact search entry only — no oversized greeting/title block. The
           titlebar already labels the page as the library, so a big hero heading
           just pushed the actual books below the fold; weread keeps the top light

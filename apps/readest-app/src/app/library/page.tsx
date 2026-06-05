@@ -1079,8 +1079,15 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   // prominent search. Hidden in select mode and whenever discovery is gated off.
   const discoveryNode =
     showDiscovery && !isSelectMode ? (
-      <div className='mx-auto w-full max-w-[1180px]'>
-        <LibraryHero libraryBooks={libraryBooks} />
+      <div className='w-full'>
+        {/* Search zone as its own surface layer (weread-style): a full-width
+            band with a subtle tint + bottom divider so the search header reads
+            apart from the content below — the white search box pops against the
+            tint. e-ink drops the tint and keeps a crisp 1px divider. LibraryHero
+            centers its own max-w column inside the band. */}
+        <div className='border-base-300/60 eink:border-base-content not-eink:bg-base-300/40 not-eink:shadow-[0_6px_16px_-12px_rgba(0,0,0,0.25)] w-full border-b'>
+          <LibraryHero libraryBooks={libraryBooks} />
+        </div>
         <DiscoveryHeader
           libraryBooks={libraryBooks}
           onOpenBook={handleOpenBook}
