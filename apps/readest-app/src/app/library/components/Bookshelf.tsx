@@ -104,7 +104,7 @@ type BookshelfListContext = {
 // steady ~120–136px cover and wraps. Fixed columns (settings.libraryColumns)
 // still override via inline gridTemplateColumns.
 const BOOKSHELF_GRID_CLASSES =
-  'bookshelf-items transform-wrapper mx-auto grid w-full max-w-[1180px] gap-x-3 gap-y-2 px-4 ' +
+  'bookshelf-items transform-wrapper mx-auto grid w-full max-w-[1180px] gap-x-3 gap-y-6 px-4 ' +
   'sm:gap-x-4 sm:px-6 ' +
   'grid-cols-[repeat(auto-fit,minmax(7rem,8.5rem))]';
 
