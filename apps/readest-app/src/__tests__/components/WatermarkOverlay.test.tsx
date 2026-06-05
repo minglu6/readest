@@ -161,12 +161,12 @@ describe('WatermarkOverlay', () => {
     expect(decoded).toContain('<text');
   });
 
-  it('fills the tile with a dense lattice of text so it tiles without gaps', () => {
-    // Regression: the original implementation drew a single <text> inside one
-    // rotated tile, leaving most of the tile (and therefore the reading area)
-    // blank — the watermark looked sparse with empty patches in the middle.
-    // The fix paints a multi-row / multi-column lattice that fully covers each
-    // tile, so CSS `repeat` produces a seamless, evenly-filled watermark.
+  it('tiles an even multi-row/column lattice (seamless, no blank patches)', () => {
+    // Regression guard: the original implementation drew a single <text> inside
+    // one rotated tile, leaving most of the tile blank — an *uneven* sparseness
+    // with empty patches in the middle. The watermark is intentionally sparse
+    // for readability, but it must stay EVEN: a real multi-row / multi-column
+    // lattice that tiles seamlessly under CSS `repeat`, not one diagonal band.
     setAuth({ userNo: 'E12345' });
     const { container } = render(<WatermarkOverlay />);
     const overlay = queryOverlay(container);
@@ -187,12 +187,12 @@ describe('WatermarkOverlay', () => {
   it('declares a pattern tile whose size is a whole number of lattice cells', () => {
     // Seamlessness depends on the tile being an exact multiple of the lattice
     // period; an off-by-a-bit tile would re-introduce a visible seam under
-    // CSS repeat. Pin the documented geometry (300×176 = 150×2 by 44×4).
+    // CSS repeat. Pin the documented geometry (440×480 = 220×2 by 120×4).
     setAuth({ userNo: 'E12345' });
     const { container } = render(<WatermarkOverlay />);
     const decoded = decodeURIComponent(queryOverlay(container)!.style.backgroundImage);
-    expect(decoded).toContain('<pattern id="wm" width="300" height="176"');
-    expect(decoded).toContain('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="176"');
+    expect(decoded).toContain('<pattern id="wm" width="440" height="480"');
+    expect(decoded).toContain('<svg xmlns="http://www.w3.org/2000/svg" width="440" height="480"');
   });
 
   it('uses white text in dark mode and dark text in light mode', () => {

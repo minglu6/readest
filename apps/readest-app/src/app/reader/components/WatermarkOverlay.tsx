@@ -9,10 +9,11 @@ import { useThemeStore } from '@/store/themeStore';
  *
  * iSungrow's private deployment treats every book as a corporate asset and
  * needs screenshots to be traceable back to a specific employee. This
- * component renders a half-transparent grid of the viewer's `userNo`
- * (with `userCode.slice(0, 8)` as a fallback for non-SSO accounts) over
- * the entire reading area. It is a *deterrent + forensic* primitive — not
- * DRM — paired with the export gating in PR1+PR2.
+ * component renders a half-transparent, *sparse* diagonal tiling of the
+ * viewer's `userNo` (with `userCode.slice(0, 8)` as a fallback for non-SSO
+ * accounts) over the entire reading area — spaced out so it stays legible-as-
+ * forensics without impeding reading. It is a *deterrent + forensic* primitive
+ * — not DRM — paired with the export gating in PR1+PR2.
  *
  * Design notes:
  *  - The pattern is a SVG `<pattern>` data URI as the container's
@@ -37,27 +38,29 @@ import { useThemeStore } from '@/store/themeStore';
  * watermark on the bookshelf / detail / cover view. Reader only.
  */
 
-// Pattern tile geometry. The previous implementation used a single <text>
-// inside one 200×100 tile rotated -30°: after rotation the text only covered
-// a thin diagonal band of the tile, so CSS `repeat` reproduced the band *and*
-// the surrounding emptiness → the reading area looked sparse with big blank
-// gaps in the middle (the reported bug).
+// Pattern tile geometry. Two coverage goals pull against each other:
+//   1. Traceability — a screenshot crop should still capture the userNo (工号).
+//   2. Readability — the watermark must NOT impede reading (product call:
+//      sparse, well-spaced 工号, not a dense textured grid).
+// We reconcile them with an EVEN-but-sparse lattice: wide horizontal/vertical
+// periods (so most of the page is clear at any given spot) while STILL a real
+// 2D lattice — brick-offset (every other row shifted half a column) and
+// over-drawn by one ring — so the pattern tiles seamlessly with NO big blank
+// patches. The original bug was *uneven* sparseness: a single rotated <text>
+// left a thin diagonal band plus large empty gaps. Even-sparse is not that.
 //
-// The fix fills every tile densely with a regular lattice of text, then
-// rotates the whole pattern via `patternTransform`. Because the lattice is the
-// repeating unit and the rotation is applied to the entire (already-tiled)
-// plane — not per tile — the result tiles seamlessly: text crossing a tile
-// edge continues into the neighbouring tile with no visible seam.
+// The whole already-tiled plane is rotated via `patternTransform` (not each
+// tile), so a glyph crossing a tile edge continues into the neighbour seamlessly.
 //
-// The lattice is brick-offset (every other row shifted by half a column) so
-// diagonal runs interlock and there are no straight blank channels between
-// columns once rotated.
-const COL_GAP = 150; // horizontal period of the text lattice (px)
-const ROW_GAP = 44; // vertical period of the text lattice (px)
+// Density lever: COL_GAP / ROW_GAP — larger = sparser. Tuned wide here (was
+// 150×44, intentionally dense) so the 工号 reads as an occasional faint diagonal
+// stamp rather than a grid laid over the text.
+const COL_GAP = 220; // horizontal period of the text lattice (px)
+const ROW_GAP = 120; // vertical period of the text lattice (px)
 // Tile holds a whole number of lattice cells; two columns × four rows keeps the
-// data-URI small while guaranteeing the tile itself is fully populated.
-const PATTERN_WIDTH = COL_GAP * 2; // 300
-const PATTERN_HEIGHT = ROW_GAP * 4; // 176
+// data-URI small while guaranteeing the tile itself tiles seamlessly.
+const PATTERN_WIDTH = COL_GAP * 2; // 440
+const PATTERN_HEIGHT = ROW_GAP * 4; // 480
 const TEXT_BASELINE_OFFSET = 14; // baseline nudge so text sits inside its row
 const FONT_SIZE = 13;
 const FILL_OPACITY = 0.08;
