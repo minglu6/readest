@@ -492,7 +492,7 @@ const CompactBookCard: React.FC<CompactBookCardProps> = ({ book, onOpenBook, pro
           imageClassName='rounded-lg not-eink:shadow'
         />
       </button>
-      <span className='text-base-content mt-2.5 line-clamp-2 text-sm font-medium leading-snug'>
+      <span className='text-base-content mt-2.5 line-clamp-2 min-h-10 text-sm font-medium leading-snug'>
         {book.title}
       </span>
       <span className='text-base-content/55 mt-0.5 line-clamp-1 text-xs leading-tight'>
@@ -557,7 +557,7 @@ const LargeBookCard: React.FC<LargeBookCardProps> = ({ book, onOpenBook, onShowD
       </button>
       {/* Title caps at two lines so a long name never crowds the airy grid into a
         ragged 3–4 line block; author sits just under it. */}
-      <span className='text-base-content mt-2.5 line-clamp-2 text-sm font-medium leading-snug'>
+      <span className='text-base-content mt-2.5 line-clamp-2 min-h-10 text-sm font-medium leading-snug'>
         {book.title}
       </span>
       <span className='text-base-content/55 mt-0.5 line-clamp-1 text-xs leading-tight'>
