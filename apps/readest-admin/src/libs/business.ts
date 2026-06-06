@@ -170,7 +170,26 @@ export const COVER_LABELS = {
    * operator understands oversized/scanned files were left without a cover.
    */
   skippedHint: '（含超时或文件过大已跳过）',
+  /**
+   * Manual cover upload (fallback for books whose embedded cover can't be
+   * auto-extracted — e.g. an EPUB with no cover declaration, or a format we
+   * don't parse). The operator picks an image; it's stored + propagated exactly
+   * like an auto-extracted cover. `upload` is shown when the book has no cover
+   * yet, `replace` when overwriting an existing one.
+   */
+  uploadCover: '上传封面',
+  replaceCover: '替换封面',
+  /** Button label while the chosen image is uploading. */
+  uploadingCover: '上传中…',
+  /** Success / failure status lines for the manual upload. */
+  coverUploaded: '封面已更新',
+  coverUploadFailed: '封面上传失败',
+  /** Client-side guard when the chosen file isn't an accepted image type. */
+  coverInvalidType: '请选择 JPG / PNG / WebP 图片',
 } as const;
+
+/** Accepted MIME types for a manually-uploaded cover image. */
+export const COVER_UPLOAD_ACCEPT = ['image/jpeg', 'image/png', 'image/webp'] as const;
 
 /**
  * Upload-flow status labels for the create drawer + its parent banner.

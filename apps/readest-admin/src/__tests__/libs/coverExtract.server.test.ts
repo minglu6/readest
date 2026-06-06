@@ -162,6 +162,28 @@ describe('extractEpubCover', () => {
     expect(Array.from(cover!.bytes)).toEqual(Array.from(FAKE_PNG));
   });
 
+  it('resolves a percent-encoded OPF href to the raw (decoded) zip entry name', () => {
+    // Real-world Sigil/Calibre EPUB2 quirk: the OPF href is URI-encoded
+    // (`%E4%BD%8E…`) while the zip stores the entry under its decoded UTF-8
+    // name (`封面.jpg`). The extractor must decode to find the bytes.
+    const encodedHref = encodeURIComponent('封面.jpg'); // %E5%B0%81%E9%9D%A2.jpg
+    const epub = buildEpub({
+      opfPath: 'content.opf',
+      opfXml: `<package>
+        <metadata><meta name="cover" content="cover-id"/></metadata>
+        <manifest>
+          <item id="cover-id" href="images/${encodedHref}" media-type="image/jpeg"/>
+        </manifest>
+      </package>`,
+      coverPath: 'images/封面.jpg',
+      coverBytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0]),
+    });
+    const cover = extractEpubCover(epub);
+    expect(cover).not.toBeNull();
+    expect(cover?.ext).toBe('jpg');
+    expect(Array.from(cover!.bytes)).toEqual([0xff, 0xd8, 0xff, 0xe0]);
+  });
+
   it('returns null when the cover item is declared but missing from the zip', () => {
     const epub = buildEpub({
       opfXml: `<package><manifest>

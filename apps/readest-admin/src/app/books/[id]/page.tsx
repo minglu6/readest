@@ -27,12 +27,7 @@ import { getDb } from '@/db/client';
 import { bookVisibleToUser, resolveUserFromRequest } from '@/libs/auth';
 import { findBookById } from '@/libs/books';
 import { listCollectionIdsForBook, listCollectionsWithCounts } from '@/libs/collections';
-import {
-  COLLECTION_LABELS,
-  getBookCategoryLabel,
-  getDepartmentLabel,
-  type SecrecyLevel,
-} from '@/libs/business';
+import { COLLECTION_LABELS, getBookCategoryLabel, type SecrecyLevel } from '@/libs/business';
 import { formatBytes, formatDateTime } from '@/libs/format';
 import { getBookCoverUrl } from '@/libs/storage';
 import BookDetailActions from './BookDetailActions';
@@ -175,14 +170,6 @@ export default async function BookDetailPage({ params }: { params: Promise<{ id:
               </dd>
             </div>
             <div className='md:col-span-2'>
-              <dt className='text-text-secondary'>可见部门</dt>
-              <dd className='text-text-primary'>
-                {book.metadata.departments && book.metadata.departments.length > 0
-                  ? book.metadata.departments.map((d) => getDepartmentLabel(d)).join('、')
-                  : '—'}
-              </dd>
-            </div>
-            <div className='md:col-span-2'>
               <dt className='text-text-secondary'>{COLLECTION_LABELS.bookCollections}</dt>
               <dd className='mt-1'>
                 {bookCollectionNames.length > 0 ? (
@@ -235,6 +222,7 @@ export default async function BookDetailPage({ params }: { params: Promise<{ id:
             fileSize={book.fileSize}
             fileHref={`/opds/v1/books/${book.id}/file`}
             collections={collectionOptions}
+            hasCover={Boolean(coverUrl)}
             initial={{
               title: book.title,
               author: book.author ?? '',

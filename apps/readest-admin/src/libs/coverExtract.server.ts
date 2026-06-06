@@ -79,6 +79,30 @@ function decodeText(bytes: Uint8Array): string {
 }
 
 /**
+ * Look up a zip entry by an OPF-resolved path, tolerating percent-encoding.
+ *
+ * OPF `href` attributes are URIs, so a non-ASCII filename is frequently
+ * percent-encoded there (e.g. Sigil/Calibre emit
+ * `href="images/%E4%BD%8E...jpg"`), while the actual zip entry name is the
+ * raw/decoded UTF-8 string (`images/低智商犯罪.jpg`). A naive `files[path]`
+ * lookup then misses and the cover silently drops to `null`. We try the path
+ * as-resolved first, then a `decodeURIComponent` fallback. `decodeURIComponent`
+ * can throw on a malformed `%` sequence, so it's guarded to preserve the
+ * never-throw contract of this module.
+ */
+function lookupZipEntry(files: Record<string, Uint8Array>, path: string): Uint8Array | undefined {
+  const direct = files[path];
+  if (direct) return direct;
+  try {
+    const decoded = decodeURIComponent(path);
+    if (decoded !== path) return files[decoded];
+  } catch {
+    // Malformed escape sequence — fall through to undefined.
+  }
+  return undefined;
+}
+
+/**
  * Resolve a relative href against the directory of a base path. Mirrors the
  * subset of URL resolution that EPUB OPF references need (no scheme, no `..`
  * beyond the package root in practice). Kept dependency-free so it runs on
@@ -205,7 +229,9 @@ export function extractEpubCover(epubBytes: Uint8Array): ExtractedCover | null {
   if (!opfBytes) return null;
   const coverPath = findCoverPathFromOpf(decodeText(opfBytes), opfPath);
   if (!coverPath) return null;
-  const coverBytes = files[coverPath];
+  // Tolerate percent-encoded OPF hrefs (non-ASCII filenames) vs the raw zip
+  // entry name — see `lookupZipEntry`.
+  const coverBytes = lookupZipEntry(files, coverPath);
   if (!coverBytes) return null;
   return makeCover(coverBytes, coverPath);
 }
