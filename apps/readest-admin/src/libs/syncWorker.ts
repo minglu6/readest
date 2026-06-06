@@ -622,31 +622,50 @@ export async function runCoverUrlPropagation(bookHash: string): Promise<CoverPro
 }
 
 /**
- * P4 — DELETE propagation.
+ * P4 — DELETE propagation (SOFT delete / tombstone).
  *
  * Called by `triggerSyncDeleteAsync` from the admin DELETE
  * `/api/admin/books/:id` handler AFTER the admin row has been hard-deleted.
  * Admin `sync_log` / `sync_dlq` rows for the book are already gone (FK
- * CASCADE), so this function only needs to clean up Supabase `books`.
+ * CASCADE), so this function only needs to tombstone the Supabase `books` rows.
  *
- * `book_hash` is used as the join key because by the time we're called the
- * admin row is gone (no `book.id`-based lookup possible) — and the hash is
- * the C-side dedup key already shared across the two systems.
+ * ⚠️ This must be a soft delete (set `deleted_at`), NOT a hard `.delete()`.
+ * The user-side incremental pull (`/api/sync?since=…`) only returns rows whose
+ * `updated_at` OR `deleted_at` advanced past the client cursor. A hard DELETE
+ * leaves NO row to match, so a reader that already pulled the book keeps the
+ * stale copy in its local `library.json` forever (the "admin deleted it from
+ * the cloud but it still shows on the device" bug). Writing a tombstone
+ * (`deleted_at = now`, and bumping `updated_at = now` so both pull predicates
+ * catch it) makes the next `?since=` pull deliver the deletion, and the
+ * user-app's sync merge (`useBooksSync` / `transformBookFromDB`) drops the
+ * book locally.
  *
- * Failures are LOGGED, not retried — there's no way to recover the missing
- * admin row and the residual Supabase rows are user-visible "phantom" books
- * that fail with 404 on download (the user-side reader already shows an
- * error toast for that). Manual SQL cleanup is the documented recovery.
+ * `book_hash` is the join key because by the time we're called the admin row
+ * is gone (no `book.id`-based lookup possible) — and the hash is the C-side
+ * dedup key already shared across the two systems. Scoped to live rows
+ * (`deleted_at IS NULL`) so re-deleting an already-tombstoned book is an
+ * idempotent no-op and the metric counts only rows actually tombstoned this
+ * run. Mirrors the narrow single-purpose UPDATE shape of
+ * `runCoverUrlPropagation`; per-user reading state columns are untouched.
+ *
+ * Failures are LOGGED, not retried — the residual live Supabase rows are
+ * user-visible "phantom" books that 404 on download (the user-side reader
+ * already shows an error toast for that). Manual SQL cleanup is the documented
+ * recovery.
  */
 export async function runBookDeletionSync(bookHash: string): Promise<DeletionMetrics> {
   const supabase = getSupabaseAdmin();
   const metrics: DeletionMetrics = { booksDeleted: 0 };
-  // `.select()` chained after `.delete()` so Supabase returns the affected
-  // rows; otherwise `data` is `null` and we can't count what was removed.
+  const now = new Date().toISOString();
+  // Soft delete: stamp a tombstone instead of removing the row, so the
+  // user-side `?since=` pull can deliver the deletion. `.select()` returns the
+  // affected rows so we can count what was tombstoned; scoped to live rows so
+  // the operation is idempotent.
   const { data, error } = await supabase
     .from('books')
-    .delete()
+    .update({ deleted_at: now, updated_at: now })
     .eq('book_hash', bookHash)
+    .is('deleted_at', null)
     .select('user_id');
   if (error) {
     logSyncEvent('error', 'deletionSyncSupabaseDeleteFailed', {

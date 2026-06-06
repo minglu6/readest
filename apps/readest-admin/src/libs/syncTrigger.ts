@@ -47,8 +47,12 @@ export function triggerSyncTickAsync(bookId: string): void {
 }
 
 /**
- * P4 — fire-and-forget Supabase delete after admin DELETE
+ * P4 — fire-and-forget Supabase tombstone after admin DELETE
  * `/api/admin/books/:id`.
+ *
+ * The underlying `runBookDeletionSync` SOFT-deletes the user-side Supabase rows
+ * (sets `deleted_at`) rather than hard-deleting them, so the user-side `?since=`
+ * incremental pull can deliver the deletion and readers drop the book locally.
  *
  * Capture the hash BEFORE `deleteBook` in the handler — the admin row is
  * hard-deleted and the hash can't be recovered after. We can't use book_id

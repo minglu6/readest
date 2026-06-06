@@ -623,7 +623,11 @@ function makeP4Supabase(opts: {
   usersError?: string;
   /** Customise the `books.upsert` outcome (default ok). */
   upsertImpl?: () => Promise<{ error: { message: string } | null }>;
-  /** Customise the `books.delete` outcome (default ok + `data: rows`). */
+  /**
+   * Customise the `books.delete` outcome (default ok + `data: rows`). Also
+   * drives the `books.update` (soft-delete tombstone) path — both resolve from
+   * the same `{ data, error }` shape so a single impl configures either.
+   */
   bookDeleteImpl?: () => Promise<{
     data: Array<{ user_id: string }> | null;
     error: { message: string } | null;
@@ -631,8 +635,11 @@ function makeP4Supabase(opts: {
 }): {
   client: unknown;
   calls: { books: SupabaseCall[]; user_registry: SupabaseCall[] };
+  /** Payloads passed to `books.update(...)` — lets a test assert the tombstone. */
+  bookUpdatePayloads: unknown[];
 } {
   const calls = { books: [] as SupabaseCall[], user_registry: [] as SupabaseCall[] };
+  const bookUpdatePayloads: unknown[] = [];
   const users = opts.users ?? [];
 
   const upsertImpl = opts.upsertImpl ?? (async () => ({ error: null as null }));
@@ -682,6 +689,29 @@ function makeP4Supabase(opts: {
         });
       return chain;
     };
+    // Soft-delete (tombstone) path: `runBookDeletionSync` builds
+    // `books.update({ deleted_at, updated_at }).eq('book_hash', h)
+    // .is('deleted_at', null).select('user_id')`. Supports the same chain
+    // shape as the cover-propagation update and resolves from bookDeleteImpl.
+    handle['update'] = (...args: unknown[]) => {
+      calls.books.push({ method: 'update', args });
+      bookUpdatePayloads.push(args[0]);
+      const chain: Record<string, unknown> = {};
+      chain['eq'] = (...eqArgs: unknown[]) => {
+        calls.books.push({ method: 'eq', args: eqArgs });
+        return chain;
+      };
+      chain['is'] = (...isArgs: unknown[]) => {
+        calls.books.push({ method: 'is', args: isArgs });
+        return chain;
+      };
+      chain['select'] = (...selArgs: unknown[]) => {
+        calls.books.push({ method: 'select', args: selArgs });
+        return chain;
+      };
+      chain['then'] = (onFulfilled: (v: unknown) => unknown) => bookDeleteImpl().then(onFulfilled);
+      return chain;
+    };
     return handle;
   })();
 
@@ -724,7 +754,7 @@ function makeP4Supabase(opts: {
       throw new Error(`Unexpected supabase.from('${table}')`);
     },
   };
-  return { client, calls };
+  return { client, calls, bookUpdatePayloads };
 }
 
 // =========================================================================
@@ -732,12 +762,12 @@ function makeP4Supabase(opts: {
 // =========================================================================
 
 describe('runBookDeletionSync', () => {
-  it('H1. supabase.delete called with .eq("book_hash", hash) + metrics counts returned rows', async () => {
+  it('H1. SOFT-deletes: UPDATE sets deleted_at+updated_at, scoped to live rows of the hash, counts affected', async () => {
     const { db } = makeDb([]);
     getDbMock.mockReturnValue({ db } as ReturnType<typeof getDb>);
 
     // Two affected users → data.length = 2.
-    const { client, calls } = makeP4Supabase({
+    const { client, calls, bookUpdatePayloads } = makeP4Supabase({
       bookDeleteImpl: async () => ({
         data: [{ user_id: 'u1' }, { user_id: 'u2' }],
         error: null,
@@ -748,15 +778,31 @@ describe('runBookDeletionSync', () => {
     const metrics = await runBookDeletionSync('hash-deleteme');
     expect(metrics.booksDeleted).toBe(2);
 
-    // Worker built: books.delete() → .eq('book_hash', 'hash-deleteme') → .select('user_id')
+    // It must be a tombstone UPDATE, never a hard `.delete()` (a hard delete
+    // would strand stale copies on devices — the incremental pull needs a row).
+    expect(calls.books.some((c) => c.method === 'delete')).toBe(false);
+    expect(calls.books.some((c) => c.method === 'update')).toBe(true);
+
+    // The UPDATE stamps both timestamps so the user-side `?since=` pull catches
+    // it via either the `deleted_at.gt` or `updated_at.gt` predicate.
+    expect(bookUpdatePayloads).toHaveLength(1);
+    const payload = bookUpdatePayloads[0] as Record<string, unknown>;
+    expect(Object.keys(payload).sort()).toEqual(['deleted_at', 'updated_at']);
+    expect(typeof payload['deleted_at']).toBe('string');
+    expect(typeof payload['updated_at']).toBe('string');
+
+    // Worker built: .eq('book_hash', hash) → .is('deleted_at', null) → .select('user_id')
     const eqCalls = calls.books.filter((c) => c.method === 'eq');
     expect(eqCalls.length).toBe(1);
     expect(eqCalls[0]!.args).toEqual(['book_hash', 'hash-deleteme']);
+    const isCalls = calls.books.filter((c) => c.method === 'is');
+    expect(isCalls.length).toBe(1);
+    expect(isCalls[0]!.args).toEqual(['deleted_at', null]);
     const selectCalls = calls.books.filter((c) => c.method === 'select');
     expect(selectCalls.length).toBe(1);
   });
 
-  it('H2. supabase delete error → metrics.booksDeleted=0, swallowed not thrown', async () => {
+  it('H2. supabase update error → metrics.booksDeleted=0, swallowed not thrown', async () => {
     const { db } = makeDb([]);
     getDbMock.mockReturnValue({ db } as ReturnType<typeof getDb>);
     const { client } = makeP4Supabase({

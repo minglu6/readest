@@ -310,9 +310,11 @@ export async function DELETE(
     console.error('Failed to delete MinIO objects for book', { id, err });
   }
 
-  // P4 — propagate the delete to Supabase. Fire-and-forget so a Supabase
-  // outage doesn't block the admin user's 200. Uses `bookHash` captured at
-  // the top of the handler.
+  // P4 — propagate the delete to Supabase as a SOFT delete (tombstone), so the
+  // user-side `?since=` pull can deliver the deletion and readers drop the book
+  // locally (a hard Supabase delete would leave no row for the incremental pull
+  // to return, stranding stale copies on devices). Fire-and-forget so a Supabase
+  // outage doesn't block the admin user's 200. Uses `bookHash` captured above.
   triggerSyncDeleteAsync(bookHash);
 
   return NextResponse.json({ deleted: true, id });
