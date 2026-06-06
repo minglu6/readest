@@ -76,6 +76,7 @@ import { Toast } from '@/components/Toast';
 import {
   bookOnShelf,
   createBookGroups,
+  deriveDiscoveryRails,
   ensureLibraryGroupByType,
   ensureReadingStatusFilter,
   findGroupById,
@@ -160,12 +161,22 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     [key: string]: number | null;
   }>({});
   const [pendingNavigationBookIds, setPendingNavigationBookIds] = useState<string[] | null>(null);
-  // Hashes of the catalog books currently rendered in the discovery rails
-  // (reported by DiscoveryHeader). Passed to the Bookshelf so the grid can
-  // exclude books already shown above — no cross-region duplicates. Empty when
-  // discovery is hidden (search / filter / shelf views), so those views keep the
-  // full grid. An empty Set keeps a stable identity on first render.
-  const [discoveryHashes, setDiscoveryHashes] = useState<Set<string>>(() => new Set<string>());
+  // Hashes of the catalog books rendered in the discovery rails. Computed HERE
+  // (not reported back from DiscoveryHeader's effect) from the SAME pure
+  // `deriveDiscoveryRails` the header renders, so the page and the rails share
+  // one de-dup result. Computing it on the page avoids a chicken-and-egg loop:
+  // the header lives inside the Bookshelf's Virtuoso `Header`, which only renders
+  // when the grid has items — so deriving the exclusion set from the header's
+  // mount made the set (and thus the grid) depend on the very component the grid
+  // gates. Deriving it straight from `libraryBooks` makes the set correct on the
+  // first render and independent of the header mounting. The grid uses it (in the
+  // default browse) to drop books already shown above — no cross-region dupes.
+  const discoveryHashes = React.useMemo(
+    () =>
+      deriveDiscoveryRails(libraryBooks.filter((book) => !book.deletedAt && !book.isUserImported))
+        .renderedHashes,
+    [libraryBooks],
+  );
   const isInitiating = useRef(false);
 
   const iconSize = useResponsiveSize(18);
@@ -1109,7 +1120,6 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           followedNames={followedNames}
           onToggleFollow={handleToggleFollow}
           onOpenShelf={handleOpenShelf}
-          onRailsRendered={setDiscoveryHashes}
         />
       </div>
     ) : null;

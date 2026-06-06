@@ -507,4 +507,25 @@ describe('deriveDiscoveryRails (cross-rail de-dup)', () => {
     expect(rails.renderedHashes).toEqual(renderedFromRails);
     expect(rails.renderedHashes.size).toBe(1 + FEATURED_RAIL_MIN_BOOKS + 1);
   });
+
+  it('regression: every catalog book lands in a rail when all are recently uploaded (grid filters to empty)', () => {
+    // Reproduces the production case behind the A2 dedup bug: a small catalog where
+    // every (non-imported, non-deleted) book has an `uploadedAt`, so all of them
+    // render in the "Recently Added" rail. `renderedHashes` must then cover EVERY
+    // book — the page feeds this set to the grid as the exclusion list, so the grid
+    // (default browse) filters down to empty and no book is duplicated rail+grid.
+    const catalog = [
+      createMockBook({ hash: 'epub-1', title: '低智商犯罪', uploadedAt: 1780732942981 }),
+      createMockBook({ hash: 'pdf-1', title: '2026Q1阳光期刊', uploadedAt: 1780732929195 }),
+    ];
+
+    const rails = deriveDiscoveryRails(catalog);
+
+    expect(rails.latestUploaded.map((b) => b.hash).sort()).toEqual(['epub-1', 'pdf-1']);
+    // renderedHashes is the exact exclusion set the page hands the grid.
+    expect(rails.renderedHashes.size).toBe(2);
+    // Simulating the grid's default-browse exclusion leaves nothing behind.
+    const gridAfterExclusion = catalog.filter((b) => !rails.renderedHashes.has(b.hash));
+    expect(gridAfterExclusion).toHaveLength(0);
+  });
 });

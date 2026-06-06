@@ -612,7 +612,17 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   // When import is disabled (iSungrow readonly mode), the "+" tile is
   // hidden and the grid totals only the books.
   const showImportTile = isGridMode && importEnabled;
-  const gridTotalCount = hasItems ? sortedBookshelfItems.length + (showImportTile ? 1 : 0) : 0;
+  const gridTotalCount = sortedBookshelfItems.length + (showImportTile ? 1 : 0);
+  // The discovery rails ride inside the Virtuoso `Header`, so the scroller must
+  // mount even when the grid itself is empty — otherwise the rails vanish in the
+  // exact case where every catalog book is already shown above (all books in a
+  // rail → grid filtered to empty). Render the scroller whenever there's ANY
+  // content: grid items, the import "+" tile, or the discovery header. Without
+  // this, an empty `filteredBooks` unmounted the whole Virtuoso and dropped the
+  // rails with it.
+  const hasDiscoveryHeader = !!discoveryHeader;
+  const showGrid = isGridMode && (gridTotalCount > 0 || hasDiscoveryHeader);
+  const showList = !isGridMode && (hasItems || hasDiscoveryHeader);
 
   const listContext = useMemo<BookshelfListContext>(
     () => ({
@@ -722,7 +732,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       className='bookshelf min-h-0 flex-grow focus:outline-none'
     >
       <div ref={osRootRef} data-overlayscrollbars-initialize='' className='h-full'>
-        {hasItems && isGridMode && (
+        {showGrid && (
           <VirtuosoGrid<unknown, BookshelfListContext>
             overscan={200}
             totalCount={gridTotalCount}
@@ -734,7 +744,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
             scrollerRef={handleScrollerRef}
           />
         )}
-        {hasItems && !isGridMode && (
+        {showList && (
           <Virtuoso<unknown, BookshelfListContext>
             overscan={200}
             totalCount={sortedBookshelfItems.length}

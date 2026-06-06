@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import * as React from 'react';
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { PiCaretRight, PiStar, PiStarFill } from 'react-icons/pi';
 import { LuBookmark } from 'react-icons/lu';
 
@@ -37,13 +37,6 @@ interface DiscoveryHeaderProps {
    * Continue Reading heading). Optional — the link only renders when wired.
    */
   onOpenShelf?: () => void;
-  /**
-   * Reports the exact set of `book.hash`es actually rendered across all rails,
-   * so the page can tell the bookshelf grid which catalog books are already
-   * shown above and should be excluded from the grid (no cross-region dupes).
-   * Recomputed whenever the rails change; never throws.
-   */
-  onRailsRendered?: (renderedHashes: Set<string>) => void;
 }
 
 /**
@@ -64,7 +57,6 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
   followedNames,
   onToggleFollow,
   onOpenShelf,
-  onRailsRendered,
 }) => {
   const _ = useTranslation();
 
@@ -99,13 +91,6 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
     [collections, followedNames],
   );
   const canFollow = !!followedNames && !!onToggleFollow;
-
-  // Tell the page exactly which catalog books these rails render, so the grid can
-  // exclude them (no cross-region duplicates). Effect (not render-time) so the
-  // parent state update never happens during this component's render.
-  useEffect(() => {
-    onRailsRendered?.(rails.renderedHashes);
-  }, [rails, onRailsRendered]);
 
   const hasRecommended = featuredGroups.length > 0 || latestUploaded.length > 0;
   const showTagRail = canSelectTag && tags.length > 0;
