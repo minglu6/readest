@@ -179,15 +179,13 @@ export const COVER_LABELS = {
  * cover extraction (a 12MB scanned PDF used to hang pdfjs and freeze the submit
  * button at "正在生成封面…" with no success/failure signal). The book now
  * uploads immediately and the cover is backfilled in the background. That split
- * needs explicit "上传成功" / "封面生成中…" / "可见部门为空" copy, and — like every
- * other Chinese label in the admin app — it must live in one place so the drawer
- * and the list-page banner never drift.
+ * needs explicit "上传成功" / "封面生成中…" copy, and — like every other Chinese
+ * label in the admin app — it must live in one place so the drawer and the
+ * list-page banner never drift.
  */
 export const UPLOAD_LABELS = {
   /** Success toast/banner after the book row is committed (cover may still be pending). */
   uploadSucceeded: '上传成功',
   /** Non-blocking indicator while the cover is extracted + attached in the background. */
   coverPending: '封面生成中…',
-  /** Non-blocking reminder when no visible department was selected on create. */
-  noDepartmentWarning: '未选可见部门，用户端将不可见',
 } as const;

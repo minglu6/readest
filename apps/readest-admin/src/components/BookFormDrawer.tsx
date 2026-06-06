@@ -37,10 +37,8 @@ import Input from './Input';
 import {
   BOOK_CATEGORIES,
   COLLECTION_LABELS,
-  DEPARTMENTS,
   SECRECY_LEVELS,
   type SecrecyLevel,
-  UPLOAD_LABELS,
 } from '../libs/business';
 import { COVER_EXTRACT_TIMEOUT, extractCoverWithTimeout } from '../libs/coverExtract';
 
@@ -48,12 +46,34 @@ export interface BookFormValues {
   title: string;
   author: string;
   category: string; // '' = unset
+  /**
+   * Allowed-department list persisted to `book_metadata.departments`.
+   *
+   * The per-department picker was removed from the form — the company no longer
+   * gates user-app visibility by department. The field is retained so the
+   * sync/visibility chain (`expandDepartments`, `bookVisibleToUser`) keeps
+   * working and existing book values round-trip on edit. The build helpers
+   * coerce an empty list to `['*']` (= 全公司/company-wide) so every uploaded or
+   * edited book stays visible to all users; visibility is now controlled solely
+   * by 密级 (secrecyLevel).
+   */
   departments: string[];
   secrecyLevel: SecrecyLevel;
   description: string;
   /** Epic B — ids of the 书单 (collections) this book belongs to. */
   collectionIds: string[];
 }
+
+/**
+ * Company-wide visibility marker stored verbatim in `book_metadata.departments`.
+ * Both visibility paths treat it as "visible to everyone":
+ *   - fan-out `expandDepartments(['*'], users)` → every user, and
+ *   - `bookVisibleToUser` returns true on `allowedDepts.includes('*')`.
+ * Since the department picker is gone, every create/edit defaults to this so a
+ * book is never accidentally fanned out to nobody (an empty/null department set
+ * makes `expandDepartments` return `[]`).
+ */
+const COMPANY_WIDE_DEPARTMENTS = ['*'] as const;
 
 /** Minimal collection shape the drawer needs for its multi-select. */
 export interface CollectionOption {
@@ -115,7 +135,9 @@ const EMPTY: BookFormValues = {
   title: '',
   author: '',
   category: '',
-  departments: [],
+  // Default to company-wide so a freshly-created book is visible to everyone
+  // (the department picker is gone). The build helpers also enforce this.
+  departments: [...COMPANY_WIDE_DEPARTMENTS],
   secrecyLevel: 0,
   description: '',
   collectionIds: [],
@@ -136,7 +158,12 @@ function buildCreateBody(values: BookFormValues, file: File): FormData {
   if (values.title.trim().length > 0) fd.set('title', values.title.trim());
   if (values.author.trim().length > 0) fd.set('author', values.author.trim());
   if (values.category.trim().length > 0) fd.set('category', values.category.trim());
-  if (values.departments.length > 0) fd.set('departments', values.departments.join(','));
+  // Department picker removed: always send company-wide ('*') when no explicit
+  // departments are set, so the book is fanned out to every user. An empty
+  // departments field would make `expandDepartments` return [] (visible to no
+  // one) — the exact regression we must avoid.
+  const departments = values.departments.length > 0 ? values.departments : ['*'];
+  fd.set('departments', departments.join(','));
   fd.set('secrecy_level', String(values.secrecyLevel));
   if (values.description.trim().length > 0) fd.set('description', values.description.trim());
   // Epic B — selected 书单 ids, comma-separated. Omit when none selected.
@@ -191,7 +218,10 @@ function buildEditBody(values: BookFormValues): Record<string, unknown> {
     title: values.title.trim(),
     author: values.author.trim().length > 0 ? values.author.trim() : null,
     category: values.category.trim().length > 0 ? values.category.trim() : null,
-    departments: values.departments.length > 0 ? values.departments : null,
+    // Department picker removed: keep the book's existing departments when set,
+    // otherwise fall back to company-wide ('*') so an edit can never strand a
+    // book as visible-to-nobody. Visibility is governed by 密级 (secrecyLevel).
+    departments: values.departments.length > 0 ? values.departments : ['*'],
     secrecyLevel: values.secrecyLevel,
     description: values.description.trim().length > 0 ? values.description.trim() : null,
     // Epic B — wholesale replace of 书单 membership (always sent so clearing
@@ -407,19 +437,10 @@ export default function BookFormDrawer({
           />
         </FormField>
 
-        <FormField label='可见部门'>
-          <DepartmentMultiSelect
-            value={values.departments}
-            onChange={(next) => setValues((v) => ({ ...v, departments: next }))}
-          />
-          {/* Non-blocking reminder (create only): an empty department set means
-              sync never fans the book out, so the user app can't see it. We warn
-              but do NOT block submit — the operator may intentionally stage a
-              book before granting visibility. */}
-          {mode.kind === 'create' && values.departments.length === 0 ? (
-            <p className='text-caption text-text-tip mt-1'>{UPLOAD_LABELS.noDepartmentWarning}</p>
-          ) : null}
-        </FormField>
+        {/* 可见部门 (visible-department) picker removed — the company no longer
+            gates user-app visibility by department. Every uploaded/edited book
+            is persisted as company-wide ('*') by the build helpers above, so it
+            stays visible to all users; visibility is controlled by 密级 only. */}
 
         <FormField label={COLLECTION_LABELS.bookCollections}>
           <CollectionMultiSelect
@@ -531,50 +552,10 @@ function NativeSelect({
 }
 
 /**
- * Multi-select for departments — SGTP doesn't ship a Select multi-tag atom
- * in P1-3a. We fall back to a stack of `<Checkbox />`-style toggles (per
- * forms.md §9.3 chrome) so the parent stays a single column.
- */
-function DepartmentMultiSelect({
-  value,
-  onChange,
-}: {
-  value: string[];
-  onChange: (next: string[]) => void;
-}) {
-  const set = useMemo(() => new Set(value), [value]);
-  const toggle = (v: string) => {
-    if (set.has(v)) onChange(value.filter((x) => x !== v));
-    else onChange([...value, v]);
-  };
-  return (
-    <div className='grid grid-cols-2 gap-2'>
-      {DEPARTMENTS.map((opt) => {
-        const checked = set.has(opt.value);
-        return (
-          <label
-            key={opt.value}
-            className='text-body-sm text-text-primary inline-flex cursor-pointer items-center gap-2'
-          >
-            <input
-              type='checkbox'
-              checked={checked}
-              onChange={() => toggle(opt.value)}
-              className='border-border accent-primary h-4 w-4 rounded-sm border'
-            />
-            {opt.label}
-          </label>
-        );
-      })}
-    </div>
-  );
-}
-
-/**
- * Multi-select for 书单 (collections) — Epic B. Same checkbox-stack fallback
- * pattern as `DepartmentMultiSelect` (SGTP doesn't ship a multi-tag Select
- * atom). Options are data-driven from the parent's loaded collections; an
- * empty list renders the `noCollections` hint.
+ * Multi-select for 书单 (collections) — Epic B. A stack of `<Checkbox />`-style
+ * toggles (per forms.md §9.3 chrome) so the parent stays a single column (SGTP
+ * doesn't ship a multi-tag Select atom). Options are data-driven from the
+ * parent's loaded collections; an empty list renders the `noCollections` hint.
  */
 function CollectionMultiSelect({
   options,

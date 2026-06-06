@@ -214,7 +214,7 @@ describe('<BookFormDrawer /> create mode', () => {
     expect(fetchSpy.mock.calls.some(([u]) => String(u).endsWith('/cover'))).toBe(false);
   });
 
-  it('shows a non-blocking 可见部门 reminder when none is selected', () => {
+  it('no longer renders the 可见部门 picker or its empty-state warning', () => {
     render(
       <BookFormDrawer
         open
@@ -223,7 +223,31 @@ describe('<BookFormDrawer /> create mode', () => {
         onSuccess={() => undefined}
       />,
     );
-    expect(screen.getByText('未选可见部门，用户端将不可见')).toBeTruthy();
+    // The department picker + its "未选可见部门，用户端将不可见" reminder were removed —
+    // the company no longer gates user-app visibility by department.
+    expect(screen.queryByText('可见部门')).toBeNull();
+    expect(screen.queryByText('未选可见部门，用户端将不可见')).toBeNull();
+  });
+
+  it('defaults departments to company-wide ("*") in the upload body so the book is visible to everyone', async () => {
+    // Visibility regression guard: with the picker gone, an upload must still
+    // fan out to all users. `expandDepartments(['*'], users)` → every user;
+    // an empty/null departments set would fan out to nobody.
+    extractCoverWithTimeoutMock.mockResolvedValue(null);
+    const fetchSpy = mockFetchOk({ id: 'abc' });
+    render(
+      <BookFormDrawer
+        open
+        mode={{ kind: 'create' }}
+        onClose={() => undefined}
+        onSuccess={() => undefined}
+      />,
+    );
+    attachFile();
+    fireEvent.click(screen.getByRole('button', { name: '上传' }));
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+    const [, init] = fetchSpy.mock.calls[0]!;
+    expect(((init as RequestInit).body as FormData).get('departments')).toBe('*');
   });
 
   it('surfaces server error messages inline', async () => {

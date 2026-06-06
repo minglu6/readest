@@ -46,13 +46,25 @@ function detectFormat(filename: string, mimeType?: string | null): string {
   return 'UNKNOWN';
 }
 
-function parseDepartments(raw: string | null): string[] | null {
-  if (!raw) return null;
+/**
+ * Parse the `departments` multipart field (comma-separated allowed-dept codes;
+ * '*' = company-wide).
+ *
+ * The admin upload form no longer exposes a department picker — the company
+ * doesn't gate user-app visibility by department anymore. So when the field is
+ * absent/blank we default to company-wide (`['*']`) instead of `null`. This is
+ * the server-side guard for the visibility invariant: an empty/null department
+ * set makes the fan-out (`expandDepartments`) materialise the book for NOBODY,
+ * which would make every upload invisible in the user app. Visibility is now
+ * controlled solely by 密级 (secrecy_level).
+ */
+function parseDepartments(raw: string | null): string[] {
+  if (!raw) return ['*'];
   const parts = raw
     .split(',')
     .map((p) => p.trim())
     .filter((p) => p.length > 0);
-  return parts.length > 0 ? parts : null;
+  return parts.length > 0 ? parts : ['*'];
 }
 
 /**
