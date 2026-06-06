@@ -1,7 +1,7 @@
 import clsx from 'clsx';
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { PiUserCircle, PiUserCircleCheck, PiGear, PiRanking } from 'react-icons/pi';
+import { PiUserCircle, PiUserCircleCheck, PiGear, PiRanking, PiSignOut } from 'react-icons/pi';
 import { PiSun, PiMoon } from 'react-icons/pi';
 import { TbSunMoon } from 'react-icons/tb';
 import { MdCloudSync, MdSync, MdSyncProblem } from 'react-icons/md';
@@ -20,6 +20,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useTransferQueue } from '@/hooks/useTransferQueue';
+import { useUserActions } from '@/hooks/useUserActions';
 import { navigateToLeaderboard, navigateToLogin, navigateToProfile } from '@/utils/nav';
 import { tauriHandleSetAlwaysOnTop, tauriHandleToggleFullScreen } from '@/utils/window';
 import { optInTelemetry, optOutTelemetry } from '@/utils/telemetry';
@@ -78,6 +79,12 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onPullLibrary, setIsDropdow
   };
   const { isSyncing, setLibrary } = useLibraryStore();
   const { stats, hasActiveTransfers, setIsTransferQueueOpen } = useTransferQueue();
+  const { handleLogout } = useUserActions();
+
+  const handleSignOut = () => {
+    setIsDropdownOpen?.(false);
+    handleLogout();
+  };
 
   const openTransferQueue = () => {
     setIsTransferQueueOpen(true);
@@ -348,6 +355,8 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onPullLibrary, setIsDropdow
       ) : (
         <MenuItem label={_('Sign In')} Icon={PiUserCircle} onClick={handleUserLogin}></MenuItem>
       )}
+
+      {user && <MenuItem label={_('Sign Out')} Icon={PiSignOut} onClick={handleSignOut} />}
 
       <MenuItem
         label={_('Auto Upload Books to Cloud')}
