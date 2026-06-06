@@ -149,10 +149,11 @@ describe('DiscoveryHeader weread-style layout order', () => {
         tags: ['Favourites'],
         collections: [{ name: 'Sci-Fi', isFeatured: false }],
       }),
-      makeBook({
-        title: 'Featured Pick',
-        collections: [{ name: 'Editors', isFeatured: true }],
-      }),
+      // A featured collection needs >= FEATURED_RAIL_MIN_BOOKS (3) before it gets
+      // its own Recommended cover rail, so seed three featured picks here.
+      makeBook({ title: 'Featured Pick 1', collections: [{ name: 'Editors', isFeatured: true }] }),
+      makeBook({ title: 'Featured Pick 2', collections: [{ name: 'Editors', isFeatured: true }] }),
+      makeBook({ title: 'Featured Pick 3', collections: [{ name: 'Editors', isFeatured: true }] }),
     ];
     await renderHeader(books, {
       onSelectTag: vi.fn(),

@@ -12,6 +12,8 @@ import {
   getFeaturedBooks,
   getLatestUploadedBooks,
   shouldShowDiscovery,
+  deriveDiscoveryRails,
+  FEATURED_RAIL_MIN_BOOKS,
 } from '@/app/library/utils/libraryUtils';
 import { Book } from '@/types/book';
 import { LibraryGroupByType } from '@/types/settings';
@@ -390,5 +392,119 @@ describe('shouldShowDiscovery', () => {
 
   it('should hide when a personal-booklist (tag) filter is active', () => {
     expect(shouldShowDiscovery({ ...base, tag: 'Favourites' })).toBe(false);
+  });
+});
+
+describe('deriveDiscoveryRails (cross-rail de-dup)', () => {
+  it('renders a book in exactly one rail (Continue Reading wins over Featured + Recently Added)', () => {
+    // One book qualifies for all three rails at once: in progress, admin-featured
+    // (in a >=3 collection), and freshly uploaded. It must land only in Continue
+    // Reading (highest priority) and appear nowhere else.
+    const shared = createMockBook({
+      hash: 'shared',
+      title: 'Everywhere Book',
+      progress: [30, 100],
+      uploadedAt: 1000,
+      collections: [{ name: 'Editors', isFeatured: true }],
+    });
+    const filler = [1, 2].map((n) =>
+      createMockBook({
+        hash: `filler-${n}`,
+        title: `Filler ${n}`,
+        uploadedAt: 500 + n,
+        collections: [{ name: 'Editors', isFeatured: true }],
+      }),
+    );
+
+    const rails = deriveDiscoveryRails([shared, ...filler]);
+
+    expect(rails.continueReading.map((b) => b.hash)).toContain('shared');
+    const featuredHashes = rails.featuredGroups.flatMap(([, books]) => books.map((b) => b.hash));
+    expect(featuredHashes).not.toContain('shared');
+    expect(rails.latestUploaded.map((b) => b.hash)).not.toContain('shared');
+    // It is counted as rendered exactly once.
+    expect(rails.renderedHashes.has('shared')).toBe(true);
+  });
+
+  it('renders a multi-featured-collection book in only its first featured group', () => {
+    // Three books all share collection "A"; the first also belongs to "B". The
+    // shared book must appear once (in group A), not duplicated into B. (B only
+    // has the one book so it would be dropped anyway, but the key assertion is the
+    // book is not double-counted.)
+    const a1 = createMockBook({
+      hash: 'a1',
+      uploadedAt: 30,
+      collections: [
+        { name: 'A', isFeatured: true },
+        { name: 'B', isFeatured: true },
+      ],
+    });
+    const a2 = createMockBook({
+      hash: 'a2',
+      uploadedAt: 20,
+      collections: [{ name: 'A', isFeatured: true }],
+    });
+    const a3 = createMockBook({
+      hash: 'a3',
+      uploadedAt: 10,
+      collections: [{ name: 'A', isFeatured: true }],
+    });
+
+    const rails = deriveDiscoveryRails([a1, a2, a3]);
+
+    const allFeatured = rails.featuredGroups.flatMap(([, books]) => books.map((b) => b.hash));
+    // 'a1' appears exactly once across all featured groups.
+    expect(allFeatured.filter((h) => h === 'a1')).toHaveLength(1);
+    expect(allFeatured.filter((h) => h === 'a1')[0]).toBe('a1');
+  });
+
+  it('drops a too-small featured collection and releases its books to the grid', () => {
+    // A single featured book in collection "Tiny" is below FEATURED_RAIL_MIN_BOOKS,
+    // so no rail renders it and it is NOT in renderedHashes (so the grid shows it).
+    const tiny = createMockBook({
+      hash: 'tiny',
+      uploadedAt: undefined, // not "recently added" either
+      collections: [{ name: 'Tiny', isFeatured: true }],
+    });
+
+    const rails = deriveDiscoveryRails([tiny]);
+
+    expect(rails.featuredGroups).toHaveLength(0);
+    expect(rails.renderedHashes.has('tiny')).toBe(false);
+  });
+
+  it('still surfaces a too-small featured book in Recently Added when it was uploaded', () => {
+    // The book is featured-but-too-small; it gets released from the featured pass,
+    // then the Recently Added pass (it has uploadedAt) picks it up. Net: rendered
+    // once, in Recently Added.
+    const book = createMockBook({
+      hash: 'solo',
+      uploadedAt: 999,
+      collections: [{ name: 'Tiny', isFeatured: true }],
+    });
+
+    const rails = deriveDiscoveryRails([book]);
+
+    expect(rails.featuredGroups).toHaveLength(0);
+    expect(rails.latestUploaded.map((b) => b.hash)).toEqual(['solo']);
+    expect(rails.renderedHashes.has('solo')).toBe(true);
+  });
+
+  it('renderedHashes equals the union of all actually rendered rail books', () => {
+    const reading = createMockBook({ hash: 'r', progress: [10, 100] });
+    const featured = [1, 2, 3].map((n) =>
+      createMockBook({ hash: `f${n}`, collections: [{ name: 'Picks', isFeatured: true }] }),
+    );
+    const recent = createMockBook({ hash: 'u', uploadedAt: 5 });
+
+    const rails = deriveDiscoveryRails([reading, ...featured, recent]);
+
+    const renderedFromRails = new Set<string>([
+      ...rails.continueReading.map((b) => b.hash),
+      ...rails.featuredGroups.flatMap(([, books]) => books.map((b) => b.hash)),
+      ...rails.latestUploaded.map((b) => b.hash),
+    ]);
+    expect(rails.renderedHashes).toEqual(renderedFromRails);
+    expect(rails.renderedHashes.size).toBe(1 + FEATURED_RAIL_MIN_BOOKS + 1);
   });
 });

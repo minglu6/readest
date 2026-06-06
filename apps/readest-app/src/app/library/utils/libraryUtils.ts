@@ -320,6 +320,116 @@ export const getLatestUploadedBooks = (books: Book[], limit = 12): Book[] => {
   return uploaded.slice(0, limit);
 };
 
+/** Minimum books a featured collection needs before it gets its own cover rail. */
+export const FEATURED_RAIL_MIN_BOOKS = 3;
+
+/**
+ * The fully-derived, de-duplicated discovery rails rendered above the bookshelf.
+ *
+ * This is the single source of truth shared by `DiscoveryHeader` (which renders
+ * it) and `library/page.tsx` (which reads `renderedHashes` to tell the grid which
+ * books are already shown above, so the grid can exclude them). Computing both
+ * the rendered rails and the exact rendered-hash set in one place guarantees the
+ * grid excludes *exactly* what the header shows — no more, no less.
+ */
+export interface DiscoveryRails {
+  /** In-progress books (deduped, after priority assignment). */
+  continueReading: Book[];
+  /**
+   * Featured cover rails — one entry per featured collection name (empty string
+   * = the unnamed "Featured" bucket). Only collections with at least
+   * `FEATURED_RAIL_MIN_BOOKS` books survive; smaller ones stay reachable via the
+   * "Browse by Collection" chip instead of a near-empty rail. Each book appears
+   * in at most one group.
+   */
+  featuredGroups: [string, Book[]][];
+  /** Recently-added (latest upload) cover rail (deduped). */
+  latestUploaded: Book[];
+  /**
+   * Every `book.hash` actually rendered across all rails above. The grid filters
+   * these out in the default browse view so a catalog book shows in exactly one
+   * place (a rail OR the grid, never both).
+   */
+  renderedHashes: Set<string>;
+}
+
+/**
+ * Derive the discovery rails from the catalog books with cross-rail de-dup.
+ *
+ * A single global `seen` set (keyed by `book.hash`) walks the rails in priority
+ * order — Continue Reading > Recommended (Featured) > Recently Added — so a book
+ * that qualifies for several rails renders only in the highest-priority one. This
+ * matches the on-screen order: Continue Reading sits first, then the Recommended
+ * block (featured groups, then Recently Added). Within Recommended, a book that
+ * belongs to multiple featured collections lands in only its first group, and a
+ * book already shown as Featured won't re-appear under Recently Added.
+ *
+ * `renderedHashes` reflects what actually renders: featured collections that fall
+ * short of `FEATURED_RAIL_MIN_BOOKS` are dropped from the rails AND excluded from
+ * `renderedHashes`, so those books still surface in the grid instead of vanishing.
+ *
+ * Pure: callers pass already-catalog-filtered books (non-deleted, non-imported);
+ * this function does not re-filter by those dimensions, it only orders + de-dups.
+ */
+export const deriveDiscoveryRails = (catalogBooks: Book[]): DiscoveryRails => {
+  const seen = new Set<string>();
+  const renderedHashes = new Set<string>();
+
+  // 1) Continue Reading (highest priority).
+  const continueReading: Book[] = [];
+  for (const book of getContinueReadingBooks(catalogBooks)) {
+    if (seen.has(book.hash)) continue;
+    seen.add(book.hash);
+    continueReading.push(book);
+    renderedHashes.add(book.hash);
+  }
+
+  // 2) Recommended → Featured groups. Build name-keyed buckets first (a book in
+  //    several featured collections only enters its FIRST not-yet-seen bucket),
+  //    then keep only buckets that reach the min size. Books in a surviving
+  //    bucket are marked rendered; books only in dropped (too-small) buckets stay
+  //    unseen so they can appear in the grid.
+  const groups = new Map<string, Book[]>();
+  for (const book of getFeaturedBooks(catalogBooks)) {
+    if (seen.has(book.hash)) continue;
+    const featuredNames = (book.collections ?? [])
+      .filter((collection) => collection.isFeatured)
+      .map((collection) => collection.name)
+      .filter(Boolean);
+    const key = featuredNames.length > 0 ? featuredNames[0]! : '';
+    // Reserve the book so it can't also land in a later featured group, but
+    // don't mark it rendered yet — its bucket might be dropped below.
+    seen.add(book.hash);
+    const existing = groups.get(key);
+    if (existing) {
+      existing.push(book);
+    } else {
+      groups.set(key, [book]);
+    }
+  }
+  const featuredGroups: [string, Book[]][] = [];
+  for (const [name, books] of groups) {
+    if (books.length < FEATURED_RAIL_MIN_BOOKS) {
+      // Too small to spotlight: release the books back to the grid.
+      for (const book of books) seen.delete(book.hash);
+      continue;
+    }
+    featuredGroups.push([name, books]);
+    for (const book of books) renderedHashes.add(book.hash);
+  }
+
+  // 3) Recently Added (lowest priority).
+  const latestUploaded: Book[] = [];
+  for (const book of getLatestUploadedBooks(catalogBooks)) {
+    if (seen.has(book.hash)) continue;
+    seen.add(book.hash);
+    latestUploaded.push(book);
+    renderedHashes.add(book.hash);
+  }
+
+  return { continueReading, featuredGroups, latestUploaded, renderedHashes };
+};
+
 /** Inputs that decide whether the discovery rails show above the shelf. */
 export interface DiscoveryVisibilityState {
   /** Active search query (`q` URL param). */

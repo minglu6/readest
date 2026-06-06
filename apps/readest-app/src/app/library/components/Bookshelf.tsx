@@ -82,6 +82,13 @@ interface BookshelfProps {
    * and scroll together (weread-style full-page scroll). Pass `null` to hide.
    */
   discoveryHeader?: React.ReactNode;
+  /**
+   * `book.hash`es already rendered in the discovery rails above. In the default
+   * browse view the grid excludes these so a catalog book shows in exactly one
+   * place (a rail OR the grid). The page passes an empty set whenever discovery
+   * is hidden (search / filter / shelf views), so those views keep the full grid.
+   */
+  discoveryHashes?: ReadonlySet<string>;
 }
 
 /**
@@ -174,6 +181,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   handlePushLibrary,
   booksTransferProgress,
   discoveryHeader,
+  discoveryHashes,
 }) => {
   const _ = useTranslation();
   const router = useRouter();
@@ -278,8 +286,30 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     if (!shelfOnly && !tagFilter) {
       books = books.filter((book) => !book.isUserImported);
     }
+    // Default browse only: drop books already shown in the discovery rails above
+    // so each catalog book appears in exactly one place (a rail OR the grid). Any
+    // active filter (search / collection / tag / status / shelf) keeps the full
+    // result set — those views replace discovery, they don't sit beneath it — so
+    // the per-view filter semantics are never altered. Select mode also bypasses
+    // the exclusion: the DiscoveryHeader unmounts there, so a stale set must not
+    // hide otherwise-selectable books. The page already passes an empty set in
+    // all these cases, so this is a belt-and-suspenders guard.
+    const isDefaultBrowse =
+      !queryTerm && !collectionFilter && !tagFilter && !statusFilter && !shelfOnly && !isSelectMode;
+    if (isDefaultBrowse && discoveryHashes && discoveryHashes.size > 0) {
+      books = books.filter((book) => !discoveryHashes.has(book.hash));
+    }
     return books;
-  }, [libraryBooks, queryTerm, collectionFilter, tagFilter, statusFilter, shelfOnly]);
+  }, [
+    libraryBooks,
+    queryTerm,
+    collectionFilter,
+    tagFilter,
+    statusFilter,
+    shelfOnly,
+    isSelectMode,
+    discoveryHashes,
+  ]);
 
   const currentBookshelfItems = useMemo(() => {
     if (groupBy === LibraryGroupByType.Group) {

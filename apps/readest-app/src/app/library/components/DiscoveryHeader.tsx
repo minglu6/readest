@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import * as React from 'react';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { PiCaretRight, PiStar, PiStarFill } from 'react-icons/pi';
 import { LuBookmark } from 'react-icons/lu';
 
@@ -12,10 +12,8 @@ import {
   CollectionSummary,
   TagSummary,
   deriveCollections,
+  deriveDiscoveryRails,
   deriveTags,
-  getContinueReadingBooks,
-  getFeaturedBooks,
-  getLatestUploadedBooks,
   getProgressPercentage,
 } from '../utils/libraryUtils';
 
@@ -39,6 +37,13 @@ interface DiscoveryHeaderProps {
    * Continue Reading heading). Optional — the link only renders when wired.
    */
   onOpenShelf?: () => void;
+  /**
+   * Reports the exact set of `book.hash`es actually rendered across all rails,
+   * so the page can tell the bookshelf grid which catalog books are already
+   * shown above and should be excluded from the grid (no cross-region dupes).
+   * Recomputed whenever the rails change; never throws.
+   */
+  onRailsRendered?: (renderedHashes: Set<string>) => void;
 }
 
 /**
@@ -59,6 +64,7 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
   followedNames,
   onToggleFollow,
   onOpenShelf,
+  onRailsRendered,
 }) => {
   const _ = useTranslation();
 
@@ -71,9 +77,13 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
     () => activeBooks.filter((book) => !book.isUserImported),
     [activeBooks],
   );
-  const continueReading = useMemo(() => getContinueReadingBooks(catalogBooks), [catalogBooks]);
-  const featured = useMemo(() => getFeaturedBooks(catalogBooks), [catalogBooks]);
-  const latestUploaded = useMemo(() => getLatestUploadedBooks(catalogBooks), [catalogBooks]);
+  // Single source of truth for the recommendation rails: cross-rail de-duped
+  // (Continue Reading > Featured > Recently Added) so a book renders in exactly
+  // one rail, and `renderedHashes` is the exact set shown above the grid.
+  const rails = useMemo(() => deriveDiscoveryRails(catalogBooks), [catalogBooks]);
+  const continueReading = rails.continueReading;
+  const latestUploaded = rails.latestUploaded;
+  const featuredGroups = rails.featuredGroups;
   const collections = useMemo(() => deriveCollections(activeBooks), [activeBooks]);
   // Personal booklists derived from `book.tags` (M:N). Only shown when the page
   // wires `onSelectTag` and the user has at least one tagged book.
@@ -90,30 +100,14 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
   );
   const canFollow = !!followedNames && !!onToggleFollow;
 
-  // Group featured books by their featured collection name so each curated
-  // collection shows as its own small sub-rail; books without a featured
-  // collection name fall back to a single "Featured" bucket.
-  const featuredGroups = useMemo(() => {
-    const groups = new Map<string, Book[]>();
-    for (const book of featured) {
-      const featuredNames = (book.collections ?? [])
-        .filter((collection) => collection.isFeatured)
-        .map((collection) => collection.name)
-        .filter(Boolean);
-      const keys = featuredNames.length > 0 ? featuredNames : [''];
-      for (const key of keys) {
-        const existing = groups.get(key);
-        if (existing) {
-          existing.push(book);
-        } else {
-          groups.set(key, [book]);
-        }
-      }
-    }
-    return Array.from(groups.entries());
-  }, [featured]);
+  // Tell the page exactly which catalog books these rails render, so the grid can
+  // exclude them (no cross-region duplicates). Effect (not render-time) so the
+  // parent state update never happens during this component's render.
+  useEffect(() => {
+    onRailsRendered?.(rails.renderedHashes);
+  }, [rails, onRailsRendered]);
 
-  const hasRecommended = featured.length > 0 || latestUploaded.length > 0;
+  const hasRecommended = featuredGroups.length > 0 || latestUploaded.length > 0;
   const showTagRail = canSelectTag && tags.length > 0;
   // The Continue Reading section also carries the "我的书架" entry, so it renders
   // whenever there are in-progress books OR the shelf link is wired — the shelf
@@ -230,30 +224,25 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
           title={_('Recommended')}
           description={_('Hand-picked by editors and freshly added titles')}
         >
-          {/* Only spotlight a featured collection as its own cover row when it has
-              enough books to fill one (>=3). A 1–2 book collection (e.g. 曹老师书单)
-              just left a big empty right gutter AND duplicated its "Browse by
-              Collection" chip, so it stays reachable via the chip instead of a
-              near-empty rail. */}
-          {featuredGroups
-            .filter(([, books]) => books.length >= 3)
-            .map(([collectionName, books]) => (
-              <SubRail
-                key={collectionName || '__featured__'}
-                title={collectionName || _('Featured')}
-              >
-                <CoverGrid>
-                  {books.map((book) => (
-                    <LargeBookCard
-                      key={book.hash}
-                      book={book}
-                      onOpenBook={onOpenBook}
-                      onShowDetails={onShowDetails}
-                    />
-                  ))}
-                </CoverGrid>
-              </SubRail>
-            ))}
+          {/* Featured collections are spotlighted as their own cover row only
+              when big enough (>= FEATURED_RAIL_MIN_BOOKS); the rail derivation
+              (deriveDiscoveryRails) already dropped smaller ones, which stay
+              reachable via their "Browse by Collection" chip instead of a
+              near-empty rail. Each book here renders once (cross-rail de-duped). */}
+          {featuredGroups.map(([collectionName, books]) => (
+            <SubRail key={collectionName || '__featured__'} title={collectionName || _('Featured')}>
+              <CoverGrid>
+                {books.map((book) => (
+                  <LargeBookCard
+                    key={book.hash}
+                    book={book}
+                    onOpenBook={onOpenBook}
+                    onShowDetails={onShowDetails}
+                  />
+                ))}
+              </CoverGrid>
+            </SubRail>
+          ))}
           {latestUploaded.length > 0 && (
             <SubRail title={_('Recently Added')}>
               <CoverGrid>

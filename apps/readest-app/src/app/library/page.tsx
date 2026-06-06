@@ -98,6 +98,12 @@ import SettingsDialog from '@/components/settings/SettingsDialog';
 import ModalPortal from '@/components/ModalPortal';
 import TransferQueuePanel from './components/TransferQueuePanel';
 
+// Stable empty set passed to the Bookshelf when the discovery rails are hidden
+// (search / filter / shelf views): the grid then shows the full catalog with no
+// exclusions. Module-scope so its identity never changes — feeding a fresh
+// `new Set()` each render would needlessly bust the grid's filter memo.
+const EMPTY_DISCOVERY_HASHES: ReadonlySet<string> = new Set<string>();
+
 const LibraryPageWithSearchParams = () => {
   const searchParams = useSearchParams();
   return <LibraryPageContent searchParams={searchParams} />;
@@ -154,6 +160,12 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     [key: string]: number | null;
   }>({});
   const [pendingNavigationBookIds, setPendingNavigationBookIds] = useState<string[] | null>(null);
+  // Hashes of the catalog books currently rendered in the discovery rails
+  // (reported by DiscoveryHeader). Passed to the Bookshelf so the grid can
+  // exclude books already shown above — no cross-region duplicates. Empty when
+  // discovery is hidden (search / filter / shelf views), so those views keep the
+  // full grid. An empty Set keeps a stable identity on first render.
+  const [discoveryHashes, setDiscoveryHashes] = useState<Set<string>>(() => new Set<string>());
   const isInitiating = useRef(false);
 
   const iconSize = useResponsiveSize(18);
@@ -1097,6 +1109,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           followedNames={followedNames}
           onToggleFollow={handleToggleFollow}
           onOpenShelf={handleOpenShelf}
+          onRailsRendered={setDiscoveryHashes}
         />
       </div>
     ) : null;
@@ -1331,6 +1344,16 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
                 booksTransferProgress={booksTransferProgress}
                 handlePushLibrary={pushLibrary}
                 discoveryHeader={discoveryNode}
+                // Gate the grid's discovery-exclusion on the SAME condition that
+                // renders `discoveryNode` (`showDiscovery && !isSelectMode`). In
+                // select mode the DiscoveryHeader unmounts and stops reporting
+                // `renderedHashes`, so a stale non-empty set would otherwise make
+                // the grid keep hiding books that no longer appear in any rail —
+                // leaving them unselectable. Passing the empty set restores the
+                // full grid for selection.
+                discoveryHashes={
+                  showDiscovery && !isSelectMode ? discoveryHashes : EMPTY_DISCOVERY_HASHES
+                }
               />
             </div>
           </div>
