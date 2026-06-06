@@ -611,7 +611,14 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   //
   // When import is disabled (iSungrow readonly mode), the "+" tile is
   // hidden and the grid totals only the books.
-  const showImportTile = isGridMode && importEnabled;
+  //
+  // The "+" tile is ALSO scoped to the dedicated shelf view (`?shelf=1`,
+  // `shelfOnly`) only: the home/discovery browse (书库) is admin-curated and
+  // must not offer a personal-import entry, while the shelf (书架) is the
+  // user's own space where importing belongs. Other filtered views
+  // (search/collection/tag/status) are not the shelf either, so they also
+  // drop the tile — consistent with "+ belongs to 书架".
+  const showImportTile = isGridMode && importEnabled && shelfOnly;
   const gridTotalCount = sortedBookshelfItems.length + (showImportTile ? 1 : 0);
   // The discovery rails ride inside the Virtuoso `Header`, so the scroller must
   // mount even when the grid itself is empty — otherwise the rails vanish in the
