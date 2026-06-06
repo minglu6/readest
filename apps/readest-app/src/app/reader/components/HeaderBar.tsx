@@ -1,8 +1,12 @@
 import clsx from 'clsx';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { PiBooks, PiDotsThreeVerticalBold } from 'react-icons/pi';
-import { MdLibraryAdd, MdLibraryAddCheck } from 'react-icons/md';
-import { VscLibrary } from 'react-icons/vsc';
+import {
+  PiBooks,
+  PiBookmarkSimple,
+  PiBookmarkSimpleFill,
+  PiHouse,
+  PiDotsThreeVerticalBold,
+} from 'react-icons/pi';
 
 import { Insets } from '@/types/misc';
 import { useEnv } from '@/context/EnvContext';
@@ -17,6 +21,7 @@ import { useTrafficLightStore } from '@/store/trafficLightStore';
 import { useTrafficLight } from '@/hooks/useTrafficLight';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useSpatialNavigation } from '@/app/reader/hooks/useSpatialNavigation';
+import { bookOnShelf } from '@/app/library/utils/libraryUtils';
 import { getHighlightColorHex } from '../utils/annotatorUtil';
 import { annotationToolQuickActions } from './annotator/AnnotationTools';
 import { AnnotationToolType } from '@/types/annotator';
@@ -84,10 +89,10 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
   // straight from the reader header. Seeded from the book's `addedToShelfAt`,
   // optimistic on tap, persisted via setBookOnShelf (which also syncs).
   const shelfBook = bookData?.book;
-  const [onShelf, setOnShelf] = useState(() => !!shelfBook?.addedToShelfAt);
+  const [onShelf, setOnShelf] = useState(() => !!shelfBook && bookOnShelf(shelfBook));
   useEffect(() => {
-    setOnShelf(!!shelfBook?.addedToShelfAt);
-  }, [shelfBook?.addedToShelfAt]);
+    setOnShelf(!!shelfBook && bookOnShelf(shelfBook));
+  }, [shelfBook?.addedToShelfAt]); // eslint-disable-line react-hooks/exhaustive-deps
   const handleToggleShelf = () => {
     if (!shelfBook) return;
     const next = !onShelf;
@@ -234,12 +239,14 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
                 <SidebarToggler bookKey={bookKey} />
               </div>
             )}
+            {/* 返回首页 — weread-style "首页" entry: close the open book(s) and
+                go back to the library home (navigateToLibrary via ReaderContent). */}
             <button
               title={_('Go to Library')}
               className='btn btn-ghost hidden h-8 min-h-8 w-8 p-0 sm:flex'
               onClick={onGoToLibrary}
             >
-              <VscLibrary size={iconSize18} className='fill-base-content' />
+              <PiHouse size={iconSize18} className='text-base-content' />
             </button>
             {/* 我的书架 — jump to the dedicated shelf view (?shelf=1), weread-style. */}
             <button
@@ -247,10 +254,11 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
               className='btn btn-ghost hidden h-8 min-h-8 w-8 p-0 sm:flex'
               onClick={onGoToShelf}
             >
-              <PiBooks size={iconSize18} className='fill-base-content' />
+              <PiBooks size={iconSize18} className='text-base-content' />
             </button>
             {/* 加入书架 — toggle the current book on/off the shelf. The glyph
-                (add vs added-check) carries the state, so it reads on e-ink. */}
+                (outline vs filled bookmark) carries the state, so it reads on
+                e-ink even without relying on color. */}
             {shelfBook && (
               <button
                 title={onShelf ? _('On Shelf') : _('Add to Shelf')}
@@ -259,9 +267,9 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
                 onClick={handleToggleShelf}
               >
                 {onShelf ? (
-                  <MdLibraryAddCheck size={iconSize18} className='fill-primary' />
+                  <PiBookmarkSimpleFill size={iconSize18} className='text-primary' />
                 ) : (
-                  <MdLibraryAdd size={iconSize18} className='fill-base-content' />
+                  <PiBookmarkSimple size={iconSize18} className='text-base-content' />
                 )}
               </button>
             )}
