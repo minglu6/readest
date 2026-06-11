@@ -23,11 +23,13 @@ const nextConfig = {
     // Next.js 16 buffers the request body for middleware/proxy (default 10MB).
     // Book uploads can exceed that; truncation makes the multipart body
     // unparsable downstream and surfaces as a misleading 400 on
-    // /api/admin/books. Sized at 128mb so a full ~100MB book still fits after
-    // multipart overhead (title/author/cover form fields + boundaries) — a
-    // flat 100mb would reject a file that is itself exactly 100MB.
+    // /api/admin/books. Sized at 300mb to cover large scanned/OCR PDFs — a real
+    // "可检索带目录版" full-text book measured 153MB (well past 128MB). Trade-off:
+    // the proxy buffers the entire body in memory, so this caps single-upload
+    // RAM around ~300MB; for routinely huge files switch to a client-direct
+    // MinIO presigned-PUT flow (bypasses the Next.js body buffer entirely).
     // The legacy alias is `middlewareClientMaxBodySize`.
-    proxyClientMaxBodySize: '128mb',
+    proxyClientMaxBodySize: '300mb',
   },
 };
 
