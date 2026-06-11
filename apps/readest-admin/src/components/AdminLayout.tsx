@@ -10,13 +10,11 @@
  *   │  · 书库  │                                                │
  *   └──────────┴───────────────────────────────────────────────┘
  *
- * Top-right widgets:
- *
- *   - production: SSO `userCode` label + real "退出" button (clears the
- *     cookie pair via `/api/auth/sungrow/logout`, then routes to /auth).
- *   - dev / test (`NODE_ENV !== 'production'`): the legacy `<UserSwitcher />`
- *     mock-user dropdown stays so the existing 143 admin tests + local
- *     dev workflow keep working.
+ * Top-right widgets: SSO `displayName` label + "退出" button (clears the
+ * cookie pair via `/api/auth/sungrow/logout`, then routes to /auth). Both
+ * dev and production go through iSungrow SSO — the legacy mock-user dropdown
+ * was removed in favour of a single SSO login flow (the mock-user resolution
+ * in `libs/auth.ts` stays for the API smoke tests, just no longer surfaced).
  *
  * Sidebar: single entry "书库" for P1-3a; more menus arrive with P1-3b.
  *
@@ -27,10 +25,8 @@
 import { headers } from 'next/headers';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { isDevAuthAllowed, resolveUserFromRequest } from '@/libs/auth';
-import { isMockUserCode } from '@/libs/mock-users';
+import { resolveUserFromRequest } from '@/libs/auth';
 import LogoutButton from './LogoutButton';
-import UserSwitcher from './UserSwitcher';
 
 export interface AdminLayoutProps {
   children: ReactNode;
@@ -70,14 +66,7 @@ export default async function AdminLayout({ children }: AdminLayoutProps) {
   if (await isAuthPath()) {
     return <div className='bg-background min-h-screen'>{children}</div>;
   }
-  const { userCode: currentUser, displayName } = await readCurrentUser();
-  const devAuth = isDevAuthAllowed();
-  // The mock-user switcher is for swapping a MOCK identity (admin/alice/bob/
-  // carol). When a REAL SSO user is logged in (even in dev) — e.g. `luming2`
-  // logging in via the test SSO — show the static current-user display (like
-  // production) instead of the mock dropdown. Empty/unknown → keep the switcher
-  // so the dev fallback still lets you pick a mock user.
-  const showMockSwitcher = devAuth && (!currentUser || isMockUserCode(currentUser));
+  const { displayName } = await readCurrentUser();
 
   return (
     <div className='bg-background min-h-screen'>
@@ -86,15 +75,11 @@ export default async function AdminLayout({ children }: AdminLayoutProps) {
         <Link href='/books' className='flex items-center gap-2'>
           <span className='text-heading-4 text-text-primary'>阳光读书管理端</span>
         </Link>
-        {showMockSwitcher ? (
-          <UserSwitcher currentUser={currentUser || 'admin'} />
-        ) : (
-          <div className='inline-flex items-center gap-2'>
-            <span className='text-body-sm text-text-secondary'>当前用户</span>
-            <span className='text-body-sm text-text-primary'>{displayName || '—'}</span>
-            <LogoutButton />
-          </div>
-        )}
+        <div className='inline-flex items-center gap-2'>
+          <span className='text-body-sm text-text-secondary'>当前用户</span>
+          <span className='text-body-sm text-text-primary'>{displayName || '—'}</span>
+          <LogoutButton />
+        </div>
       </header>
 
       {/* Sidebar + content. */}

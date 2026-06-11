@@ -28,6 +28,7 @@
  * use — keeping a single source of truth for auth.
  */
 import { headers } from 'next/headers';
+import { redirect } from 'next/navigation';
 import { getDb } from '@/db/client';
 import {
   canCurate,
@@ -58,16 +59,7 @@ export default async function BooksPage() {
   const user = await resolveUserFromRequest(request);
 
   if (!user) {
-    return (
-      <main className='p-page-x'>
-        <div className='bg-surface p-card rounded-lg'>
-          <h1 className='text-heading-2 text-text-primary mb-section'>未登录</h1>
-          <p className='text-body text-text-primary'>
-            请在请求头加上 <code>X-Mock-User</code>（例如 admin）。
-          </p>
-        </div>
-      </main>
-    );
+    redirect('/auth');
   }
 
   // CURATOR + SUPER_ADMIN may view this page (策展运营位). NORMAL_USER is blocked

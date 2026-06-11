@@ -21,7 +21,7 @@
  * action bar stays at the bottom.
  */
 import { headers } from 'next/headers';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import SecrecyBadge from '@/components/SecrecyBadge';
 import { getDb } from '@/db/client';
 import { bookVisibleToUser, resolveUserFromRequest } from '@/libs/auth';
@@ -46,16 +46,7 @@ export default async function BookDetailPage({ params }: { params: Promise<{ id:
   const user = await resolveUserFromRequest(request);
 
   if (!user) {
-    return (
-      <main className='p-page-x'>
-        <div className='bg-surface p-card rounded-lg'>
-          <h1 className='text-heading-2 text-text-primary mb-section'>未登录</h1>
-          <p className='text-body text-text-primary'>
-            请在请求头加上 <code>X-Mock-User</code>（例如 admin），或使用顶部用户切换。
-          </p>
-        </div>
-      </main>
-    );
+    redirect('/auth');
   }
 
   const { db } = getDb();
