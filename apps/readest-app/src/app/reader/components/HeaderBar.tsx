@@ -243,18 +243,20 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
                 go back to the library home (navigateToLibrary via ReaderContent). */}
             <button
               title={_('Go to Library')}
-              className='btn btn-ghost hidden h-8 min-h-8 w-8 p-0 sm:flex'
+              className='btn btn-ghost hidden h-8 min-h-8 items-center gap-1 px-2 sm:flex'
               onClick={onGoToLibrary}
             >
               <PiHouse size={iconSize18} className='text-base-content' />
+              <span className='whitespace-nowrap text-sm'>{_('Home')}</span>
             </button>
             {/* 我的书架 — jump to the dedicated shelf view (?shelf=1), weread-style. */}
             <button
               title={_('My Shelf')}
-              className='btn btn-ghost hidden h-8 min-h-8 w-8 p-0 sm:flex'
+              className='btn btn-ghost hidden h-8 min-h-8 items-center gap-1 px-2 sm:flex'
               onClick={onGoToShelf}
             >
               <PiBooks size={iconSize18} className='text-base-content' />
+              <span className='whitespace-nowrap text-sm'>{_('My Shelf')}</span>
             </button>
             {/* 加入书架 — toggle the current book on/off the shelf. The glyph
                 (outline vs filled bookmark) carries the state, so it reads on
@@ -263,7 +265,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
               <button
                 title={onShelf ? _('On Shelf') : _('Add to Shelf')}
                 aria-pressed={onShelf}
-                className='btn btn-ghost hidden h-8 min-h-8 w-8 p-0 sm:flex'
+                className='btn btn-ghost hidden h-8 min-h-8 items-center gap-1 px-2 sm:flex'
                 onClick={handleToggleShelf}
               >
                 {onShelf ? (
@@ -271,6 +273,9 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
                 ) : (
                   <PiBookmarkSimple size={iconSize18} className='text-base-content' />
                 )}
+                <span className={clsx('whitespace-nowrap text-sm', onShelf && 'text-primary')}>
+                  {onShelf ? _('On Shelf') : _('Add to Shelf')}
+                </span>
               </button>
             )}
             <BookmarkToggler bookKey={bookKey} />
