@@ -18,7 +18,7 @@ export default function Page() {
   return (
     <main className='p-card mx-auto max-w-3xl'>
       <div className='bg-surface p-card rounded-lg'>
-        <h1 className='mb-section text-heading-2 text-text-primary'>SunReader Admin</h1>
+        <h1 className='mb-section text-heading-2 text-text-primary'>阳光读书管理端</h1>
         <p className='mb-section text-body text-text-primary'>
           Backend skeleton for the Sungrow enterprise library. Admin UI lands in P1; for now use:
         </p>

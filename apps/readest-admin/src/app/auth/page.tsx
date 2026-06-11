@@ -50,9 +50,9 @@ export default function AdminAuthPage() {
     <main className='bg-background flex min-h-screen items-center justify-center px-4 py-12'>
       <div className='bg-surface p-card w-full max-w-md rounded-lg shadow-sm'>
         <header className='text-center'>
-          <h1 className='text-heading-2 text-text-primary'>SunReader Admin</h1>
+          <h1 className='text-heading-2 text-text-primary'>阳光读书管理端</h1>
           <p className='text-body-sm text-text-secondary mt-section'>
-            登录以继续访问 SunReader 管理后台
+            登录以继续访问阳光读书管理端
           </p>
         </header>
 

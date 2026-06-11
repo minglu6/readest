@@ -84,7 +84,7 @@ export default async function AdminLayout({ children }: AdminLayoutProps) {
       {/* Top bar — SGTP §5 page-level padding 24px. */}
       <header className='border-border-light bg-surface px-page-x flex h-14 items-center justify-between border-b'>
         <Link href='/books' className='flex items-center gap-2'>
-          <span className='text-heading-4 text-text-primary'>SunReader Admin</span>
+          <span className='text-heading-4 text-text-primary'>阳光读书管理端</span>
         </Link>
         {showMockSwitcher ? (
           <UserSwitcher currentUser={currentUser || 'admin'} />

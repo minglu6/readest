@@ -3,7 +3,7 @@ import AdminLayout from '@/components/AdminLayout';
 import './globals.css';
 
 export const metadata = {
-  title: 'SunReader Admin',
+  title: '阳光读书管理端',
   description: 'Sungrow enterprise library admin backend',
 };
 
