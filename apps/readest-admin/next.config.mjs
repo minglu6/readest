@@ -23,8 +23,11 @@ const nextConfig = {
     // Next.js 16 buffers the request body for middleware/proxy (default 10MB).
     // Book uploads can exceed that; truncation makes the multipart body
     // unparsable downstream and surfaces as a misleading 400 on
-    // /api/admin/books. The legacy alias is `middlewareClientMaxBodySize`.
-    proxyClientMaxBodySize: '100mb',
+    // /api/admin/books. Sized at 128mb so a full ~100MB book still fits after
+    // multipart overhead (title/author/cover form fields + boundaries) — a
+    // flat 100mb would reject a file that is itself exactly 100MB.
+    // The legacy alias is `middlewareClientMaxBodySize`.
+    proxyClientMaxBodySize: '128mb',
   },
 };
 

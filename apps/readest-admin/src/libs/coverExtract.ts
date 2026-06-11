@@ -36,8 +36,13 @@ export const COVER_EXTRACT_TIMEOUT_MS = 45_000;
  * tab's memory before the timeout even fires, so a cheap byte-size predicate is
  * the first line of defence. The timeout above is the safety net for anything
  * under the ceiling that still misbehaves.
+ *
+ * Raised to 100MB to match the ~100MB book upload ceiling (next.config
+ * `proxyClientMaxBodySize`) so large books still get a batch-extracted cover.
+ * The per-file timeout above remains the guard against a pathological large PDF
+ * pinning the tab.
  */
-export const COVER_EXTRACT_MAX_BYTES = 40 * 1024 * 1024;
+export const COVER_EXTRACT_MAX_BYTES = 100 * 1024 * 1024;
 
 /** A unique sentinel so callers can distinguish a timeout from a `null` result. */
 export const COVER_EXTRACT_TIMEOUT = Symbol('cover-extract-timeout');
