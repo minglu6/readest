@@ -418,14 +418,15 @@ export const deriveDiscoveryRails = (catalogBooks: Book[]): DiscoveryRails => {
     for (const book of books) renderedHashes.add(book.hash);
   }
 
-  // 3) Recently Added (lowest priority).
-  const latestUploaded: Book[] = [];
-  for (const book of getLatestUploadedBooks(catalogBooks)) {
-    if (seen.has(book.hash)) continue;
-    seen.add(book.hash);
-    latestUploaded.push(book);
-    renderedHashes.add(book.hash);
-  }
+  // 3) Recently Added — a FIXED shop window (产品要求 2026-06): 「最新上架」永远
+  //    展示所有已上架书籍,是稳定橱窗,**不参与跨区去重、不限量、也不受当前用户的
+  //    阅读进度影响**。因此它列出全部 uploaded catalog books,不 skip `seen`。一本
+  //    已在「继续阅读」/「精选」出现的书会有意地在这里再出现一次。仍加入
+  //    `renderedHashes`,让下方 grid 不重复渲染同一批 catalog 书。
+  //    隔离性:catalogBooks 来自当前用户自己的库(per-user),所以此橱窗对每个用户
+  //    都等于"全部上架书",不会因某个用户的阅读而改变别人看到的内容。
+  const latestUploaded = getLatestUploadedBooks(catalogBooks, Number.MAX_SAFE_INTEGER);
+  for (const book of latestUploaded) renderedHashes.add(book.hash);
 
   return { continueReading, featuredGroups, latestUploaded, renderedHashes };
 };

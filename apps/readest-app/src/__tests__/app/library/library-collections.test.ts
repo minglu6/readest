@@ -396,10 +396,13 @@ describe('shouldShowDiscovery', () => {
 });
 
 describe('deriveDiscoveryRails (cross-rail de-dup)', () => {
-  it('renders a book in exactly one rail (Continue Reading wins over Featured + Recently Added)', () => {
+  it('Continue Reading wins over Featured, but Recently Added is a fixed shop-window that still lists the book', () => {
     // One book qualifies for all three rails at once: in progress, admin-featured
-    // (in a >=3 collection), and freshly uploaded. It must land only in Continue
-    // Reading (highest priority) and appear nowhere else.
+    // (in a >=3 collection), and freshly uploaded. Continue Reading wins over the
+    // Featured pass (the book does NOT also render as a Featured card). But
+    // 「最新上架」 is a FIXED shop window listing every uploaded catalog book, so the
+    // book intentionally ALSO appears there (product requirement 2026-06: the
+    // shelf must always show all on-shelf books regardless of read progress).
     const shared = createMockBook({
       hash: 'shared',
       title: 'Everywhere Book',
@@ -420,9 +423,10 @@ describe('deriveDiscoveryRails (cross-rail de-dup)', () => {
 
     expect(rails.continueReading.map((b) => b.hash)).toContain('shared');
     const featuredHashes = rails.featuredGroups.flatMap(([, books]) => books.map((b) => b.hash));
+    // Continue Reading still wins over Featured — not double-shown as a Featured card.
     expect(featuredHashes).not.toContain('shared');
-    expect(rails.latestUploaded.map((b) => b.hash)).not.toContain('shared');
-    // It is counted as rendered exactly once.
+    // 「最新上架」 fixed shop-window lists ALL uploaded books, so the in-progress one appears here too.
+    expect(rails.latestUploaded.map((b) => b.hash)).toContain('shared');
     expect(rails.renderedHashes.has('shared')).toBe(true);
   });
 
