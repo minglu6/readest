@@ -3,7 +3,8 @@
  * delete. Same stubbing strategy as `collections/route.test.ts`.
  *
  * What we verify:
- *   - PUT / DELETE without auth → 401; non-admin → 403.
+ *   - PUT / DELETE without auth → 401; any logged-in user (role gating removed
+ *     2026-06) → succeeds.
  *   - PUT with no editable fields → 400.
  *   - PUT with invalid isFeatured type → 400.
  *   - PUT unknown id → 404; happy path → 200 + trigger.
@@ -79,8 +80,12 @@ describe('PUT /api/admin/collections/:id', () => {
     expect((await PUT(makeReq('PUT', { name: 'x' }), ctx)).status).toBe(401);
   });
 
-  it('403s for NORMAL_USER (alice)', async () => {
-    expect((await PUT(makeReq('PUT', { name: 'x' }, 'alice'), ctx)).status).toBe(403);
+  // 2026-06 product change: role gating removed — any SSO-logged-in user may
+  // edit a collection (NORMAL_USER no longer 403s).
+  it('allows a NORMAL_USER (alice) to edit a collection', async () => {
+    const res = await PUT(makeReq('PUT', { name: 'x' }, 'alice'), ctx);
+    expect(res.status).toBe(200);
+    expect(updateCollectionMock).toHaveBeenCalledTimes(1);
   });
 
   it('allows a CURATOR (carol) to edit isFeatured (精选)', async () => {
@@ -124,8 +129,12 @@ describe('DELETE /api/admin/collections/:id', () => {
     expect((await DELETE(makeReq('DELETE'), ctx)).status).toBe(401);
   });
 
-  it('403s for NORMAL_USER (alice)', async () => {
-    expect((await DELETE(makeReq('DELETE', undefined, 'alice'), ctx)).status).toBe(403);
+  // 2026-06 product change: role gating removed — any SSO-logged-in user may
+  // delete a collection (NORMAL_USER no longer 403s).
+  it('allows a NORMAL_USER (alice) to delete', async () => {
+    const res = await DELETE(makeReq('DELETE', undefined, 'alice'), ctx);
+    expect(res.status).toBe(200);
+    expect(deleteCollectionMock).toHaveBeenCalledTimes(1);
   });
 
   it('allows a CURATOR (carol) to delete', async () => {

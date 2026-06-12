@@ -18,7 +18,8 @@
  * What we verify:
  *
  *   - POST without auth → 401, trigger NOT called.
- *   - POST as non-admin → 403, trigger NOT called.
+ *   - POST as any logged-in user (role gating removed 2026-06) → creates +
+ *     fires the trigger.
  *   - POST with missing file → 400, trigger NOT called.
  *   - POST happy path (created=true) → 201 + trigger called with new book id.
  *   - POST dedupe path (created=false) → 200 + trigger still called (PRD
@@ -143,17 +144,22 @@ describe('POST /api/admin/books', () => {
     expect(triggerSyncTickAsyncMock).not.toHaveBeenCalled();
   });
 
-  it('403s for NORMAL_USER (alice) + does NOT fire the sync trigger', async () => {
+  // 2026-06 product change: role gating removed — any SSO-logged-in user may
+  // upload. NORMAL_USER (alice) now creates (201) and fires the sync trigger.
+  it('allows NORMAL_USER (alice) to upload + fires the sync trigger', async () => {
     const res = await POST(makeUploadReq({ user: 'alice' }));
-    expect(res.status).toBe(403);
-    expect(triggerSyncTickAsyncMock).not.toHaveBeenCalled();
+    expect(res.status).toBe(201);
+    expect(createBookIfNewMock).toHaveBeenCalledTimes(1);
+    expect(triggerSyncTickAsyncMock).toHaveBeenCalledTimes(1);
+    expect(triggerSyncTickAsyncMock).toHaveBeenCalledWith('new-book-1');
   });
 
-  it('403s for CURATOR (carol) — upload is book-management, SUPER_ADMIN only', async () => {
+  it('allows CURATOR (carol) to upload + fires the sync trigger', async () => {
     const res = await POST(makeUploadReq({ user: 'carol' }));
-    expect(res.status).toBe(403);
-    expect(createBookIfNewMock).not.toHaveBeenCalled();
-    expect(triggerSyncTickAsyncMock).not.toHaveBeenCalled();
+    expect(res.status).toBe(201);
+    expect(createBookIfNewMock).toHaveBeenCalledTimes(1);
+    expect(triggerSyncTickAsyncMock).toHaveBeenCalledTimes(1);
+    expect(triggerSyncTickAsyncMock).toHaveBeenCalledWith('new-book-1');
   });
 
   it('400s when the file field is missing + does NOT fire the sync trigger', async () => {
@@ -229,10 +235,12 @@ describe('POST /api/admin/books', () => {
 });
 
 /**
- * `GET /api/admin/books` — CURATOR RBAC (#5a). The list opens to CURATOR but
- * is visibility-filtered; SUPER_ADMIN sees the raw catalog; NORMAL_USER 403s.
- * `listAllBooks` is mocked; the real `resolveUserFromRequest` (mock carol) and
- * the real `filterBooksForUser` run end-to-end.
+ * `GET /api/admin/books` — visibility filtering. The list is open to any
+ * logged-in user (role gating removed 2026-06). 2026-06 smoke-test phase: ALL
+ * visibility limits were removed from `bookVisibleToUser` (neither 密级 nor
+ * department gates anything), so every logged-in user — SUPER_ADMIN, CURATOR,
+ * NORMAL_USER — now gets the full catalog. `listAllBooks` is mocked; the real
+ * `resolveUserFromRequest` and the real `filterBooksForUser` run end-to-end.
  */
 function catalogBook(
   id: string,
@@ -262,8 +270,9 @@ function catalogBook(
 }
 
 describe('GET /api/admin/books', () => {
-  // A cross-visibility catalog: only `eng-1` + `pub-0` are within carol's reach
-  // (ENG / maxSecrecy 1). `hr-0` is HR-only, `eng-2` is above her secrecy.
+  // A cross-密级, cross-department catalog. With ALL visibility gates removed,
+  // every logged-in user (incl. maxSecrecy-1 alice / carol) sees all four books
+  // — nothing is filtered out anymore.
   const catalog = [
     catalogBook('eng-1', 1, ['ENG']),
     catalogBook('pub-0', 0, ['*']),
@@ -285,8 +294,15 @@ describe('GET /api/admin/books', () => {
     expect((await GET(makeListReq())).status).toBe(401);
   });
 
-  it('403s for NORMAL_USER (alice)', async () => {
-    expect((await GET(makeListReq('alice'))).status).toBe(403);
+  // 2026-06 smoke-test phase: role gating removed (alice may list) AND ALL
+  // visibility gates removed from the filter. alice (maxSecrecy 1) is NOT
+  // SUPER_ADMIN so `filterBooksForUser` still runs, but it no longer drops
+  // anything — eng-2 (secrecy 2) is now visible too. She gets the full catalog.
+  it('NORMAL_USER (alice) lists the full catalog (all visibility gates removed)', async () => {
+    const res = await GET(makeListReq('alice'));
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { books: Array<{ id: string }> };
+    expect(body.books.map((b) => b.id)).toEqual(['eng-1', 'pub-0', 'hr-0', 'eng-2']);
   });
 
   it('SUPER_ADMIN (admin) gets the full unfiltered catalog', async () => {
@@ -296,11 +312,11 @@ describe('GET /api/admin/books', () => {
     expect(body.books.map((b) => b.id)).toEqual(['eng-1', 'pub-0', 'hr-0', 'eng-2']);
   });
 
-  it('CURATOR (carol) gets ONLY books within her密级/部门 reach', async () => {
+  it('CURATOR (carol) gets the full catalog (all visibility gates removed)', async () => {
     const res = await GET(makeListReq('carol'));
     expect(res.status).toBe(200);
     const body = (await res.json()) as { books: Array<{ id: string }> };
-    // hr-0 (wrong dept) + eng-2 (above secrecy) are filtered out.
-    expect(body.books.map((b) => b.id)).toEqual(['eng-1', 'pub-0']);
+    // Nothing is filtered out anymore — eng-2 (secrecy 2) is now visible too.
+    expect(body.books.map((b) => b.id)).toEqual(['eng-1', 'pub-0', 'hr-0', 'eng-2']);
   });
 });

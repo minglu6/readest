@@ -80,16 +80,18 @@ describe('canCurate / canManageBooks gate helpers', () => {
     maxSecrecy: 3,
   });
 
-  it('canCurate: SUPER_ADMIN + CURATOR pass; NORMAL_USER fails', () => {
+  // 2026-06 product change: role gating removed — any SSO-logged-in user may
+  // operate the library. Both gates now pass for every resolved (logged-in) user.
+  it('canCurate: any logged-in user passes (role gating removed)', () => {
     expect(canCurate(mk(['SUPER_ADMIN']))).toBe(true);
     expect(canCurate(mk(['CURATOR']))).toBe(true);
-    expect(canCurate(mk(['NORMAL_USER']))).toBe(false);
+    expect(canCurate(mk(['NORMAL_USER']))).toBe(true);
   });
 
-  it('canManageBooks: only SUPER_ADMIN passes; CURATOR + NORMAL_USER fail', () => {
+  it('canManageBooks: any logged-in user passes (role gating removed)', () => {
     expect(canManageBooks(mk(['SUPER_ADMIN']))).toBe(true);
-    expect(canManageBooks(mk(['CURATOR']))).toBe(false);
-    expect(canManageBooks(mk(['NORMAL_USER']))).toBe(false);
+    expect(canManageBooks(mk(['CURATOR']))).toBe(true);
+    expect(canManageBooks(mk(['NORMAL_USER']))).toBe(true);
   });
 });
 
@@ -126,19 +128,25 @@ describe('filterBooksForUser', () => {
     expect(filterBooksForUser(admin, books).map((b) => b.id)).toEqual(['a', 'b', 'c', 'd']);
   });
 
-  it('blocks above-secrecy books even when department matches', () => {
+  // 2026-06 smoke-test phase: ALL visibility limits removed from
+  // `bookVisibleToUser` — neither 密级 (secrecy) nor department (部门) gates
+  // anything now. An above-secrecy book is therefore visible to any logged-in
+  // user (was blocked by 密级 before).
+  it('allows above-secrecy books now (密级 gate removed)', () => {
     const books = [baseBook('hr2', 2, ['HR'])];
-    expect(filterBooksForUser(alice, books)).toEqual([]);
+    expect(filterBooksForUser(alice, books).map((b) => b.id)).toEqual(['hr2']);
   });
 
-  it('blocks wrong-department books even when secrecy is allowed', () => {
+  // Department scoping is also removed: a cross-department book is visible.
+  it('allows cross-department books now (department gate removed)', () => {
     const books = [baseBook('eng1', 1, ['ENG'])];
-    expect(filterBooksForUser(alice, books)).toEqual([]);
+    expect(filterBooksForUser(alice, books).map((b) => b.id)).toEqual(['eng1']);
   });
 
-  it('allows wildcard department books to everyone within secrecy', () => {
+  it('allows wildcard department books to everyone (no 密级 limit either)', () => {
     const books = [baseBook('star1', 1, ['*']), baseBook('star2', 2, ['*'])];
-    expect(filterBooksForUser(alice, books).map((b) => b.id)).toEqual(['star1']);
+    // Both users see both books — star2 (secrecy 2) is no longer filtered for alice.
+    expect(filterBooksForUser(alice, books).map((b) => b.id)).toEqual(['star1', 'star2']);
     expect(filterBooksForUser(bob, books).map((b) => b.id)).toEqual(['star1', 'star2']);
   });
 
@@ -153,7 +161,9 @@ describe('filterBooksForUser', () => {
     expect(filterBooksForUser(bob, books).map((b) => b.id)).toEqual(['p']);
   });
 
-  it('matches the PRD 3-user acceptance scenario', () => {
+  // 2026-06 smoke-test phase: no visibility gating at all — every logged-in user
+  // sees every book regardless of 密级 or department.
+  it('shows every book to every user (all visibility gates removed)', () => {
     // 3 books at secrecy 0/1/2 in different depts.
     const books = [
       baseBook('hr-0', 0, ['HR']),
@@ -162,10 +172,10 @@ describe('filterBooksForUser', () => {
     ];
     // admin: 3 books
     expect(filterBooksForUser(admin, books).length).toBe(3);
-    // alice (HR, maxSecrecy=1): hr-0 + hr-1; eng-2 blocked by dept; nothing >1
-    expect(filterBooksForUser(alice, books).map((b) => b.id)).toEqual(['hr-0', 'hr-1']);
-    // bob (ENG, maxSecrecy=2): only eng-2 (HR dept blocks the others)
-    expect(filterBooksForUser(bob, books).map((b) => b.id)).toEqual(['eng-2']);
+    // alice (maxSecrecy=1): all three — eng-2 (secrecy 2) is no longer 密级-blocked.
+    expect(filterBooksForUser(alice, books).map((b) => b.id)).toEqual(['hr-0', 'hr-1', 'eng-2']);
+    // bob (maxSecrecy=2): all three as well.
+    expect(filterBooksForUser(bob, books).map((b) => b.id)).toEqual(['hr-0', 'hr-1', 'eng-2']);
   });
 });
 

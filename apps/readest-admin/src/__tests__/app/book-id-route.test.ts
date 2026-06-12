@@ -14,12 +14,12 @@
  * What we verify:
  *
  *   - PUT without auth → 401
- *   - PUT as non-admin → 403
+ *   - PUT as any logged-in user (role gating removed 2026-06) → succeeds
  *   - PUT with invalid secrecyLevel → 400
  *   - PUT with an unknown id → 404
  *   - PUT happy path → calls updateBookMetadata + writeAudit("update")
  *   - DELETE without auth → 401
- *   - DELETE as non-admin → 403
+ *   - DELETE as any logged-in user (role gating removed 2026-06) → succeeds
  *   - DELETE happy path → calls writeAudit("delete", snapshot) + deleteBook
  *     + deleteObject (best-effort)
  */
@@ -133,7 +133,9 @@ describe('PUT /api/admin/books/:id', () => {
     expect(res.status).toBe(401);
   });
 
-  it('403s for NORMAL_USER (alice)', async () => {
+  // 2026-06 product change: role gating removed — any SSO-logged-in user may
+  // edit book metadata. NORMAL_USER (alice) now passes the gate and updates.
+  it('allows NORMAL_USER (alice) to edit book metadata', async () => {
     const res = await PUT(
       makeReq('http://localhost/api/admin/books/book-1', {
         method: 'PUT',
@@ -143,10 +145,11 @@ describe('PUT /api/admin/books/:id', () => {
       }),
       ctx,
     );
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(200);
+    expect(updateBookMetadataMock).toHaveBeenCalledTimes(1);
   });
 
-  it('403s for CURATOR (carol) — editing book metadata is SUPER_ADMIN only', async () => {
+  it('allows CURATOR (carol) to edit book metadata', async () => {
     const res = await PUT(
       makeReq('http://localhost/api/admin/books/book-1', {
         method: 'PUT',
@@ -156,8 +159,8 @@ describe('PUT /api/admin/books/:id', () => {
       }),
       ctx,
     );
-    expect(res.status).toBe(403);
-    expect(updateBookMetadataMock).not.toHaveBeenCalled();
+    expect(res.status).toBe(200);
+    expect(updateBookMetadataMock).toHaveBeenCalledTimes(1);
   });
 
   it('400s on invalid JSON body', async () => {
@@ -325,7 +328,9 @@ describe('DELETE /api/admin/books/:id', () => {
     expect(res.status).toBe(401);
   });
 
-  it('403s for NORMAL_USER (alice)', async () => {
+  // 2026-06 product change: role gating removed — any SSO-logged-in user may
+  // delete a book. NORMAL_USER (alice) now passes the gate and deletes.
+  it('allows NORMAL_USER (alice) to delete a book', async () => {
     const res = await DELETE(
       makeReq('http://localhost/api/admin/books/book-1', {
         method: 'DELETE',
@@ -333,10 +338,11 @@ describe('DELETE /api/admin/books/:id', () => {
       }),
       ctx,
     );
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(200);
+    expect(deleteBookMock).toHaveBeenCalledTimes(1);
   });
 
-  it('403s for CURATOR (carol) — deleting a book is SUPER_ADMIN only', async () => {
+  it('allows CURATOR (carol) to delete a book', async () => {
     const res = await DELETE(
       makeReq('http://localhost/api/admin/books/book-1', {
         method: 'DELETE',
@@ -344,8 +350,8 @@ describe('DELETE /api/admin/books/:id', () => {
       }),
       ctx,
     );
-    expect(res.status).toBe(403);
-    expect(deleteBookMock).not.toHaveBeenCalled();
+    expect(res.status).toBe(200);
+    expect(deleteBookMock).toHaveBeenCalledTimes(1);
   });
 
   it('404s when the book is missing', async () => {
@@ -427,20 +433,20 @@ describe('DELETE /api/admin/books/:id', () => {
 });
 
 /**
- * `GET /api/admin/books/:id` — CURATOR RBAC (#5a). The single-book gate already
- * runs `bookVisibleToUser` for non-SUPER_ADMIN; this confirms a CURATOR (carol,
- * ENG / maxSecrecy 1) hits that branch — gets a visible book but 403s on one
- * outside her reach.
+ * `GET /api/admin/books/:id` — visibility. The single-book gate runs
+ * `bookVisibleToUser` for non-SUPER_ADMIN.
+ *
+ * 2026-06 smoke-test phase: ALL visibility limits were removed from
+ * `bookVisibleToUser` (neither 密级 nor department gates anything), so a
+ * logged-in non-admin can now read ANY book — cross-department AND above their
+ * 密级. The only non-200 paths left on this route are 401 (no auth) and 404
+ * (unknown id).
  */
-describe('GET /api/admin/books/:id — CURATOR visibility', () => {
-  // sampleBook is HR / secrecy 1 — invisible to carol (ENG). An ENG book IS.
-  const engBook: BookWithMetadata = {
-    ...sampleBook,
-    metadata: { ...sampleBook.metadata, departments: ['ENG'], secrecyLevel: 1 },
-  };
-
-  it('returns a book that is within the CURATOR reach', async () => {
-    findBookByIdMock.mockResolvedValueOnce(engBook);
+describe('GET /api/admin/books/:id — visibility (all gates removed)', () => {
+  it('returns a cross-department book to a non-admin', async () => {
+    // sampleBook is HR / secrecy 1; carol is ENG / maxSecrecy 1. Department no
+    // longer matters, so it is visible.
+    findBookByIdMock.mockResolvedValueOnce(sampleBook);
     const res = await GET(
       makeReq('http://localhost/api/admin/books/book-1', { user: 'carol' }),
       ctx,
@@ -448,14 +454,19 @@ describe('GET /api/admin/books/:id — CURATOR visibility', () => {
     expect(res.status).toBe(200);
   });
 
-  it('403s when the book is OUTSIDE the CURATOR reach (wrong dept)', async () => {
-    // Default sampleBook = HR — carol is ENG, so not visible.
-    findBookByIdMock.mockResolvedValueOnce(sampleBook);
+  it('returns an above-密级 book to a non-admin now (密级 gate removed)', async () => {
+    // secrecy 2 > carol's maxSecrecy (1), but the 密级 gate is removed, so it is
+    // now visible (was a 403 before the smoke-test change).
+    const secretBook: BookWithMetadata = {
+      ...sampleBook,
+      metadata: { ...sampleBook.metadata, departments: ['ENG'], secrecyLevel: 2 },
+    };
+    findBookByIdMock.mockResolvedValueOnce(secretBook);
     const res = await GET(
       makeReq('http://localhost/api/admin/books/book-1', { user: 'carol' }),
       ctx,
     );
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(200);
   });
 
   it('SUPER_ADMIN can read any book regardless of visibility', async () => {

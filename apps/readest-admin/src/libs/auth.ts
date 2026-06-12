@@ -167,27 +167,26 @@ function mapDbRoleToRoles(role: string): UserRole[] {
 }
 
 /**
- * Permission gate — may this user run the策展 (curation) workflow? That is the
- * full书单/合集 surface: list / create / edit (incl. isFeatured精选) / delete /
- * reorder (position) / membership add+remove. SUPER_ADMIN keeps everything;
- * CURATOR is the dedicated运营 grade.
+ * Permission gate — curation workflow (书单/合集: list / create / edit / delete /
+ * reorder / membership) AND, since the 2026-06 product change, the catalog too.
  *
- * Single source of truth so every collections route shares one口径 — never
- * inline `roles.includes(...)` in a handler.
+ * Role gating was REMOVED per product: any SSO-logged-in user may operate the
+ * library. Unauthenticated requests are rejected upstream by
+ * `resolveUserFromRequest` (returns null → 401 / redirect), so any `_user` that
+ * reaches this gate is already logged in — hence it always passes.
  */
-export function canCurate(user: UserPermissions): boolean {
-  return user.roles.includes('SUPER_ADMIN') || user.roles.includes('CURATOR');
+export function canCurate(_user: UserPermissions): boolean {
+  return true;
 }
 
 /**
- * Permission gate — may this user manage书目 (book records)? That is the
- * content-entry surface: upload, edit metadata (title/author/category/
- * departments/secrecy/requiredRoles), delete. Intentionally SUPER_ADMIN-ONLY:
- * a CURATOR runs运营位 but must never touch the catalog itself, so this gate is
- * deliberately stricter than `canCurate`.
+ * Permission gate — book-record management (upload / edit metadata / delete).
+ * Same 2026-06 change: role gating removed, any logged-in user may manage the
+ * catalog. Unauthenticated requests are already blocked upstream by
+ * `resolveUserFromRequest`, so reaching here means the user is logged in.
  */
-export function canManageBooks(user: UserPermissions): boolean {
-  return user.roles.includes('SUPER_ADMIN');
+export function canManageBooks(_user: UserPermissions): boolean {
+  return true;
 }
 
 // `listMockUsersForUI` + `MockUserRow` live in `./mock-users.ts` so the
@@ -323,12 +322,11 @@ export function filterBooksForUser(
  * Single-book visibility check — exported so the file-download route can
  * reuse the exact same gate without re-fetching the full list.
  */
-export function bookVisibleToUser(user: UserPermissions, book: BookWithMetadata): boolean {
-  if (book.metadata.secrecyLevel > user.maxSecrecy) return false;
-
-  const allowedDepts = book.metadata.departments ?? [];
-  if (allowedDepts.length === 0) return true; // unrestricted == public
-  if (allowedDepts.includes('*')) return true;
-  if (user.departments.includes('*')) return true;
-  return user.departments.some((d) => allowedDepts.includes(d));
+export function bookVisibleToUser(_user: UserPermissions, _book: BookWithMetadata): boolean {
+  // 冒烟测试阶段(产品要求 2026-06):暂不做任何可见性限制——密级(secrecy)与部门
+  // (department)范围管控都先移除,任何已登录用户对任意书都可见/可操作。相关字段
+  // (book.metadata.secrecyLevel / book.metadata.departments / user.maxSecrecy /
+  // user.departments)都保留着,后期需要时再恢复 `secrecyLevel > maxSecrecy` 密级
+  // gate 与 department 交集判断。未登录请求仍由各 route 的 resolveUserFromRequest 拦截。
+  return true;
 }

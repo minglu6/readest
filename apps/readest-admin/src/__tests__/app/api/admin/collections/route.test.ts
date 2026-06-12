@@ -10,7 +10,7 @@
  *
  * What we verify:
  *   - GET / POST without auth → 401.
- *   - GET / POST as non-admin → 403.
+ *   - GET / POST as any logged-in user (role gating removed 2026-06) → succeeds.
  *   - POST with blank name → 400.
  *   - POST happy path → 201 + createCollection + trigger called.
  *   - GET happy path → 200 + serialized list.
@@ -76,8 +76,10 @@ describe('GET /api/admin/collections', () => {
     expect((await GET(makeReq('GET'))).status).toBe(401);
   });
 
-  it('403s for NORMAL_USER (alice)', async () => {
-    expect((await GET(makeReq('GET', undefined, 'alice'))).status).toBe(403);
+  // 2026-06 product change: role gating removed — any SSO-logged-in user may
+  // list collections (NORMAL_USER no longer 403s).
+  it('allows a NORMAL_USER (alice) to list collections', async () => {
+    expect((await GET(makeReq('GET', undefined, 'alice'))).status).toBe(200);
   });
 
   it('allows a CURATOR (carol) to list collections', async () => {
@@ -101,9 +103,15 @@ describe('POST /api/admin/collections', () => {
     expect(createCollectionMock).not.toHaveBeenCalled();
   });
 
-  it('403s for NORMAL_USER (alice) + does NOT create', async () => {
-    expect((await POST(makeReq('POST', { name: 'x' }, 'alice'))).status).toBe(403);
-    expect(createCollectionMock).not.toHaveBeenCalled();
+  // 2026-06 product change: role gating removed — any SSO-logged-in user may
+  // create a collection. NORMAL_USER (alice) now creates (201) + threads alice
+  // as owner.
+  it('allows a NORMAL_USER (alice) to create + threads alice as owner', async () => {
+    const res = await POST(makeReq('POST', { name: 'x' }, 'alice'));
+    expect(res.status).toBe(201);
+    expect(createCollectionMock).toHaveBeenCalledTimes(1);
+    const [, input] = createCollectionMock.mock.calls[0]!;
+    expect(input.ownerUserCode).toBe('alice');
   });
 
   it('allows a CURATOR (carol) to create + threads carol as owner', async () => {

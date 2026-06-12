@@ -8,9 +8,10 @@
  *   - Unknown collection id → 404.
  *   - POST happy path → 200 `{ added }` + trigger('membership').
  *   - DELETE happy path → 200 `{ removed }` + trigger('membership').
- *   - CURATOR RBAC (#5a): carol may add/remove members, but the add越权 guard
- *     403s a batch containing a book outside her密级/部门 reach (SUPER_ADMIN is
- *     never filtered).
+ *   - 越权 guard (#5a): 2026-06 smoke-test phase removed ALL visibility gates
+ *     from `bookVisibleToUser`, so the add guard no longer rejects on 密级 or
+ *     department — it only 403s when a requested book id does NOT exist
+ *     (`findBooksByIds` omits it → fail-closed). SUPER_ADMIN is never filtered.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BookWithMetadata } from '../../../../../libs/auth';
@@ -168,25 +169,35 @@ describe('POST /api/admin/collections/:id/books', () => {
     });
   });
 
-  it('CURATOR (carol) is 403d when the batch contains an above-secrecy book', async () => {
-    // b2 is secrecy 3 — above carol's maxSecrecy (1). Whole batch rejected.
+  // 2026-06 smoke-test phase: ALL visibility gates removed from
+  // `bookVisibleToUser` — 密级 no longer blocks anything. An above-密级 book that
+  // EXISTS now clears the 越权 guard, so the batch goes through (b1 + b2 both
+  // resolve, so both are "visible").
+  it('CURATOR (carol) may add an above-密级 book now (密级 gate removed)', async () => {
     findBooksByIdsMock.mockResolvedValueOnce([
       bookRow('b1', 1, ['ENG']),
       bookRow('b2', 3, ['ENG']),
     ]);
     const res = await POST(makeReq('POST', { bookIds: ['b1', 'b2'] }, 'carol'), ctx);
-    expect(res.status).toBe(403);
-    // Fail-closed: NO membership row written when the guard trips.
-    expect(addMock).not.toHaveBeenCalled();
-    expect(triggerMock).not.toHaveBeenCalled();
+    expect(res.status).toBe(200);
+    expect(addMock).toHaveBeenCalledWith({ __sentinel: 'db' }, 'col-1', ['b1', 'b2']);
+    expect(triggerMock).toHaveBeenCalledWith('membership', {
+      collectionId: 'col-1',
+      bookIds: ['b1', 'b2'],
+    });
   });
 
-  it('CURATOR (carol) is 403d when the batch contains a cross-department book', async () => {
-    // b2 is HR-only — carol is ENG. Whole batch rejected.
+  // Department scoping is also removed: a cross-department book that exists
+  // clears the guard too.
+  it('CURATOR (carol) may add a cross-department book now (department gate removed)', async () => {
     findBooksByIdsMock.mockResolvedValueOnce([bookRow('b1', 1, ['ENG']), bookRow('b2', 0, ['HR'])]);
     const res = await POST(makeReq('POST', { bookIds: ['b1', 'b2'] }, 'carol'), ctx);
-    expect(res.status).toBe(403);
-    expect(addMock).not.toHaveBeenCalled();
+    expect(res.status).toBe(200);
+    expect(addMock).toHaveBeenCalledWith({ __sentinel: 'db' }, 'col-1', ['b1', 'b2']);
+    expect(triggerMock).toHaveBeenCalledWith('membership', {
+      collectionId: 'col-1',
+      bookIds: ['b1', 'b2'],
+    });
   });
 
   it('CURATOR (carol) is 403d when a requested book id does not exist (fail-closed)', async () => {
@@ -203,8 +214,13 @@ describe('DELETE /api/admin/collections/:id/books', () => {
     expect((await DELETE(makeReq('DELETE', { bookIds: ['b1'] }), ctx)).status).toBe(401);
   });
 
-  it('403s for NORMAL_USER (alice)', async () => {
-    expect((await DELETE(makeReq('DELETE', { bookIds: ['b1'] }, 'alice'), ctx)).status).toBe(403);
+  // 2026-06 product change: role gating removed — any SSO-logged-in user may
+  // remove members. DELETE has no visibility guard (removal cannot leak
+  // content), so NORMAL_USER (alice) now succeeds (200).
+  it('allows a NORMAL_USER (alice) to remove members', async () => {
+    const res = await DELETE(makeReq('DELETE', { bookIds: ['b1'] }, 'alice'), ctx);
+    expect(res.status).toBe(200);
+    expect(removeMock).toHaveBeenCalledTimes(1);
   });
 
   it('CURATOR (carol) may remove members WITHOUT a visibility check', async () => {
