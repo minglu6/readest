@@ -283,10 +283,21 @@ export async function resolveUserFromRequest(
       // admin_users row has no name column), so graft it onto the resolved
       // perms for the top-bar display. Absent name → fall back to userCode.
       if (perms) return identity.username ? { ...perms, displayName: identity.username } : perms;
+      // 冒烟测试阶段(产品要求 2026-06):不在 admin_users 名单的 SSO 用户也放行——用 SSO
+      // identity 兜底一个默认身份。权限 gate 已全 true,所以 roles/部门/密级不影响操作;
+      // 这里给 NORMAL_USER / 全公司 / 最高密级只是为了构造一个合法且非 null 的身份,
+      // 让 /books 等页面不再把已登录的 SSO 用户当未授权而踢回 /auth(登录循环根因)。
+      // 后期恢复准入时删掉这段兜底,回到"不在名单 → null"。
+      return {
+        userCode: identity.userCode,
+        userNo: identity.userNo,
+        roles: ['NORMAL_USER'],
+        departments: ['*'],
+        maxSecrecy: 3,
+        displayName: identity.username ?? identity.userCode,
+      };
     }
-    // SSO cookie present but the user is not in admin_users — treat as no
-    // admin auth (the SSO user successfully logged in but isn't authorised
-    // for the admin console). Production stops here.
+    // SSO access token present but the identity cookie is missing/malformed.
     if (!isDevAuthAllowed()) return null;
     // In dev, fall through to mock so a stale SSO cookie doesn't block the
     // local dev workflow.

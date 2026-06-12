@@ -135,7 +135,13 @@ describe('resolveUserFromRequest — SSO cookie path', () => {
     expect(user?.displayName).toBe('卢明');
   });
 
-  test('production: SSO cookie present but userNo not in admin_users → null', async () => {
+  // 2026-06 smoke-test phase: SSO admission opened up. An SSO user whose userNo
+  // is NOT in admin_users no longer resolves to null — the resolver falls back
+  // to a default identity (userCode/userNo from the SSO identity cookie,
+  // roles=['NORMAL_USER'], departments=['*'], maxSecrecy=3) so any SSO-logged-in
+  // user is a valid, non-null user. displayName falls back to userCode when the
+  // identity carries no `username`.
+  test('production: SSO cookie present but userNo not in admin_users → fallback identity', async () => {
     vi.stubEnv('NODE_ENV', 'production');
     const dbOverride = stubDb({ byUserNo: {} });
     const userJson = encodeURIComponent(
@@ -150,7 +156,13 @@ describe('resolveUserFromRequest — SSO cookie path', () => {
       headers: { cookie: `sso-access-token=ACCESS; sso-user=${userJson}` },
     });
     const user = await resolveUserFromRequest(req, { dbOverride });
-    expect(user).toBeNull();
+    expect(user).not.toBeNull();
+    expect(user?.userCode).toBe('someone');
+    expect(user?.userNo).toBe('99999999');
+    expect(user?.roles).toEqual(['NORMAL_USER']);
+    expect(user?.departments).toEqual(['*']);
+    expect(user?.maxSecrecy).toBe(3);
+    expect(user?.displayName).toBe('someone');
   });
 
   test('production: mock-user cookie is IGNORED', async () => {

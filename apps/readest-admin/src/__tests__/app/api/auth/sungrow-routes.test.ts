@@ -98,10 +98,16 @@ describe('POST /api/auth/sungrow/exchange', () => {
     expect(setCookie).toContain('sso-refresh-token=RR');
     expect(setCookie.toLowerCase()).toContain('httponly');
     expect(setCookie.toLowerCase()).toContain('samesite=lax');
-    expect(getUserPermissionsByUserNoMock).toHaveBeenCalledWith('10041885');
+    // NOTE: the admission gate (`rejectIfNotAdminUser`) is a no-op in the
+    // smoke-test phase and no longer consults `getUserPermissionsByUserNo`, so
+    // we don't assert that call here anymore (see the success test below).
   });
 
-  test('403 when SSO identity is not in admin_users and does not issue refresh cookie', async () => {
+  // 2026-06 smoke-test phase: SSO admission opened up — `rejectIfNotAdminUser`
+  // is a no-op, so an identity NOT in admin_users is no longer 403'd. The
+  // exchange now succeeds (200 + canonical payload + httpOnly refresh cookie),
+  // exactly like the happy path.
+  test('SSO identity not in admin_users now succeeds (admission opened up)', async () => {
     getUserPermissionsByUserNoMock.mockResolvedValueOnce(null);
     mockFetchOnce({ access_token: 'AA', refresh_token: 'RR', expires_in: 600 });
     mockFetchOnce({ userCode: 'stranger', userNo: '99999999', locale: 'zh_CN' });
@@ -112,15 +118,17 @@ describe('POST /api/auth/sungrow/exchange', () => {
       body: JSON.stringify({ code: 'auth-code-xyz' }),
     });
     const res = await exchangePOST(req);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
-    expect(body['error']).toBe('unauthorized_admin');
-    expect(getUserPermissionsByUserNoMock).toHaveBeenCalledWith('99999999');
+    expect(body['accessToken']).toBe('AA');
+    expect(body['refreshToken']).toBe('RR');
+    const identity = body['identity'] as Record<string, unknown>;
+    expect(identity['userNo']).toBe('99999999');
 
+    // The httpOnly refresh cookie IS issued now (login is allowed to proceed).
     const setCookie = res.headers.get('set-cookie') ?? '';
-    expect(setCookie).toContain('sso-refresh-token=');
-    expect(setCookie.toLowerCase()).toContain('max-age=0');
-    expect(setCookie).not.toContain('sso-refresh-token=RR');
+    expect(setCookie).toContain('sso-refresh-token=RR');
+    expect(setCookie.toLowerCase()).toContain('httponly');
   });
 
   test('502 when the iSungrow business-error envelope is returned (HTTP 200 + {code:"error"})', async () => {
@@ -157,7 +165,10 @@ describe('POST /api/auth/sungrow/refresh', () => {
     expect(setCookie).toContain('sso-refresh-token=R2');
   });
 
-  test('403 when refreshed SSO identity is no longer in admin_users', async () => {
+  // 2026-06 smoke-test phase: SSO admission opened up — `rejectIfNotAdminUser`
+  // is a no-op, so a refreshed identity NOT in admin_users is no longer 403'd.
+  // The refresh now succeeds (200 + rotated payload + rotated refresh cookie).
+  test('refreshed SSO identity not in admin_users now succeeds (admission opened up)', async () => {
     getUserPermissionsByUserNoMock.mockResolvedValueOnce(null);
     mockFetchOnce({ access_token: 'A2', refresh_token: 'R2', expires_in: 600 });
     mockFetchOnce({ userCode: 'former-admin', userNo: '20000000', locale: 'zh_CN' });
@@ -168,15 +179,14 @@ describe('POST /api/auth/sungrow/refresh', () => {
       body: JSON.stringify({ refreshToken: 'OLD' }),
     });
     const res = await refreshPOST(req);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
-    expect(body['error']).toBe('unauthorized_admin');
-    expect(getUserPermissionsByUserNoMock).toHaveBeenCalledWith('20000000');
+    expect(body['accessToken']).toBe('A2');
+    expect(body['refreshToken']).toBe('R2');
 
+    // The refresh cookie IS rotated to the new token now (session continues).
     const setCookie = res.headers.get('set-cookie') ?? '';
-    expect(setCookie).toContain('sso-refresh-token=');
-    expect(setCookie.toLowerCase()).toContain('max-age=0');
-    expect(setCookie).not.toContain('sso-refresh-token=R2');
+    expect(setCookie).toContain('sso-refresh-token=R2');
   });
 
   test('401 when the upstream rejects the refresh token (4xx)', async () => {
