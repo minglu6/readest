@@ -7,12 +7,12 @@
   "description": "SunReader is an open-source eBook reader supporting EPUB, PDF, and sync across devices.",
   "icons": [
     {
-      "src": "/icon.png",
+      "src": "/icon-192.png",
       "type": "image/png",
       "sizes": "192x192"
     },
     {
-      "src": "/icon.png",
+      "src": "/icon-256.png",
       "type": "image/png",
       "sizes": "256x256"
     },
