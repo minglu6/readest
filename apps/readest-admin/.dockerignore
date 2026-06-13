@@ -1,0 +1,8 @@
+# 独立构建上下文：排除本地产物与 monorepo symlink 的 node_modules
+node_modules
+.next
+out
+tsconfig.tsbuildinfo
+*.log
+.DS_Store
+.git

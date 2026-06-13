@@ -1,0 +1,57 @@
+# 前端 dev 容器（用户端 8081 + 管理端 3001）。
+#
+# 后端栈（Supabase/MinIO/Postgres）仍由 docker/compose.yaml 与
+# infra/admin/docker-compose.yml 提供，已在本机长期运行，本文件不触碰它们。
+# 这里只把两个 Next.js 前端从宿主机 `pnpm dev` 进程搬进 docker，
+# 用 restart: unless-stopped 保证进程挂掉自动拉起。
+#
+# 网络说明：macOS 的 Docker Desktop 不支持 network_mode: host，容器内的
+# localhost 指向容器自身。因此用宿主 LAN IP 10.14.4.114 访问本机已暴露的
+# 后端端口（kong:8000 / minio:9000 / admin-pg:5433 / admin-minio:9100）。
+# 该 IP 也正是 SSO redirect_uri 锁定的 host，浏览器侧 NEXT_PUBLIC_* 同样可达。
+#
+# 用法：
+#   docker compose -f docker-compose.frontend.yml up -d --build
+#   docker compose -f docker-compose.frontend.yml logs -f
+#   docker compose -f docker-compose.frontend.yml down
+
+name: readest-frontend
+
+services:
+  web:
+    # 用户端，复用根 Dockerfile 的 development-stage（pnpm dev-web -H 0.0.0.0，监听 3000）
+    container_name: readest-web
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: development-stage
+    restart: unless-stopped
+    ports:
+      - '8081:3000'
+    environment:
+      # 覆盖 .env.local 里的 localhost（容器内不可达）→ 宿主 LAN IP
+      NEXT_PUBLIC_SUPABASE_URL: http://10.14.4.114:8000
+      SUPABASE_URL: http://10.14.4.114:8000
+      S3_ENDPOINT: http://10.14.4.114:9000
+      ADMIN_API_BASE_URL: http://10.14.4.114:3001
+      # SSO / anon / service-role / S3 凭据等仍从镜像内 .env.local 自动读取
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+
+  admin:
+    # 管理端，独立 Dockerfile（next dev -p 3001 -H 0.0.0.0）
+    container_name: readest-admin-web
+    build:
+      context: ./apps/readest-admin
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - '3001:3001'
+    environment:
+      DATABASE_URL: postgres://readest_admin:readest_admin@10.14.4.114:5433/readest_admin
+      SUPABASE_URL: http://10.14.4.114:8000
+      S3_ENDPOINT: http://10.14.4.114:9100
+      S3_PUBLIC_ENDPOINT: http://10.14.4.114:9100
+      PORT: '3001'
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
