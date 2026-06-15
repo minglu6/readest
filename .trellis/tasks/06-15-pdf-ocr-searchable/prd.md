@@ -18,6 +18,7 @@
 6. **OCR 失败降级**（Q4）。自动重试有限次（默认 3），仍失败则降级为「原扫描件直接入库（不可检索）」+ 标 `ocrStatus=failed`，可手动重试。**保证不丢书**，检索为 best-effort。
 7. **目录失败不阻塞**（默认）。目录解析独立于 OCR 之后，失败则 `hasToc=false` 无目录入库，不影响可检索性与入库。
 8. **占位 = 纯客户端本地 pending 态**（实现设计，P2）。「处理中」占位不写 `books` 表、不进 sync，仅本端 UI + 本地持久化；OCR 完成后客户端才以新文件 hash **首次 create** book 行入库。worker **不写 `books`/`configs`/`notes`**，只更新 `ocr_jobs` + 上传新文件；由客户端轮询 `ocr_jobs` 领取 `done` 后建 book。规避删旧建新迁移、保 worker 职责单一。代价：占位仅上传端可见，其它端在转正后才见到该书（可接受的最终一致，后续可增强多端占位）。
+9. **OCR 产物交接 = worker 传临时 key、客户端算 hash 入库**（实现设计，避免跨语言 hash 复刻）。worker 用 MinIO 直连把 OCR 新文件传到中性临时 key（如 `<userNo>/Readest/_ocr_tmp/<job_id>.pdf`），`ocr_jobs.result_key` 记之、`status=done`，**不算 book_hash、不写 books/files**。客户端轮询到 done → 下载临时文件 → 喂回 `importBook` 重算 partialMD5(新文件)=新 hash、上传正式 key、create book、写 books/files（复用现有逻辑）→ 删临时文件 + 本地占位。规避 worker 复刻 `partialMD5`（采样块 MD5 + JS 负位移语义的跨语言坑，`src/utils/md5.ts:11-30`）。代价：一次额外的客户端下载→上传往返（分钟级后台任务，可接受）。
 
 ## Requirements
 
@@ -128,6 +129,8 @@
 ## Implementation Plan（小步 PR）
 
 - **PR1（地基，零用户可见行为变更）**：`ocr_jobs` 表 migration（含 schema cache 刷新）+ 扫描件判定纯函数（前 N 页文本层探测，+ 单测）+ `upload.ts` 入队能力（参数化，默认不触发）。不改导入行为、不含占位 UI。
-- **PR2（闭环）**：客户端把判定接入导入流程 → 本地 pending 占位（不写 books）+ 上传 + 入队；OCR worker 容器（ocrmypdf 文本层）+ 状态机 + 重试/降级；客户端轮询 `ocr_jobs` → `done` 以新文件首次 create book 转正 / `failed` 降级原扫描件入库。端到端可检索打通。（偏大，后续可再切 worker 与客户端闭环）
+- **PR2a（客户端编排）**：`importBook` 给占位打 tag（新增 `Book.ocrStatus`）+ `page.tsx` `importBooks` 分叉（占位不 sync/不可读 + 强制 `needsOcr` 上传 + 入队）+ 占位卡片 UI（复用 radial-progress/corner-badge，门控 `BookshelfItem` 点击）+ `getNewBooks` 过滤排除占位。单元/UI 可验，端到端需 PR2b/c。
+- **PR2b（OCR worker 容器）**：`docker/compose.yaml` 加 Python worker（`python:3.12-slim` + ocrmypdf+tesseract chi_sim/eng）；直连 `db:5432`（`FOR UPDATE SKIP LOCKED` 幂等领取）、MinIO(`minio:9000`) 取/传、`ocrmypdf --skip-text -l chi_sim+eng` 加文本层、传**临时 result_key**（不算 hash/不写 books）、状态机重试 3 次后 failed。可独立验证（手动塞 job）。
+- **PR2c（客户端转正/降级）**：新 `/api/ocr/status`（service-role 读、强制 `userNo`）+ `useOcrJobsPolling`（仅有 processing 占位时激活）+ `done` 下载临时文件喂回 `importBook` 转正 / `failed` 原地降级（占位文件即原扫描件，抬门+放行 sync）+ 清理临时文件与占位。端到端打通。
 - **PR3（目录）**：印刷目录页解析生成文章级 outline + 页码偏移校验（先一轮 research）。
 - 测试与文档贯穿各 PR。
