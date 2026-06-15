@@ -2,90 +2,131 @@
 
 ## Goal
 
-用户上传**扫描件 PDF**（无文本层、无法检索）后，由**服务端 OCR 队列**异步生成一份带隐藏文本层的**可检索新文件**，库内该书最终切换指向新文件，从而支持正文搜索与划词笔记。目录（outline/TOC）本期**仅检测并标记**，不强求自动生成。
+用户上传**扫描件 PDF**（无文本层、无法检索）后，由**服务端 OCR 队列**异步生成带隐藏文本层的可检索 PDF，并**解析其印刷目录页生成文章级 outline**，处理完成后才以该新文件正式入库。让扫描件期刊/书籍既能正文检索、划词笔记，又能按目录跳转。
 
-## Decisions（已与用户对齐，不再重议）
+## Decisions（brainstorm 已对齐，不再重议）
 
-1. **执行位置 = 服务端处理队列**。OCR 不在客户端 WASM、也不在桌面端 Tauri 原生执行；统一由后端 worker 处理，全平台（web/desktop/mobile）一致受益。
-2. **范围 = 仅 OCR 可检索，目录不强求自动**。扫描件无文本层无法启发式抽标题；本期只检测"有无目录"并打标记，自动生成目录留作后续单独立项。
-3. **OCR 另存新文件，不做 in-place 覆盖**。worker 产出独立的可检索 PDF（即 `refer/pdf_outline` 里"给 `output_path` 就另存"的策略），库内书籍引用切换到新文件；原文件在切换完成后可清理。
-
-## What I already know（现状调研，附定位）
-
-**导入管线（纯客户端、本地优先）**
-
-- 入口：`src/app/library/page.tsx` `importBooks()`（约 :622-709）→ `src/services/appService.ts` `importBook()`（:257-276）→ `src/services/bookService.ts` `importBook()`（:254-474）。
-- 文件先落客户端本地（IndexedDB / AppFileSystem），再同步推送到 Supabase 存储桶 `readest-files`。
-
-**PDF 加载与检测**
-
-- Loader：`packages/foliate-js/pdf.js`（基于 Mozilla pdf.js）。`src/libs/document.ts:250` 调 `makePDF()`。
-- **有无目录：已可检测**。`pdf.getOutline()`（pdf.js 约 :396）返回 `null` 即无 outline，`book.toc` 为 `null`。
-- **能否检索：未检测**。代码直接尝试抽文本，从不判断文本层是否存在。需新增（思路：前 N 页 `getTextContent()` 字符量低于阈值 → 判为扫描件）。
-- **OCR：全平台零基础**。`src/`、`src-tauri/` 无任何 ocr/tesseract/mupdf/pdfium 引用；Cargo.toml 无相关 crate；`src/app/api` 无 PDF 处理路由。
-
-**去重 / hash**
-
-- `bookService.ts:320-355` 用 `partialMD5` 算 `metaHash` 去重。⚠ OCR 后文件内容变 → hash 变 → 默认会被当成另一本新书。
-
-**后端拓扑**
-
-- 用户端栈：`docker/compose.yaml` 起 Supabase（Kong :8000）+ MinIO（:9000，`readest-files` 桶）+ Postgres。
-- 管理端栈：`infra/admin/docker-compose.yml`，独立 PG（:5433）+ MinIO（:9100）。
-- 已有 docker 后端栈，可挂新的 OCR worker 容器。
+1. **执行位置 = 服务端处理队列**。不在客户端 WASM、不在桌面端 Tauri 原生；统一后端 worker，全平台一致受益。
+2. **触发机制 = 应用层入队**（Q1）。`/api/storage/upload`（`src/pages/api/storage/upload.ts:74-90`）写 `ocr_jobs` 表入队，worker 轮询。不引入 MinIO 桶事件 / pg_net / pg_cron / 独立消息队列。⚠ 入队点是"上传意图"阶段，文件未必已落桶，worker 取文件前需确认存在/可重试。
+3. **入库时机 = 处理完才入库**（Q3）。OCR 完成前该书不进正常可读库，本地仅显示「处理中」占位（不可读）。
+4. **切换契约 = 占位 → 转正入库**（Q2 校正）。
+   - 导入扫描件 → 本地「处理中」占位 → 上传原文件 + 入 `ocr_jobs`（`metaHash` 作去重锚点，防重复上传）。
+   - worker OCR 产出带文本层新文件 +（best-effort）解析目录生成 outline → 上传新 key → `ocr_jobs` 置 `done`，记 `{metaHash, 新文件 key/hash, hasToc}`。
+   - 客户端轮询到 `done` → 下载新文件 → **以新文件自身 hash 首次正式入库可读** → 清理占位 + 原扫描件文件。
+   - 新文件直接以自身 hash 作 book 身份，**不改写已有 hash、不迁移 config**（无存量身份需保留）。
+5. **目录 = 解析印刷目录页生成**（Q5/Q6）。OCR 后定位印刷目录页（如《阳光》第 5 页），解析栏目/文章标题 + 页码生成**文章级** outline，处理目录页标注页码 ↔ PDF 物理页码的偏移。复用 `refer/pdf_outline`（`set_pdf_toc` 写入、`verify_toc_alignment` 校验）。
+6. **OCR 失败降级**（Q4）。自动重试有限次（默认 3），仍失败则降级为「原扫描件直接入库（不可检索）」+ 标 `ocrStatus=failed`，可手动重试。**保证不丢书**，检索为 best-effort。
+7. **目录失败不阻塞**（默认）。目录解析独立于 OCR 之后，失败则 `hasToc=false` 无目录入库，不影响可检索性与入库。
 
 ## Requirements
 
-**客户端检测**
+**客户端：检测 + 占位**
 
-- 导入 PDF 时轻量检测「是否可检索」（文本层探测）与「是否有目录」（复用 `getOutline()`）。
-- 将检测结果写入书籍元数据：`searchable` / `hasToc` / `ocrStatus`。
-- 扫描件入库后即可阅读（持有原文件），标记 `ocrStatus=pending`；UI 提示"正在使 PDF 可检索"。
+- 导入 PDF 时轻量检测「是否可检索」：前 N 页 `getTextContent()` 字符量低于阈值 → 判为扫描件（pdf.js / `src/libs/document.ts`）。
+- 已有文本层的 PDF：跳过 OCR，直接走现有正常入库路径，不进队列、不占位。
+- 扫描件：本地建「处理中」占位（不可读），上传原文件并经 `/api/storage/upload` 入 `ocr_jobs` 队列。
+- 占位状态在客户端离线/重启后保持，上线后继续轮询 `ocr_jobs`。
+- 轮询到 `done` → 下载新文件 → 以新文件 hash 正式入库可读 → 清理占位与原扫描件。
+- 轮询到 `failed`（已耗尽重试）→ 降级以原扫描件入库可读（不可检索），标 `ocrStatus=failed`。
 
-**服务端 OCR worker（新建容器）**
+**服务端：OCR worker（新建容器，挂入既有 docker 后端栈）**
 
-- 监听待处理任务 → 从 `readest-files` 取原文件 → `ocrmypdf` + `tesseract`（含 `chi_sim` 中文包）加隐藏文本层，页面与页码不变 → **另存为新文件**回写桶。
-- 处理状态机：`pending → processing → done | failed`；失败可重试，原文件保持可读不受影响。
-- 复用 `refer/pdf_outline` 的 PyMuPDF 逻辑做 outline 检测（及未来写入）。
+- 轮询 `ocr_jobs` 表领取任务；取文件前确认已落桶，未落则重试/退避。
+- `ocrmypdf` + `tesseract`（`chi_sim` + `eng`）加隐藏文本层，**页面与页码不变**，另存为新文件（不覆盖原文件）。
+- best-effort 解析印刷目录页生成文章级 outline（PyMuPDF / `refer/pdf_outline`），写入新文件；处理页码偏移。
+- 上传新文件到 MinIO（新 hash → 新 key）；状态机 `pending → processing → done | failed`；失败重试默认 3 次。
+- 与既有管理端→用户端字节回源通道（`download.ts:166` `processFileKeys` + admin-stream 哨兵）保持兼容/可复用。
 
-**回写与同步**
+**数据**
 
-- 用稳定标识（原始 hash 或 bookId）把 OCR 新文件关联回原书，**不得**被去重逻辑当成新书。
-- OCR 完成后，库内该书引用切换到新文件；客户端下次同步拿到可检索版本；原文件可清理。
-
-**目录**
-
-- 本期仅检测并标记 `hasToc=false`，UI 可提示"此 PDF 无目录"。不自动生成。
+- 新建 `ocr_jobs` 表：至少含 `user_id`、`meta_hash`（去重锚点）、`src_key`、`status`、`attempts`、`result_key`/`result_hash`、`has_toc`、`error`、`created_at`/`updated_at`。
+- `books` 表新增 `ocr_status`（none/processing/done/failed）。加字段需跑 migration 并刷 PostgREST schema cache（既有踩坑：`Could not find the 'X' column ... in the schema cache`）。
 
 ## Acceptance Criteria
 
-- [ ] 上传扫描件 PDF：导入即可阅读，且被标记为 `searchable=false / ocrStatus=pending`。
-- [ ] 服务端 worker 自动处理该文件，产出**新的**可检索 PDF（不覆盖原文件），页数与页码不变。
-- [ ] 处理完成后，库内该书引用指向新文件，正文关键词可搜索、可划词。
-- [ ] 同一本书不会因 OCR 后 hash 变化而在库内重复出现。
-- [ ] 已可检索的 PDF（本身有文本层）跳过 OCR，不进队列。
-- [ ] 无目录的 PDF 被正确标记 `hasToc=false`。
-- [ ] worker 失败时原文件仍可正常阅读，状态置 `failed` 且可重试。
+- [ ] 上传扫描件 PDF：本地显示「处理中」占位（不可读），不污染正常可读库。
+- [ ] worker 自动处理：产出带文本层的新 PDF（不覆盖原文件），页数与页码不变。
+- [ ] 处理完成后客户端以新文件正式入库可读，正文关键词可搜索、可划词。
+- [ ] 已可检索的 PDF（本身有文本层）跳过 OCR，正常入库，不进队列。
+- [ ] 印刷目录页可解析时，新 PDF 含一级栏目 + 二级文章书签，书签目标页与目录页一致（`verify_toc_alignment` 校验）。
+- [ ] 目录解析失败时仍可检索入库，`hasToc=false`，不阻塞。
+- [ ] OCR 重试耗尽后降级：原扫描件入库可读（不可检索），`ocrStatus=failed`，可手动重试。
+- [ ] 同一扫描件重复上传被 `metaHash` 去重，不产生重复占位/任务。
+- [ ] 客户端离线/重启后占位保持，上线后继续处理完成切换。
 
-## Out of Scope
+## Definition of Done
 
-- 自动生成目录/书签（扫描件标题抽取、印刷目录页解析）——后续单独立项。
+- 单元/集成测试覆盖：扫描件判定、占位生命周期、状态机流转、目录页码偏移校验、失败降级。
+- `pnpm test` / `pnpm lint`（Biome + tsgo）通过。
+- worker 容器编排与 migration 文档化；rollout/rollback 说明（含 schema cache 刷新）。
+
+## Technical Approach
+
+- **客户端**：`packages/foliate-js/pdf.js`（文本层探测）、`src/libs/document.ts` + `src/services/bookService.ts`（扫描件判定、占位条目、轮询切换/降级）。占位与正常 book 用 `metaHash` 关联。
+- **入队**：`src/pages/api/storage/upload.ts` 在 insert `files` 行旁顺手 insert `ocr_jobs`（仅当客户端标记为扫描件）。
+- **worker**：Python 镜像（ocrmypdf + tesseract chi_sim/eng + PyMuPDF），轮询 `ocr_jobs`，与 Postgres + MinIO(`readest-files`) 交互；OCR 为分钟级 CPU 密集任务，需并发上限 + 单任务超时。
+- **目录解析**：实现阶段需单独一轮 research——印刷目录页定位策略、目录条目结构化解析、目录标注页码 ↔ PDF 物理页码偏移推断、`verify_toc_alignment` 校验闭环。
+
+## Decision (ADR-lite)
+
+**Context**：self-host Supabase 极简（MinIO 直连、无 storage-api/pg_net/pg_cron/edge-functions/realtime）；`hash=文件指纹=books 主键=桶 key` 三位一体绑死，换文件即换主键；同步为 ~5s 增量轮询 + last-write-wins。
+
+**Decision**：服务端 OCR worker 由应用层 `ocr_jobs` 入队驱动；扫描件先占位、处理完才以新文件转正入库；目录由解析印刷目录页 best-effort 生成；OCR 失败降级保书、目录失败降级保检索。
+
+**Consequences**：
+
+- 优点：最省后端改造（不动 db 启动配置/不引中间件）；规避 hash 主键迁移的高风险路径；不丢书。
+- 代价：扫描件入库有分钟级延迟（处理完才可见）；目录解析准确率受 OCR 质量与版式影响，为 best-effort；worker 为新增运维面。
+- 风险：upload.ts 入队点先于落桶（需确认/重试）；目录页码偏移推断不稳（需校验兜底）；占位/转正切换的多端一致性（last-write-wins 下的传播）。
+
+## Out of Scope（留后续单独立项）
+
+- 存量库内旧扫描件后补 OCR（手动触发"使可检索"）。
+- 用户主动「重新 OCR / 重做目录」入口（除失败后的手动重试外）。
+- 启发式抽正文标题生成目录（本期目录仅走"解析印刷目录页"）。
 - 客户端 WASM OCR、桌面端原生 OCR。
-- 重排页面或新增可见目录页。
-- 非 PDF 格式的可检索化。
+- 非 PDF 格式的可检索化；重排页面 / 新增可见目录页。
 
-## Open Questions（brainstorm / research 阶段定）
+## Open Questions（实现阶段定，非阻塞）
 
-1. **触发机制**：Supabase Storage webhook / DB trigger / 客户端导入时显式调后端 API 入队 —— 三选一。
-2. **队列实现**：worker 轮询 `ocr_jobs` 表 vs 引入消息队列。
-3. **数据模型**：`ocr_jobs` 表 + `books` 表新增 `searchable` / `ocr_status` / `ocr_file_ref` 字段；migration 需刷 PostgREST schema cache（既有踩坑：`Could not find the 'X' column ... in the schema cache`）。
-4. **文件引用切换契约**：客户端如何识别"同一本书的 OCR 升级版"并替换本地文件指针，与现有同步/去重逻辑如何协同。
-5. **worker 镜像与资源**：Python 基础镜像 + ocrmypdf/tesseract/语言包；OCR 为分钟级 CPU 密集任务，并发与超时策略。
-6. **原文件留存**：切换后立即清理 vs 保留备份（默认清理以省存储，待确认）。
+1. 扫描件判定阈值（前 N 页、字符量阈值、混合页处理）。
+2. 目录页定位策略（固定启发式 vs 扫描全书找"目录/contents"页）与页码偏移推断算法。
+3. worker 并发上限、单任务超时、重试退避具体数值。
+4. 加密/损坏 PDF 的处理。
+5. 原扫描件文件是否保留备份（默认转正后清理以省存储）。
+
+## Research References
+
+- [`research/sync-mechanism.md`](research/sync-mechanism.md) — 客户端↔Supabase 同步机制、books 表 schema、文件 key 规则、换文件先例。
+- [`research/trigger-options.md`](research/trigger-options.md) — self-host Supabase 实际组件清单与可行触发方案。
+
+## Architecture Findings（研究结论）
+
+**hash 三位一体绑定（核心约束）**
+
+- `book.hash` = 文件内容 `partialMD5`（`bookService.ts:320`），既是 `books` 主键 `(user_id, book_hash)`（`docker/volumes/db/init/schema.sql:4-25`），又嵌进桶 key `<userNo>/Readest/Books/<book_hash>/<title>.<ext>`（`utils/book.ts:19-28`）。换文件 → hash 变 → 主键变 + key 变。`books` 表**无独立文件引用列**。稳定锚点 = `metaHash`（仅元数据指纹，`utils/book.ts:319`）。
+
+**同步与传播**
+
+- 上传：`uploadBook`（`cloudService.ts:144`）→ `uploadFile`（`libs/storage.ts:42`）→ `/api/storage/upload` 预签名直传；同时 insert `files` 行。
+- 元数据：`/sync`（`pages/api/sync.ts`）双向，last-write-wins（比 `updated_at`/`deleted_at`，`sync.ts:262-278`），~5s 增量轮询，无 realtime。
+- ⚠ server→client **不会自动重下已存在本地文件**（`downloadBook` 默认 `if(!exists)`）；切换需触发 `redownload` 或因 hash/key 变化自然重下。
+
+**触发现实（self-host 极简栈）**
+
+- `docker/compose.yaml` 仅 7 服务：db / kong / auth / rest(postgrest) / minio / minio-setup / client。无 storage-api / pg_net / pg_cron / edge-functions / realtime。
+- 对象存储 MinIO 直连（AWS S3 SDK，`src/utils/s3.ts`），无 `supabase.storage` 调用。
+- 最自然入队点：`/api/storage/upload`（`src/pages/api/storage/upload.ts:74-90`）。
 
 ## Technical Notes
 
 - OCR：`ocrmypdf` + `tesseract`（`chi_sim` + `eng`）写隐藏文本层。
-- Outline 检测/写入：`PyMuPDF`（参考 `refer/pdf_outline/pdf_outline.py`：`set_pdf_toc` / `verify_toc_alignment`，另存走 `output_path` 分支）。
+- Outline 检测/写入/校验：`PyMuPDF`，参考 `refer/pdf_outline/pdf_outline.py`（`set_pdf_toc` / `shift_toc` / `verify_toc_alignment`，另存走 `output_path` 分支）。
 - worker 容器挂进既有 docker 后端栈，与 Supabase Postgres + MinIO(`readest-files`) 交互。
-- 客户端检测改动点：`packages/foliate-js/pdf.js`（文本层探测）、`src/libs/document.ts` 与 `src/services/bookService.ts`（元数据落库）。
+
+## Implementation Plan（小步 PR）
+
+- **PR1**：客户端扫描件判定 + 「处理中」占位条目 + `ocr_jobs` 表 migration + `upload.ts` 入队（含 schema cache 刷新）。
+- **PR2**：OCR worker 容器（ocrmypdf 文本层）+ 状态机 + 重试/降级 + 客户端轮询转正/降级切换。端到端可检索打通。
+- **PR3**：印刷目录页解析生成文章级 outline + 页码偏移校验（先一轮 research）。
+- 测试与文档贯穿各 PR。
