@@ -23,7 +23,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     id: user.id,
   });
 
-  const { fileName, fileSize, bookHash, replicaKind, replicaId, temp = false } = req.body;
+  const {
+    fileName,
+    fileSize,
+    bookHash,
+    replicaKind,
+    replicaId,
+    temp = false,
+    // Dormant in PR1: the client never sets this yet, so behavior is unchanged.
+    // PR2 wires the scanned-PDF verdict here to enqueue an OCR job alongside
+    // the file insert. See task 06-15-pdf-ocr-searchable.
+    needsOcr = false,
+  } = req.body;
   if (temp) {
     try {
       const datetime = new Date();
@@ -87,6 +98,26 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         .single();
       console.log('Inserted record:', inserted);
       if (insertError) return res.status(500).json({ error: insertError.message });
+    }
+
+    // Dormant OCR enqueue (task 06-15-pdf-ocr-searchable, PR1). Only fires when
+    // the client explicitly flags a scanned PDF, which it does NOT do in PR1 —
+    // so this is a no-op today and keeps the upload path's behavior unchanged.
+    // `book_hash` is the original scanned file's hash (same key as files/books);
+    // `src_key` is the object key the file is being uploaded to. A worker (PR2)
+    // polls `ocr_jobs`. Failure to enqueue must not break the upload itself.
+    if (needsOcr && bookHash) {
+      const { error: ocrError } = await supabase.from('ocr_jobs').insert([
+        {
+          user_id: ctx.userNo,
+          book_hash: bookHash,
+          src_key: fileKey,
+          status: 'pending',
+        },
+      ]);
+      if (ocrError) {
+        console.error('Failed to enqueue OCR job:', ocrError.message);
+      }
     }
 
     try {

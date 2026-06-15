@@ -10,7 +10,7 @@ services:
       - ./volumes/db/jwt.sql:/docker-entrypoint-initdb.d/init-scripts/99-jwt.sql:Z
       - ./volumes/db/init/schema.sql:/docker-entrypoint-initdb.d/init-scripts/100-schema.sql:Z
       # Postgres init scripts run alphabetically. Mount each migration after
-      # the base schema so 001..012 apply in order on a fresh `docker compose up`.
+      # the base schema so 001..013 apply in order on a fresh `docker compose up`.
       - ./volumes/db/migrations/001_add_rsvp_position.sql:/docker-entrypoint-initdb.d/init-scripts/101-001_add_rsvp_position.sql:Z
       - ./volumes/db/migrations/002_add_book_shares.sql:/docker-entrypoint-initdb.d/init-scripts/102-002_add_book_shares.sql:Z
       - ./volumes/db/migrations/003_add_replicas.sql:/docker-entrypoint-initdb.d/init-scripts/103-003_add_replicas.sql:Z
@@ -23,6 +23,7 @@ services:
       - ./volumes/db/migrations/010_replica_keys_forget.sql:/docker-entrypoint-initdb.d/init-scripts/110-010_replica_keys_forget.sql:Z
       - ./volumes/db/migrations/011_replica_settings.sql:/docker-entrypoint-initdb.d/init-scripts/111-011_replica_settings.sql:Z
       - ./volumes/db/migrations/012_sso_identity_migration.sql:/docker-entrypoint-initdb.d/init-scripts/112-012_sso_identity_migration.sql:Z
+      - ./volumes/db/migrations/013_add_ocr_jobs.sql:/docker-entrypoint-initdb.d/init-scripts/113-013_add_ocr_jobs.sql:Z
       - db-data:/var/lib/postgresql/data:Z
       - db-config:/etc/postgresql-custom
     environment:

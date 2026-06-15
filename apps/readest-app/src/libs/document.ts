@@ -1,5 +1,6 @@
 import { BookFormat } from '@/types/book';
 import { Collection, Contributor, Identifier, LanguageMap } from '@/utils/book';
+import { detectScannedPdf, type PdfPageTextSample } from '@/utils/pdf';
 import { configureZip } from '@/utils/zip';
 import * as epubcfi from 'foliate-js/epubcfi.js';
 
@@ -73,6 +74,22 @@ export type BookMetadata = {
   coverImageFile?: string;
   coverImageUrl?: string;
   coverImageBlobUrl?: string;
+
+  // ── Scanned-PDF / OCR signals (task 06-15-pdf-ocr-searchable, PR1) ──
+  // All optional and only populated for PDFs. Raw per-page text-layer samples
+  // are emitted by foliate-js/pdf.js; the derived verdict is computed in
+  // `open()` via `@/utils/pdf`. None of these feed `getMetadataHashInfo`, so
+  // they never affect `metaHash`.
+  /** Raw per-page text-layer character samples produced by the PDF probe. */
+  pdfTextSamples?: PdfPageTextSample[];
+  /** True → image-only PDF with no usable text layer → OCR candidate. */
+  isScanned?: boolean;
+  /** True → at least one sampled page carries a real text layer. */
+  hasTextLayer?: boolean;
+  /** Fraction of sampled pages that carried a text layer (0..1). */
+  textCoverage?: number;
+  /** True → the document ships an embedded outline/TOC. */
+  hasToc?: boolean;
 };
 
 export interface BookDoc {
@@ -251,6 +268,24 @@ export class DocumentLoader {
         const { makePDF } = await import('foliate-js/pdf.js');
         book = await makePDF(this.file);
         format = 'PDF';
+        // Derive scanned-PDF / OCR-routing signals from the raw text-layer
+        // samples emitted by makePDF, plus whether an embedded TOC exists.
+        // Pure verdict (no side effects); failure-tolerant. These optional
+        // fields ride along in `book.metadata` and never affect `metaHash`.
+        // `makePDF` is untyped (foliate-js .js); narrow to the BookDoc shape at
+        // this boundary, consistent with the function's closing `as` cast.
+        const pdfBook = book as unknown as BookDoc;
+        const metadata = pdfBook.metadata as BookMetadata | undefined;
+        if (metadata) {
+          const samples = metadata.pdfTextSamples;
+          if (Array.isArray(samples)) {
+            const verdict = detectScannedPdf(samples);
+            metadata.isScanned = verdict.isScanned;
+            metadata.hasTextLayer = verdict.hasTextLayer;
+            metadata.textCoverage = verdict.textCoverage;
+          }
+          metadata.hasToc = pdfBook.toc != null;
+        }
       } else if (await (await import('foliate-js/mobi.js')).isMOBI(this.file)) {
         const fflate = await import('foliate-js/vendor/fflate.js');
         const { MOBI } = await import('foliate-js/mobi.js');

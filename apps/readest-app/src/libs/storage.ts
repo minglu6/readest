@@ -45,6 +45,10 @@ export const uploadFile = async (
   onProgress?: ProgressHandler,
   bookHash?: string,
   temp = false,
+  // Reserved for PR2 (task 06-15-pdf-ocr-searchable): flags a scanned PDF so
+  // the server enqueues an OCR job. Undefined by default → omitted from the
+  // request body, keeping the wire format byte-identical to pre-PR1.
+  needsOcr?: boolean,
 ) => {
   try {
     const response = await fetchWithAuth(API_ENDPOINTS.upload, {
@@ -57,6 +61,7 @@ export const uploadFile = async (
         fileSize: file.size,
         bookHash,
         temp,
+        ...(needsOcr !== undefined ? { needsOcr } : {}),
       }),
     });
 
