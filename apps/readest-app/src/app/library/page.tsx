@@ -40,6 +40,7 @@ import { useUICSS } from '@/hooks/useUICSS';
 import { useDemoBooks } from './hooks/useDemoBooks';
 import { useBooksSync } from './hooks/useBooksSync';
 import { useScheduledSync } from './hooks/useScheduledSync';
+import { useOcrJobsPolling } from './hooks/useOcrJobsPolling';
 import { useCollectionFollows } from './hooks/useCollectionFollows';
 import { useOPDSSubscriptions } from '@/hooks/useOPDSSubscriptions';
 import { useBookDataStore } from '@/store/bookDataStore';
@@ -220,6 +221,11 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   // Periodic + on-visibility sync. Pass `null` when no user is signed in
   // so the listener / interval are not registered at all.
   useScheduledSync(user ? () => pullLibrary() : null);
+
+  // task 06-15-pdf-ocr-searchable (PR2c): poll ocr_jobs for any scanned-PDF
+  // placeholder and promote (done) / degrade (failed) it. Self-gating — only
+  // runs while a 'processing' placeholder exists in the library.
+  useOcrJobsPolling();
 
   usePullToRefresh(
     scrollRef,
@@ -647,7 +653,13 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           book.groupId = getGroupId(groupName);
         }
 
-        if (user && !book.uploadedAt && settings.autoUpload) {
+        // task 06-15-pdf-ocr-searchable (PR2): a scanned-PDF placeholder MUST be
+        // uploaded so the server OCR worker can fetch the source file — even
+        // when autoUpload is off. (queueUpload is still gated by the service-
+        // layer isImportEnabled() check, so readonly deployments stay safe.)
+        // Non-scanned books keep the original autoUpload-gated behavior.
+        const isOcrPlaceholderBook = book.ocrStatus === 'processing';
+        if (user && !book.uploadedAt && (settings.autoUpload || isOcrPlaceholderBook)) {
           console.log('Queueing upload for book:', book.title);
           transferManager.queueUpload(book);
         }

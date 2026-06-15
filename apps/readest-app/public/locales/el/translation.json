@@ -1202,5 +1202,12 @@
   "Recently Added": "__STRING_NOT_TRANSLATED__",
   "Browse by Collection": "__STRING_NOT_TRANSLATED__",
   "Collection": "__STRING_NOT_TRANSLATED__",
-  "Clear collection filter": "__STRING_NOT_TRANSLATED__"
+  "Clear collection filter": "__STRING_NOT_TRANSLATED__",
+  "Making searchable…": "Γίνεται αναζητήσιμο…",
+  "OCR…": "OCR…",
+  "OCR failed": "Αποτυχία OCR",
+  "OCR failed — readable but not searchable": "Αποτυχία OCR — αναγνώσιμο αλλά μη αναζητήσιμο",
+  "Making this PDF searchable…": "Καθιστά αυτό το PDF αναζητήσιμο…",
+  "PDF is now searchable: {{title}}": "Το PDF είναι πλέον αναζητήσιμο: {{title}}",
+  "Could not make this PDF searchable: {{title}}": "Δεν ήταν δυνατή η μετατροπή αυτού του PDF σε αναζητήσιμο: {{title}}"
 }

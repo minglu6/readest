@@ -1202,5 +1202,12 @@
   "Recently Added": "__STRING_NOT_TRANSLATED__",
   "Browse by Collection": "__STRING_NOT_TRANSLATED__",
   "Collection": "__STRING_NOT_TRANSLATED__",
-  "Clear collection filter": "__STRING_NOT_TRANSLATED__"
+  "Clear collection filter": "__STRING_NOT_TRANSLATED__",
+  "Making searchable…": "Qidiriladigan qilinmoqda…",
+  "OCR…": "OCR…",
+  "OCR failed": "OCR muvaffaqiyatsiz",
+  "OCR failed — readable but not searchable": "OCR muvaffaqiyatsiz — o‘qish mumkin, lekin qidirib bo‘lmaydi",
+  "Making this PDF searchable…": "Bu PDF qidiriladigan qilinmoqda…",
+  "PDF is now searchable: {{title}}": "PDF endi qidiriladigan: {{title}}",
+  "Could not make this PDF searchable: {{title}}": "Bu PDF ni qidiriladigan qilib bo‘lmadi: {{title}}"
 }

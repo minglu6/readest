@@ -10,6 +10,7 @@ import { throttle } from '@/utils/throttle';
 import { debounce } from '@/utils/debounce';
 import { eventDispatcher } from '@/utils/event';
 import { fetchWithAuth } from '@/utils/fetch';
+import { isExcludedFromSync } from '@/utils/ocr';
 import { isImportEnabled } from '@/helpers/import';
 
 export const useBooksSync = () => {
@@ -34,9 +35,15 @@ export const useBooksSync = () => {
     const library = useLibraryStore.getState().library;
     const newBooks = library.filter(
       (book) =>
-        !book.syncedAt ||
-        lastSyncedAtBooks < book.updatedAt ||
-        lastSyncedAtBooks < (book.deletedAt ?? 0),
+        // task 06-15-pdf-ocr-searchable (PR2, Decision 8): a scanned-PDF
+        // "processing" placeholder is client-local only — never push it to the
+        // books table / sync. It either transfers into a NEW book once OCR
+        // finishes, or is degraded (ocrStatus cleared) on failure, at which
+        // point this filter stops excluding it.
+        !isExcludedFromSync(book) &&
+        (!book.syncedAt ||
+          lastSyncedAtBooks < book.updatedAt ||
+          lastSyncedAtBooks < (book.deletedAt ?? 0)),
     );
     return {
       books: newBooks,

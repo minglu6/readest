@@ -1202,5 +1202,12 @@
   "Recently Added": "__STRING_NOT_TRANSLATED__",
   "Browse by Collection": "__STRING_NOT_TRANSLATED__",
   "Collection": "__STRING_NOT_TRANSLATED__",
-  "Clear collection filter": "__STRING_NOT_TRANSLATED__"
+  "Clear collection filter": "__STRING_NOT_TRANSLATED__",
+  "Making searchable…": "සෙවිය හැකි බවට පත් කරමින්…",
+  "OCR…": "OCR…",
+  "OCR failed": "OCR අසාර්ථකයි",
+  "OCR failed — readable but not searchable": "OCR අසාර්ථකයි — කියවිය හැකි නමුත් සෙවිය නොහැක",
+  "Making this PDF searchable…": "මෙම PDF සෙවිය හැකි බවට පත් කරමින්…",
+  "PDF is now searchable: {{title}}": "PDF දැන් සෙවිය හැකිය: {{title}}",
+  "Could not make this PDF searchable: {{title}}": "මෙම PDF සෙවිය හැකි බවට පත් කළ නොහැකි විය: {{title}}"
 }

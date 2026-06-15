@@ -657,3 +657,100 @@ describe('importBook with BookLookupIndex', () => {
     expect(result).toBe(existingBook);
   });
 });
+
+// task 06-15-pdf-ocr-searchable (PR2a): a brand-new scanned PDF is tagged as a
+// local "processing" OCR placeholder during import; already-known or
+// non-scanned imports never are.
+describe('importBook scanned-PDF OCR placeholder tagging', () => {
+  let service: TestAppService;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    service = new TestAppService();
+    const fs = service.getFs();
+    fs.exists.mockResolvedValue(false);
+    fs.createDir.mockResolvedValue(undefined);
+    fs.writeFile.mockResolvedValue(undefined);
+    fs.removeDir.mockResolvedValue(undefined);
+    fs.readFile.mockResolvedValue('{}');
+  });
+
+  it('tags a brand-new scanned PDF as a processing placeholder', async () => {
+    setupMockBookDoc({ ...TEST_METADATA, isScanned: true });
+    mockPartialMD5.mockResolvedValue('scanned-hash-1');
+
+    const books: Book[] = [];
+    const mockFile = new File(['scan'], 'scan.pdf', { type: 'application/pdf' });
+    const result = await service.importBook(mockFile, books);
+
+    expect(result?.ocrStatus).toBe('processing');
+    // The original file still lands on disk (needed for the OCR upload + the
+    // failure-degrade path), so a normal local book is created.
+    expect(books.length).toBe(1);
+    expect(books[0]!.ocrStatus).toBe('processing');
+  });
+
+  it('does not tag a searchable (non-scanned) PDF', async () => {
+    setupMockBookDoc({ ...TEST_METADATA, isScanned: false });
+    mockPartialMD5.mockResolvedValue('digital-hash-1');
+
+    const books: Book[] = [];
+    const mockFile = new File(['digital'], 'digital.pdf', { type: 'application/pdf' });
+    const result = await service.importBook(mockFile, books);
+
+    expect(result?.ocrStatus).toBeUndefined();
+  });
+
+  it('reuses the existing book object (no new entry) when re-importing a known book', async () => {
+    const metaHash = getMetadataHash(TEST_METADATA);
+    const existingBook = makeBook({ hash: 'old-hash-123', metaHash });
+    const books: Book[] = [existingBook];
+
+    setupMockBookDoc({ ...TEST_METADATA, isScanned: false });
+    mockPartialMD5.mockResolvedValue('new-hash-456');
+
+    const mockFile = new File(['digital'], 'digital.pdf', { type: 'application/pdf' });
+    const result = await service.importBook(mockFile, books);
+
+    // metaHash match → existing book is reused/updated, not duplicated, and a
+    // searchable re-import leaves it without an OCR marker.
+    expect(result).toBe(existingBook);
+    expect(books.length).toBe(1);
+    expect(result?.ocrStatus).toBeUndefined();
+  });
+
+  it('clears the processing marker when a searchable file supersedes a placeholder (promotion)', async () => {
+    // Simulates the PR2c promote path: the OCR'd PDF carries the SAME metadata
+    // (so it metaHash-matches the placeholder) but is now searchable. importBook
+    // promotes the placeholder IN PLACE — migrating its hash and clearing the
+    // 'processing' marker so it becomes a normal readable/syncable book.
+    const metaHash = getMetadataHash(TEST_METADATA);
+    const placeholder = makeBook({ hash: 'scanned-hash', metaHash, ocrStatus: 'processing' });
+    const books: Book[] = [placeholder];
+
+    setupMockBookDoc({ ...TEST_METADATA, isScanned: false });
+    mockPartialMD5.mockResolvedValue('ocr-hash');
+
+    const mockFile = new File(['ocrd'], 'ocrd.pdf', { type: 'application/pdf' });
+    const result = await service.importBook(mockFile, books);
+
+    expect(result).toBe(placeholder);
+    expect(result?.hash).toBe('ocr-hash');
+    expect(result?.ocrStatus).toBeUndefined();
+  });
+
+  it('keeps the processing marker when the superseding file is still scanned', async () => {
+    const metaHash = getMetadataHash(TEST_METADATA);
+    const placeholder = makeBook({ hash: 'scanned-hash', metaHash, ocrStatus: 'processing' });
+    const books: Book[] = [placeholder];
+
+    setupMockBookDoc({ ...TEST_METADATA, isScanned: true });
+    mockPartialMD5.mockResolvedValue('still-scanned-hash');
+
+    const mockFile = new File(['scan2'], 'scan2.pdf', { type: 'application/pdf' });
+    const result = await service.importBook(mockFile, books);
+
+    expect(result).toBe(placeholder);
+    expect(result?.ocrStatus).toBe('processing');
+  });
+});

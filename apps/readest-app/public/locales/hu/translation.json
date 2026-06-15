@@ -1202,5 +1202,12 @@
   "Recently Added": "__STRING_NOT_TRANSLATED__",
   "Browse by Collection": "__STRING_NOT_TRANSLATED__",
   "Collection": "__STRING_NOT_TRANSLATED__",
-  "Clear collection filter": "__STRING_NOT_TRANSLATED__"
+  "Clear collection filter": "__STRING_NOT_TRANSLATED__",
+  "Making searchable…": "Kereshetővé tétel…",
+  "OCR…": "OCR…",
+  "OCR failed": "OCR sikertelen",
+  "OCR failed — readable but not searchable": "OCR sikertelen — olvasható, de nem kereshető",
+  "Making this PDF searchable…": "A PDF kereshetővé tétele…",
+  "PDF is now searchable: {{title}}": "A PDF most már kereshető: {{title}}",
+  "Could not make this PDF searchable: {{title}}": "Nem sikerült kereshetővé tenni a PDF-et: {{title}}"
 }

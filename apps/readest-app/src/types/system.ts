@@ -181,6 +181,12 @@ export interface AppService {
   ): Promise<void>;
   deleteReplicaBundle(kind: string, replicaId: string, filenames: string[]): Promise<void>;
   downloadBookCovers(books: Book[], redownload?: boolean): Promise<void>;
+  // task 06-15-pdf-ocr-searchable (PR2c): download the OCR worker's output PDF
+  // from its neutral temp key into the local Cache and return it as a File for
+  // re-import (promotion to a new searchable book).
+  downloadOcrResultFile(resultKey: string): Promise<File>;
+  // Remove the local on-disk artifacts of an OCR placeholder after promotion.
+  cleanupOcrPlaceholder(book: Book): Promise<void>;
   exportBook(book: Book): Promise<boolean>;
   isBookAvailable(book: Book): Promise<boolean>;
   getBookFileSize(book: Book): Promise<number | null>;

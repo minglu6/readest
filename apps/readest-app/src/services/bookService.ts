@@ -23,6 +23,7 @@ import {
   getMetadataHash,
 } from '@/utils/book';
 import type { BookNav } from '@/services/nav';
+import { shouldMarkOcrPlaceholder } from '@/utils/ocr';
 import { partialMD5, md5 } from '@/utils/md5';
 import { getBaseFilename, getFilename } from '@/utils/path';
 import { BookDoc, DocumentLoader, EXTS } from '@/libs/document';
@@ -391,6 +392,15 @@ export async function importBook(
         book.metadata.seriesIndex = parseFloat(series.position || '0');
       }
     }
+    // OCR placeholder (task 06-15-pdf-ocr-searchable, PR2). A brand-new scanned
+    // PDF (no pre-existing library entry) becomes a client-local "processing"
+    // placeholder: the original file still lands on disk below (needed for the
+    // OCR upload + the failure-degrade path), but the book is excluded from sync
+    // and gated from reading until the server worker produces a searchable copy.
+    // A re-import of an already-known book keeps its identity (no placeholder).
+    if (shouldMarkOcrPlaceholder(book.metadata?.isScanned, !!existingBook)) {
+      book.ocrStatus = 'processing';
+    }
     // update book metadata when reimporting the same book
     if (existingBook && metaHashMatch) {
       // MetaHash match (different file, same book): override metadata and hash
@@ -404,6 +414,12 @@ export async function importBook(
       existingBook.metadata = book.metadata;
       existingBook.uploadedAt = null;
       existingBook.downloadedAt = Date.now();
+      // task 06-15-pdf-ocr-searchable (PR2): the file behind this book changed.
+      // Reconcile the OCR placeholder state from the NEW file's scanned verdict:
+      // a searchable replacement (e.g. the OCR worker's output re-imported over
+      // a placeholder via metaHash) clears 'processing'; a still-scanned
+      // replacement re-marks it.
+      existingBook.ocrStatus = book.metadata?.isScanned === true ? 'processing' : undefined;
     } else if (existingBook) {
       // Same file hash: preserve user edits
       existingBook.format = book.format;

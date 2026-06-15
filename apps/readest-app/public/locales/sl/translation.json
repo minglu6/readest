@@ -1242,5 +1242,12 @@
   "Recently Added": "__STRING_NOT_TRANSLATED__",
   "Browse by Collection": "__STRING_NOT_TRANSLATED__",
   "Collection": "__STRING_NOT_TRANSLATED__",
-  "Clear collection filter": "__STRING_NOT_TRANSLATED__"
+  "Clear collection filter": "__STRING_NOT_TRANSLATED__",
+  "Making searchable…": "Omogočanje iskanja…",
+  "OCR…": "OCR…",
+  "OCR failed": "OCR ni uspel",
+  "OCR failed — readable but not searchable": "OCR ni uspel — berljivo, a ni mogoče iskati",
+  "Making this PDF searchable…": "Omogočanje iskanja po tem PDF-ju…",
+  "PDF is now searchable: {{title}}": "PDF je zdaj mogoče iskati: {{title}}",
+  "Could not make this PDF searchable: {{title}}": "Tega PDF-ja ni bilo mogoče omogočiti za iskanje: {{title}}"
 }

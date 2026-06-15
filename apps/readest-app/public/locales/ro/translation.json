@@ -1222,5 +1222,12 @@
   "Recently Added": "__STRING_NOT_TRANSLATED__",
   "Browse by Collection": "__STRING_NOT_TRANSLATED__",
   "Collection": "__STRING_NOT_TRANSLATED__",
-  "Clear collection filter": "__STRING_NOT_TRANSLATED__"
+  "Clear collection filter": "__STRING_NOT_TRANSLATED__",
+  "Making searchable…": "Se face căutabil…",
+  "OCR…": "OCR…",
+  "OCR failed": "OCR eșuat",
+  "OCR failed — readable but not searchable": "OCR eșuat — lizibil, dar fără posibilitate de căutare",
+  "Making this PDF searchable…": "Se face acest PDF căutabil…",
+  "PDF is now searchable: {{title}}": "PDF-ul este acum căutabil: {{title}}",
+  "Could not make this PDF searchable: {{title}}": "Nu s-a putut face acest PDF căutabil: {{title}}"
 }

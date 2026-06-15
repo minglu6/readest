@@ -1202,5 +1202,12 @@
   "Recently Added": "__STRING_NOT_TRANSLATED__",
   "Browse by Collection": "__STRING_NOT_TRANSLATED__",
   "Collection": "__STRING_NOT_TRANSLATED__",
-  "Clear collection filter": "__STRING_NOT_TRANSLATED__"
+  "Clear collection filter": "__STRING_NOT_TRANSLATED__",
+  "Making searchable…": "Gör sökbar…",
+  "OCR…": "OCR…",
+  "OCR failed": "OCR misslyckades",
+  "OCR failed — readable but not searchable": "OCR misslyckades — läsbar men inte sökbar",
+  "Making this PDF searchable…": "Gör denna PDF sökbar…",
+  "PDF is now searchable: {{title}}": "PDF är nu sökbar: {{title}}",
+  "Could not make this PDF searchable: {{title}}": "Kunde inte göra denna PDF sökbar: {{title}}"
 }

@@ -1182,5 +1182,12 @@
   "Recently Added": "__STRING_NOT_TRANSLATED__",
   "Browse by Collection": "__STRING_NOT_TRANSLATED__",
   "Collection": "__STRING_NOT_TRANSLATED__",
-  "Clear collection filter": "__STRING_NOT_TRANSLATED__"
+  "Clear collection filter": "__STRING_NOT_TRANSLATED__",
+  "Making searchable…": "འཚོལ་ཐུབ་པར་བཟོ་བཞིན་པ…",
+  "OCR…": "OCR…",
+  "OCR failed": "OCR ཕམ་སོང་།",
+  "OCR failed — readable but not searchable": "OCR ཕམ་སོང་ — ཀློག་ཐུབ་ཀྱང་འཚོལ་མི་ཐུབ།",
+  "Making this PDF searchable…": "PDF འདི་འཚོལ་ཐུབ་པར་བཟོ་བཞིན་པ…",
+  "PDF is now searchable: {{title}}": "PDF ད་ལྟ་འཚོལ་ཐུབ། {{title}}",
+  "Could not make this PDF searchable: {{title}}": "PDF འདི་འཚོལ་ཐུབ་པར་བཟོ་མ་ཐུབ། {{title}}"
 }

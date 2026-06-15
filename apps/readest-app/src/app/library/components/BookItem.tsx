@@ -1,6 +1,12 @@
 import clsx from 'clsx';
 import { MdCheckCircle, MdCheckCircleOutline } from 'react-icons/md';
-import { LiaCloudUploadAltSolid, LiaInfoCircleSolid, LiaLockSolid } from 'react-icons/lia';
+import {
+  LiaCloudUploadAltSolid,
+  LiaExclamationTriangleSolid,
+  LiaInfoCircleSolid,
+  LiaLockSolid,
+  LiaSpinnerSolid,
+} from 'react-icons/lia';
 
 import { Book } from '@/types/book';
 import { useEnv } from '@/context/EnvContext';
@@ -124,6 +130,52 @@ const BookItem: React.FC<BookItemProps> = ({
             title={_('Private')}
           >
             <LiaLockSolid aria-hidden className='h-3 w-3' />
+          </div>
+        )}
+        {/* task 06-15-pdf-ocr-searchable (PR2): scanned-PDF OCR placeholder.
+            'processing' → a dim overlay + spinning badge signals the book is
+            being made searchable and isn't openable yet. 'failed' → a static
+            warning badge tells the user OCR gave up (the book is still readable
+            as the original scan). Icon + 1px border so it reads on monochrome
+            e-ink (not colour alone). */}
+        {book.ocrStatus === 'processing' && (
+          <>
+            <div className='pointer-events-none absolute inset-0 bg-black opacity-30'></div>
+            <div
+              className={clsx(
+                'absolute inset-x-1 top-1',
+                'flex items-center justify-center gap-1 rounded-sm px-1 py-0.5',
+                // Colored themes: dim badge + light glyph. E-ink: `eink-bordered`
+                // forces a base-100 (white) interior + 1px border, so the dark
+                // bg/light text must NOT apply there or the icon+label would be
+                // invisible (base-100 on base-100). Let the glyph inherit
+                // base-content (dark) on e-ink instead.
+                'not-eink:bg-base-content/70 not-eink:text-base-100 eink-bordered',
+                'pointer-events-none text-[0.6rem] leading-tight',
+              )}
+              aria-label={_('Making searchable…')}
+              title={_('Making searchable…')}
+            >
+              <LiaSpinnerSolid aria-hidden className='h-3 w-3 animate-spin' />
+              <span className='line-clamp-1'>{_('OCR…')}</span>
+            </div>
+          </>
+        )}
+        {book.ocrStatus === 'failed' && (
+          <div
+            className={clsx(
+              'absolute start-1 top-1',
+              'flex items-center justify-center rounded-sm p-0.5',
+              // See the 'processing' badge above: keep the dark bg/light glyph
+              // off e-ink, and let `eink-bordered` (white interior + border)
+              // pair with an inherited base-content glyph on e-ink.
+              'not-eink:bg-base-content/70 not-eink:text-base-100 eink-bordered',
+              'pointer-events-none',
+            )}
+            aria-label={_('OCR failed')}
+            title={_('OCR failed — readable but not searchable')}
+          >
+            <LiaExclamationTriangleSolid aria-hidden className='h-3 w-3' />
           </div>
         )}
       </div>

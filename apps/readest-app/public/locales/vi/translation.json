@@ -1182,5 +1182,12 @@
   "Recently Added": "__STRING_NOT_TRANSLATED__",
   "Browse by Collection": "__STRING_NOT_TRANSLATED__",
   "Collection": "__STRING_NOT_TRANSLATED__",
-  "Clear collection filter": "__STRING_NOT_TRANSLATED__"
+  "Clear collection filter": "__STRING_NOT_TRANSLATED__",
+  "Making searchable…": "Đang tạo khả năng tìm kiếm…",
+  "OCR…": "OCR…",
+  "OCR failed": "OCR thất bại",
+  "OCR failed — readable but not searchable": "OCR thất bại — đọc được nhưng không tìm kiếm được",
+  "Making this PDF searchable…": "Đang làm cho PDF này có thể tìm kiếm…",
+  "PDF is now searchable: {{title}}": "PDF hiện có thể tìm kiếm: {{title}}",
+  "Could not make this PDF searchable: {{title}}": "Không thể làm cho PDF này có thể tìm kiếm: {{title}}"
 }

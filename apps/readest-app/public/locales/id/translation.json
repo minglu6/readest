@@ -1182,5 +1182,12 @@
   "Recently Added": "__STRING_NOT_TRANSLATED__",
   "Browse by Collection": "__STRING_NOT_TRANSLATED__",
   "Collection": "__STRING_NOT_TRANSLATED__",
-  "Clear collection filter": "__STRING_NOT_TRANSLATED__"
+  "Clear collection filter": "__STRING_NOT_TRANSLATED__",
+  "Making searchable…": "Membuat dapat dicari…",
+  "OCR…": "OCR…",
+  "OCR failed": "OCR gagal",
+  "OCR failed — readable but not searchable": "OCR gagal — dapat dibaca tetapi tidak dapat dicari",
+  "Making this PDF searchable…": "Membuat PDF ini dapat dicari…",
+  "PDF is now searchable: {{title}}": "PDF kini dapat dicari: {{title}}",
+  "Could not make this PDF searchable: {{title}}": "Tidak dapat membuat PDF ini dapat dicari: {{title}}"
 }

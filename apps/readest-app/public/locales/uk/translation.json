@@ -1242,5 +1242,12 @@
   "Recently Added": "__STRING_NOT_TRANSLATED__",
   "Browse by Collection": "__STRING_NOT_TRANSLATED__",
   "Collection": "__STRING_NOT_TRANSLATED__",
-  "Clear collection filter": "__STRING_NOT_TRANSLATED__"
+  "Clear collection filter": "__STRING_NOT_TRANSLATED__",
+  "Making searchable…": "Робимо доступним для пошуку…",
+  "OCR…": "OCR…",
+  "OCR failed": "Помилка OCR",
+  "OCR failed — readable but not searchable": "Помилка OCR — читається, але недоступний для пошуку",
+  "Making this PDF searchable…": "Робимо цей PDF доступним для пошуку…",
+  "PDF is now searchable: {{title}}": "PDF тепер доступний для пошуку: {{title}}",
+  "Could not make this PDF searchable: {{title}}": "Не вдалося зробити цей PDF доступним для пошуку: {{title}}"
 }

@@ -1202,5 +1202,12 @@
   "Recently Added": "__STRING_NOT_TRANSLATED__",
   "Browse by Collection": "__STRING_NOT_TRANSLATED__",
   "Collection": "__STRING_NOT_TRANSLATED__",
-  "Clear collection filter": "__STRING_NOT_TRANSLATED__"
+  "Clear collection filter": "__STRING_NOT_TRANSLATED__",
+  "Making searchable…": "Aranabilir hale getiriliyor…",
+  "OCR…": "OCR…",
+  "OCR failed": "OCR başarısız",
+  "OCR failed — readable but not searchable": "OCR başarısız — okunabilir ancak aranamaz",
+  "Making this PDF searchable…": "Bu PDF aranabilir hale getiriliyor…",
+  "PDF is now searchable: {{title}}": "PDF artık aranabilir: {{title}}",
+  "Could not make this PDF searchable: {{title}}": "Bu PDF aranabilir hale getirilemedi: {{title}}"
 }

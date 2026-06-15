@@ -1243,5 +1243,12 @@
   "m": "分",
   "Find your next read": "發現你的下一本好書",
   "Recent Searches": "最近搜尋",
-  "Popular": "熱門"
+  "Popular": "熱門",
+  "Making searchable…": "正在使其可檢索…",
+  "OCR…": "OCR…",
+  "OCR failed": "OCR 失敗",
+  "OCR failed — readable but not searchable": "OCR 失敗 — 可閱讀但無法檢索",
+  "Making this PDF searchable…": "正在使此 PDF 可檢索…",
+  "PDF is now searchable: {{title}}": "PDF 現已可檢索：{{title}}",
+  "Could not make this PDF searchable: {{title}}": "無法使此 PDF 可檢索：{{title}}"
 }

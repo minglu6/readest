@@ -1202,5 +1202,12 @@
   "Recently Added": "__STRING_NOT_TRANSLATED__",
   "Browse by Collection": "__STRING_NOT_TRANSLATED__",
   "Collection": "__STRING_NOT_TRANSLATED__",
-  "Clear collection filter": "__STRING_NOT_TRANSLATED__"
+  "Clear collection filter": "__STRING_NOT_TRANSLATED__",
+  "Making searchable…": "Doorzoekbaar maken…",
+  "OCR…": "OCR…",
+  "OCR failed": "OCR mislukt",
+  "OCR failed — readable but not searchable": "OCR mislukt — leesbaar maar niet doorzoekbaar",
+  "Making this PDF searchable…": "Deze PDF doorzoekbaar maken…",
+  "PDF is now searchable: {{title}}": "PDF is nu doorzoekbaar: {{title}}",
+  "Could not make this PDF searchable: {{title}}": "Kon deze PDF niet doorzoekbaar maken: {{title}}"
 }

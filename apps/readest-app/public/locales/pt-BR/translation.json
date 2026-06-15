@@ -1222,5 +1222,12 @@
   "Recently Added": "__STRING_NOT_TRANSLATED__",
   "Browse by Collection": "__STRING_NOT_TRANSLATED__",
   "Collection": "__STRING_NOT_TRANSLATED__",
-  "Clear collection filter": "__STRING_NOT_TRANSLATED__"
+  "Clear collection filter": "__STRING_NOT_TRANSLATED__",
+  "Making searchable…": "Tornando pesquisável…",
+  "OCR…": "OCR…",
+  "OCR failed": "Falha no OCR",
+  "OCR failed — readable but not searchable": "Falha no OCR — legível, mas não pesquisável",
+  "Making this PDF searchable…": "Tornando este PDF pesquisável…",
+  "PDF is now searchable: {{title}}": "O PDF agora é pesquisável: {{title}}",
+  "Could not make this PDF searchable: {{title}}": "Não foi possível tornar este PDF pesquisável: {{title}}"
 }

@@ -17,6 +17,7 @@ import { LibraryCoverFitType, LibraryViewModeType } from '@/types/settings';
 import { BOOK_UNGROUPED_ID, BOOK_UNGROUPED_NAME } from '@/services/constants';
 import { FILE_REVEAL_LABELS, FILE_REVEAL_PLATFORMS } from '@/utils/os';
 import { Book, BooksGroup, ReadingStatus } from '@/types/book';
+import { isReadingBlockedByOcr } from '@/utils/ocr';
 import { md5Fingerprint } from '@/utils/md5';
 import BookItem from './BookItem';
 import GroupItem from './GroupItem';
@@ -162,6 +163,17 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
       if (isSelectMode) {
         toggleSelection(book.hash);
       } else {
+        // task 06-15-pdf-ocr-searchable (PR2): a scanned-PDF placeholder is not
+        // readable until the server OCR worker produces a searchable copy. Gate
+        // the reader entry and surface a hint instead of opening a blank book.
+        if (isReadingBlockedByOcr(book)) {
+          eventDispatcher.dispatch('toast', {
+            type: 'info',
+            timeout: 2000,
+            message: _('Making this PDF searchable…'),
+          });
+          return;
+        }
         const available = await makeBookAvailable(book);
         if (!available) return;
         if (appService?.hasWindow && settings.openBookInNewWindow) {

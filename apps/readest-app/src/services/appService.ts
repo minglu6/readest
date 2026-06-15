@@ -356,6 +356,14 @@ export abstract class BaseAppService implements AppService {
     return CloudSvc.downloadBookCovers(this, this.fs, this.localBooksDir, books);
   }
 
+  async downloadOcrResultFile(resultKey: string): Promise<File> {
+    return CloudSvc.downloadOcrResultFile(this, this.fs, resultKey);
+  }
+
+  async cleanupOcrPlaceholder(book: Book): Promise<void> {
+    return CloudSvc.cleanupOcrPlaceholder(this.fs, book);
+  }
+
   async downloadBook(
     book: Book,
     onlyCover = false,

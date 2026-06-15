@@ -1182,5 +1182,12 @@
   "Recently Added": "__STRING_NOT_TRANSLATED__",
   "Browse by Collection": "__STRING_NOT_TRANSLATED__",
   "Collection": "__STRING_NOT_TRANSLATED__",
-  "Clear collection filter": "__STRING_NOT_TRANSLATED__"
+  "Clear collection filter": "__STRING_NOT_TRANSLATED__",
+  "Making searchable…": "検索可能にしています…",
+  "OCR…": "OCR…",
+  "OCR failed": "OCR 失敗",
+  "OCR failed — readable but not searchable": "OCR 失敗 — 閲覧は可能ですが検索はできません",
+  "Making this PDF searchable…": "この PDF を検索可能にしています…",
+  "PDF is now searchable: {{title}}": "PDF が検索可能になりました: {{title}}",
+  "Could not make this PDF searchable: {{title}}": "この PDF を検索可能にできませんでした: {{title}}"
 }

@@ -1182,5 +1182,12 @@
   "Recently Added": "__STRING_NOT_TRANSLATED__",
   "Browse by Collection": "__STRING_NOT_TRANSLATED__",
   "Collection": "__STRING_NOT_TRANSLATED__",
-  "Clear collection filter": "__STRING_NOT_TRANSLATED__"
+  "Clear collection filter": "__STRING_NOT_TRANSLATED__",
+  "Making searchable…": "กำลังทำให้ค้นหาได้…",
+  "OCR…": "OCR…",
+  "OCR failed": "OCR ล้มเหลว",
+  "OCR failed — readable but not searchable": "OCR ล้มเหลว — อ่านได้แต่ค้นหาไม่ได้",
+  "Making this PDF searchable…": "กำลังทำให้ PDF นี้ค้นหาได้…",
+  "PDF is now searchable: {{title}}": "ตอนนี้ PDF ค้นหาได้แล้ว: {{title}}",
+  "Could not make this PDF searchable: {{title}}": "ไม่สามารถทำให้ PDF นี้ค้นหาได้: {{title}}"
 }

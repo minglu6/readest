@@ -1282,5 +1282,12 @@
   "Recently Added": "__STRING_NOT_TRANSLATED__",
   "Browse by Collection": "__STRING_NOT_TRANSLATED__",
   "Collection": "__STRING_NOT_TRANSLATED__",
-  "Clear collection filter": "__STRING_NOT_TRANSLATED__"
+  "Clear collection filter": "__STRING_NOT_TRANSLATED__",
+  "Making searchable…": "جارٍ جعله قابلاً للبحث…",
+  "OCR…": "OCR…",
+  "OCR failed": "فشل OCR",
+  "OCR failed — readable but not searchable": "فشل OCR — قابل للقراءة ولكن غير قابل للبحث",
+  "Making this PDF searchable…": "جارٍ جعل ملف PDF هذا قابلاً للبحث…",
+  "PDF is now searchable: {{title}}": "أصبح ملف PDF قابلاً للبحث الآن: {{title}}",
+  "Could not make this PDF searchable: {{title}}": "تعذّر جعل ملف PDF هذا قابلاً للبحث: {{title}}"
 }

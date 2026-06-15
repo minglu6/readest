@@ -1202,5 +1202,12 @@
   "Recently Added": "__STRING_NOT_TRANSLATED__",
   "Browse by Collection": "__STRING_NOT_TRANSLATED__",
   "Collection": "__STRING_NOT_TRANSLATED__",
-  "Clear collection filter": "__STRING_NOT_TRANSLATED__"
+  "Clear collection filter": "__STRING_NOT_TRANSLATED__",
+  "Making searchable…": "खोजने योग्य बनाया जा रहा है…",
+  "OCR…": "OCR…",
+  "OCR failed": "OCR विफल",
+  "OCR failed — readable but not searchable": "OCR विफल — पढ़ने योग्य लेकिन खोजने योग्य नहीं",
+  "Making this PDF searchable…": "इस PDF को खोजने योग्य बनाया जा रहा है…",
+  "PDF is now searchable: {{title}}": "PDF अब खोजने योग्य है: {{title}}",
+  "Could not make this PDF searchable: {{title}}": "इस PDF को खोजने योग्य नहीं बनाया जा सका: {{title}}"
 }

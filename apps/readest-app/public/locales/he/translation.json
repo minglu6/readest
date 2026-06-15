@@ -1222,5 +1222,12 @@
   "Recently Added": "__STRING_NOT_TRANSLATED__",
   "Browse by Collection": "__STRING_NOT_TRANSLATED__",
   "Collection": "__STRING_NOT_TRANSLATED__",
-  "Clear collection filter": "__STRING_NOT_TRANSLATED__"
+  "Clear collection filter": "__STRING_NOT_TRANSLATED__",
+  "Making searchable…": "הופך לניתן לחיפוש…",
+  "OCR…": "OCR…",
+  "OCR failed": "‏OCR נכשל",
+  "OCR failed — readable but not searchable": "‏OCR נכשל — קריא אך לא ניתן לחיפוש",
+  "Making this PDF searchable…": "הופך PDF זה לניתן לחיפוש…",
+  "PDF is now searchable: {{title}}": "‏ה-PDF ניתן כעת לחיפוש: {{title}}",
+  "Could not make this PDF searchable: {{title}}": "לא ניתן היה להפוך PDF זה לניתן לחיפוש: {{title}}"
 }
