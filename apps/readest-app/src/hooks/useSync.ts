@@ -162,19 +162,21 @@ export function useSync(bookKey?: string) {
       }
       return records?.filter((rec) => !rec.deleted_at).length || 0;
     } catch (err: unknown) {
-      console.error(err);
       const message = err instanceof Error ? err.message : undefined;
       if (isAuthErrorMessage(message)) {
+        // Expected session expiry: warn instead of error, then route to login.
         // Real auth failure (token revoked / expired). PR2 of the
         // 05-14-sso-identity task restored server-side Sungrow JWT
         // verification, so we can again safely route the user back to
         // the login page without risking a redirect loop on healthy
         // SSO sessions.
+        console.warn(err);
         settings.keepLogin = false;
         setSettings(settings);
         navigateToLogin(router);
         return 0;
       }
+      console.error(err);
       if (err instanceof Error) {
         setSyncError(err.message || `Error pulling ${type}`);
       } else {
@@ -196,14 +198,16 @@ export function useSync(bookKey?: string) {
       setSyncResult(result);
       return true;
     } catch (err: unknown) {
-      console.error(err);
       const message = err instanceof Error ? err.message : undefined;
       if (isAuthErrorMessage(message)) {
+        // Expected session expiry: warn instead of error, then route to login.
+        console.warn(err);
         settings.keepLogin = false;
         setSettings(settings);
         navigateToLogin(router);
         return false;
       }
+      console.error(err);
       if (err instanceof Error) {
         setSyncError(err.message || 'Error pushing changes');
       } else {
