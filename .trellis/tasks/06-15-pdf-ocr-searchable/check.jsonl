@@ -1,1 +1,5 @@
-{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python3 .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/tasks/06-15-pdf-ocr-searchable/prd.md", "reason": "对照 PR1 范围与 AC 验收(零用户可见行为变更、judging 落点正确)"}
+{"file": ".trellis/tasks/06-15-pdf-ocr-searchable/research/pr1-db-landing.md", "reason": "校验 migration 013/RLS/compose 挂载行/NOTIFY pgrst/service-role-only 是否落地正确"}
+{"file": ".trellis/tasks/06-15-pdf-ocr-searchable/research/pr1-detect-landing.md", "reason": "校验判定纯函数/信号落 BookMetadata/包边界(pdf.js 不 import app utils)"}
+{"file": ".trellis/spec/readest-app/frontend/type-safety.md", "reason": "类型安全检查(no any)"}
+{"file": ".trellis/spec/readest-app/frontend/quality-guidelines.md", "reason": "质量基线检查"}

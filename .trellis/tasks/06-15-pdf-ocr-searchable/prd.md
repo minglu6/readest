@@ -17,6 +17,7 @@
 5. **目录 = 解析印刷目录页生成**（Q5/Q6）。OCR 后定位印刷目录页（如《阳光》第 5 页），解析栏目/文章标题 + 页码生成**文章级** outline，处理目录页标注页码 ↔ PDF 物理页码的偏移。复用 `refer/pdf_outline`（`set_pdf_toc` 写入、`verify_toc_alignment` 校验）。
 6. **OCR 失败降级**（Q4）。自动重试有限次（默认 3），仍失败则降级为「原扫描件直接入库（不可检索）」+ 标 `ocrStatus=failed`，可手动重试。**保证不丢书**，检索为 best-effort。
 7. **目录失败不阻塞**（默认）。目录解析独立于 OCR 之后，失败则 `hasToc=false` 无目录入库，不影响可检索性与入库。
+8. **占位 = 纯客户端本地 pending 态**（实现设计，P2）。「处理中」占位不写 `books` 表、不进 sync，仅本端 UI + 本地持久化；OCR 完成后客户端才以新文件 hash **首次 create** book 行入库。worker **不写 `books`/`configs`/`notes`**，只更新 `ocr_jobs` + 上传新文件；由客户端轮询 `ocr_jobs` 领取 `done` 后建 book。规避删旧建新迁移、保 worker 职责单一。代价：占位仅上传端可见，其它端在转正后才见到该书（可接受的最终一致，后续可增强多端占位）。
 
 ## Requirements
 
@@ -39,7 +40,7 @@
 
 **数据**
 
-- 新建 `ocr_jobs` 表：至少含 `user_id`、`meta_hash`（去重锚点）、`src_key`、`status`、`attempts`、`result_key`/`result_hash`、`has_toc`、`error`、`created_at`/`updated_at`。
+- 新建 `ocr_jobs` 表：关联键用 `book_hash`（原扫描件文件 hash，与 files/books 键一致、`upload.ts` 直接透传 `bookHash`、同文件天然去重，MVP 不需要 metaHash）；另含 `user_id`(text)、`src_key`、`status`(pending/processing/done/failed)、`attempts`、`result_key`/`result_hash`、`has_toc`、`error`、`created_at`/`updated_at`。落地约束见 [`research/pr1-db-landing.md`](research/pr1-db-landing.md)：migration `013_add_ocr_jobs.sql` + `compose.yaml` 挂载行 + 末尾 `NOTIFY pgrst,'reload schema'`；`user_id` 为 text、service-role-only（以 migration 012 为准，勿信 `schema.sql`）。
 - `books` 表新增 `ocr_status`（none/processing/done/failed）。加字段需跑 migration 并刷 PostgREST schema cache（既有踩坑：`Could not find the 'X' column ... in the schema cache`）。
 
 ## Acceptance Criteria
@@ -126,7 +127,7 @@
 
 ## Implementation Plan（小步 PR）
 
-- **PR1**：客户端扫描件判定 + 「处理中」占位条目 + `ocr_jobs` 表 migration + `upload.ts` 入队（含 schema cache 刷新）。
-- **PR2**：OCR worker 容器（ocrmypdf 文本层）+ 状态机 + 重试/降级 + 客户端轮询转正/降级切换。端到端可检索打通。
-- **PR3**：印刷目录页解析生成文章级 outline + 页码偏移校验（先一轮 research）。
+- **PR1（地基，零用户可见行为变更）**：`ocr_jobs` 表 migration（含 schema cache 刷新）+ 扫描件判定纯函数（前 N 页文本层探测，+ 单测）+ `upload.ts` 入队能力（参数化，默认不触发）。不改导入行为、不含占位 UI。
+- **PR2（闭环）**：客户端把判定接入导入流程 → 本地 pending 占位（不写 books）+ 上传 + 入队；OCR worker 容器（ocrmypdf 文本层）+ 状态机 + 重试/降级；客户端轮询 `ocr_jobs` → `done` 以新文件首次 create book 转正 / `failed` 降级原扫描件入库。端到端可检索打通。（偏大，后续可再切 worker 与客户端闭环）
+- **PR3（目录）**：印刷目录页解析生成文章级 outline + 页码偏移校验（先一轮 research）。
 - 测试与文档贯穿各 PR。

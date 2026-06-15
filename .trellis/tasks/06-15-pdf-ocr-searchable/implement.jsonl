@@ -1,1 +1,8 @@
-{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python3 .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/tasks/06-15-pdf-ocr-searchable/prd.md", "reason": "本任务 PRD：决策(Decisions 1-8)、需求、AC、PR 切分；PR1 = 地基零行为变更"}
+{"file": ".trellis/tasks/06-15-pdf-ocr-searchable/research/pr1-db-landing.md", "reason": "PR1 DB 落点：migration 013 规范+compose 挂载行、RLS/service-role(以012为准)、schema cache 刷新(NOTIFY pgrst)、upload.ts 用 getSupabaseAdmin 入队、ocr_jobs DDL 草案"}
+{"file": ".trellis/tasks/06-15-pdf-ocr-searchable/research/pr1-detect-landing.md", "reason": "PR1 客户端判定落点：pdf.js makePDF 取样、BookMetadata(document.ts:50-76) 扩展、importBook:366 透传落库、判定纯函数签名(src/utils/pdf.ts)、单测风格、包边界 caveat"}
+{"file": ".trellis/tasks/06-15-pdf-ocr-searchable/research/sync-mechanism.md", "reason": "hash 三位一体绑定、上传/同步机制、book key 规则——理解为何用 book_hash 关联"}
+{"file": ".trellis/spec/readest-app/frontend/type-safety.md", "reason": "TS 类型安全(no any)：扩展 BookMetadata、判定函数类型须遵守"}
+{"file": ".trellis/spec/readest-app/frontend/directory-structure.md", "reason": "新建 src/utils/pdf.ts 的目录与命名约定"}
+{"file": ".trellis/spec/readest-app/frontend/quality-guidelines.md", "reason": "前端质量基线"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "PR1 跨 DB/API/客户端三层，关注数据流一致性与信号落库"}
