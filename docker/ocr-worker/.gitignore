@@ -1,0 +1,4 @@
+# Python build/test artifacts (this is the repo's only Python service).
+__pycache__/
+*.py[cod]
+.pytest_cache/

@@ -173,6 +173,48 @@ services:
       - kong
       - minio
 
+  # Server-side OCR worker (task 06-15-pdf-ocr-searchable, PR2b).
+  # Polls public.ocr_jobs, OCRs scanned PDFs with ocrmypdf+tesseract
+  # (chi_sim+eng), uploads the searchable copy to a temp key, and flips the
+  # row done/failed. Connects directly to db:5432 (needs FOR UPDATE SKIP
+  # LOCKED, which PostgREST can't express) and to minio:9000 over the compose
+  # network. It writes ONLY ocr_jobs + the new object — the client creates the
+  # book row on its side. See docker/ocr-worker/README.md.
+  ocr-worker:
+    container_name: readest-ocr-worker
+    build:
+      context: ./ocr-worker
+    restart: unless-stopped
+    environment:
+      # Direct Postgres connection. `postgres` is the supabase/postgres image's
+      # superuser (BYPASSRLS); the stack is service-role-only on a trusted
+      # internal network. Host is the compose service name `db`.
+      POSTGRES_HOST: db
+      POSTGRES_PORT: ${POSTGRES_PORT}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      # MinIO over the internal network → service name, NOT the browser-facing
+      # HOST_IP the client service uses. Same credentials/bucket as the client.
+      S3_ENDPOINT: http://minio:9000
+      S3_REGION: us-east-1
+      S3_BUCKET_NAME: ${S3_BUCKET_NAME}
+      S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
+      S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+      # Worker tuning (see docker/.env.example for meanings/defaults).
+      OCR_POLL_INTERVAL_SEC: ${OCR_POLL_INTERVAL_SEC:-5}
+      OCR_MAX_ATTEMPTS: ${OCR_MAX_ATTEMPTS:-3}
+      OCR_JOB_TIMEOUT_SEC: ${OCR_JOB_TIMEOUT_SEC:-600}
+      OCR_STUCK_PROCESSING_SEC: ${OCR_STUCK_PROCESSING_SEC:-1800}
+      OCR_LANGS: ${OCR_LANGS:-chi_sim+eng}
+    depends_on:
+      # db has no healthcheck → service_started; the worker retries the
+      # connection on its own until Postgres is ready.
+      db:
+        condition: service_started
+      minio:
+        condition: service_healthy
+
 volumes:
   db-config:
   db-data:

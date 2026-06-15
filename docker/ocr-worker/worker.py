@@ -1,0 +1,359 @@
+"""OCR worker for scanned PDFs (task 06-15-pdf-ocr-searchable, PR2b).
+
+A long-running poller. Each loop:
+
+  1. Atomically claim one `pending` row from `public.ocr_jobs`
+     (UPDATE ... WHERE id = (SELECT ... FOR UPDATE SKIP LOCKED LIMIT 1)),
+     setting it to `processing` and incrementing `attempts`.
+  2. Confirm the source object exists in MinIO. The enqueue point in
+     `/api/storage/upload` runs *before* the client finishes the presigned
+     PUT, so the object may not have landed yet. If missing, revert to
+     `pending` WITHOUT consuming a retry (decrement the attempt we just
+     incremented) and try again on a later loop.
+  3. Download the source PDF, run `ocrmypdf --skip-text -l <langs>
+     --output-type pdf` (pages and page numbers unchanged), upload the
+     searchable copy to a neutral temp key.
+  4. Flip the row to `done` (recording `result_key`), or on failure either
+     revert to `pending` (under the attempt cap) or mark `failed`.
+
+Contract (PRD Decision 9 = 方案 X — strictly enforced):
+  The worker writes ONLY `ocr_jobs` + the new temp object. It NEVER computes a
+  book_hash, NEVER writes books/files/configs/notes, and does NO outline/cover
+  work. `result_hash` and `has_toc` stay NULL. The client (PR2c) downloads the
+  temp object, recomputes the hash with its own partialMD5, uploads to the real
+  key, creates the book row, and registers the files row.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from typing import Optional
+
+import boto3
+import psycopg
+from botocore.config import Config
+from botocore.exceptions import ClientError
+
+# --------------------------------------------------------------------------- #
+# Configuration (all from env; compose injects these — see docker/compose.yaml)
+# --------------------------------------------------------------------------- #
+
+BUCKET = os.environ["S3_BUCKET_NAME"]
+LANGS = os.environ.get("OCR_LANGS", "chi_sim+eng")
+MAX_ATTEMPTS = int(os.environ.get("OCR_MAX_ATTEMPTS", "3"))
+POLL_INTERVAL_SEC = int(os.environ.get("OCR_POLL_INTERVAL_SEC", "5"))
+JOB_TIMEOUT_SEC = int(os.environ.get("OCR_JOB_TIMEOUT_SEC", "600"))
+# Worker-crash recovery: rows stuck in `processing` longer than this (a worker
+# died mid-job) are reclaimable. 0 disables reclaiming.
+STUCK_PROCESSING_SEC = int(os.environ.get("OCR_STUCK_PROCESSING_SEC", "1800"))
+
+logging.basicConfig(
+    level=os.environ.get("OCR_LOG_LEVEL", "INFO"),
+    format="%(asctime)s %(levelname)s [ocr-worker] %(message)s",
+    stream=sys.stdout,
+)
+log = logging.getLogger("ocr-worker")
+
+
+# --------------------------------------------------------------------------- #
+# Graceful shutdown
+# --------------------------------------------------------------------------- #
+
+
+class Shutdown:
+    """SIGTERM/SIGINT-aware stop flag, with an interruptible sleep.
+
+    A claimed job is allowed to finish (its DB row would otherwise be left in
+    `processing`); we only stop *between* loops.
+    """
+
+    def __init__(self) -> None:
+        self._event = threading.Event()
+        signal.signal(signal.SIGTERM, self._handle)
+        signal.signal(signal.SIGINT, self._handle)
+
+    def _handle(self, signum: int, _frame: object) -> None:
+        log.info("received signal %s, stopping after current job", signum)
+        self._event.set()
+
+    @property
+    def requested(self) -> bool:
+        return self._event.is_set()
+
+    def sleep(self, seconds: float) -> None:
+        # Wakes immediately on shutdown so the poll interval doesn't delay exit.
+        self._event.wait(seconds)
+
+
+# --------------------------------------------------------------------------- #
+# Pure helpers (unit-testable without db/minio/ocrmypdf)
+# --------------------------------------------------------------------------- #
+
+
+def build_dsn(env: dict[str, str]) -> str:
+    """Postgres DSN for a direct service-role connection (no PostgREST).
+
+    Mirrors the `db:5432` connection style of the auth/rest services.
+    """
+    return (
+        f"postgresql://{env['POSTGRES_USER']}:{env['POSTGRES_PASSWORD']}"
+        f"@{env['POSTGRES_HOST']}:{env['POSTGRES_PORT']}/{env['POSTGRES_DB']}"
+    )
+
+
+def build_result_key(user_id: str, job_id: str) -> str:
+    """Neutral temp key for the OCR output (PRD Decision 9).
+
+    Deliberately NOT the hash-based `Books/<hash>/<hash>.pdf` key — the worker
+    doesn't know the new hash. The client recomputes the hash and uploads to
+    the real key when it promotes the placeholder. `_ocr_tmp/` is a throwaway
+    prefix the client cleans up after promotion/downgrade.
+    """
+    return f"{user_id}/Readest/_ocr_tmp/{job_id}.pdf"
+
+
+def next_status_on_failure(attempts: int, max_attempts: int) -> str:
+    """Retry vs. give up.
+
+    `attempts` is the value AFTER the claim incremented it (i.e. the count of
+    times this job has now been picked up). Once it reaches the cap we stop and
+    mark `failed`; otherwise revert to `pending` for another pass.
+    """
+    return "failed" if attempts >= max_attempts else "pending"
+
+
+def ocr_command(src: str, dst: str, langs: str) -> list[str]:
+    """ocrmypdf invocation.
+
+    --skip-text: leave pages that already have text untouched (defensive for
+                 mixed scans), OCR only the image-only pages.
+    --output-type pdf: standard PDF (not PDF/A) to minimize structural rewrite.
+    ocrmypdf overlays a hidden text layer; it does not add/remove/reorder pages,
+    so page count and page numbers are preserved.
+    """
+    return [
+        "ocrmypdf",
+        "--skip-text",
+        "-l",
+        langs,
+        "--output-type",
+        "pdf",
+        src,
+        dst,
+    ]
+
+
+# --------------------------------------------------------------------------- #
+# Effectful helpers
+# --------------------------------------------------------------------------- #
+
+
+def make_s3_client() -> "boto3.client":
+    # forcePathStyle equivalent (MinIO); mirrors src/utils/s3.ts.
+    return boto3.client(
+        "s3",
+        endpoint_url=os.environ["S3_ENDPOINT"],
+        region_name=os.environ.get("S3_REGION", "us-east-1"),
+        aws_access_key_id=os.environ["S3_ACCESS_KEY_ID"],
+        aws_secret_access_key=os.environ["S3_SECRET_ACCESS_KEY"],
+        config=Config(s3={"addressing_style": "path"}),
+    )
+
+
+def object_exists(s3: "boto3.client", key: str) -> bool:
+    try:
+        s3.head_object(Bucket=BUCKET, Key=key)
+        return True
+    except ClientError as err:
+        code = err.response.get("Error", {}).get("Code")
+        if code in ("404", "NoSuchKey", "NotFound"):
+            return False
+        # Unexpected S3 error (auth, network) — surface it as a real failure.
+        raise
+
+
+def run_ocr(src: str, dst: str) -> None:
+    cmd = ocr_command(src, dst, LANGS)
+    log.info("running: %s", " ".join(cmd))
+    # check=True → non-zero exit raises CalledProcessError (counts as failure).
+    # timeout → TimeoutExpired raises (also counts as a failure / attempt).
+    subprocess.run(cmd, check=True, timeout=JOB_TIMEOUT_SEC)
+
+
+# --------------------------------------------------------------------------- #
+# SQL
+# --------------------------------------------------------------------------- #
+
+# Atomic single-row claim. FOR UPDATE SKIP LOCKED makes concurrent workers pick
+# different rows with zero contention. attempts++ here doubles as the retry
+# counter.
+CLAIM_SQL = """
+UPDATE public.ocr_jobs
+SET status = 'processing', attempts = attempts + 1, updated_at = now()
+WHERE id = (
+  SELECT id FROM public.ocr_jobs
+  WHERE status = 'pending'
+  ORDER BY created_at
+  FOR UPDATE SKIP LOCKED
+  LIMIT 1
+)
+RETURNING id, user_id, book_hash, src_key, attempts;
+"""
+
+# Recover rows abandoned by a crashed worker: processing for too long → pending.
+# attempts is intentionally NOT decremented (a crash mid-OCR still cost an
+# attempt). 0 disables.
+RECLAIM_STUCK_SQL = """
+UPDATE public.ocr_jobs
+SET status = 'pending', updated_at = now()
+WHERE status = 'processing'
+  AND updated_at < now() - make_interval(secs => %s)
+"""
+
+MARK_DONE_SQL = """
+UPDATE public.ocr_jobs
+SET status = 'done', result_key = %s, error = NULL, updated_at = now()
+WHERE id = %s
+"""
+
+# Object not yet landed: hand the job back to pending WITHOUT burning a retry.
+# We undo the increment the claim applied so a slow upload doesn't exhaust the
+# attempt budget.
+REQUEUE_NOT_READY_SQL = """
+UPDATE public.ocr_jobs
+SET status = 'pending', attempts = attempts - 1, updated_at = now()
+WHERE id = %s
+"""
+
+MARK_FAILED_OR_RETRY_SQL = """
+UPDATE public.ocr_jobs
+SET status = %s, error = %s, updated_at = now()
+WHERE id = %s
+"""
+
+
+# --------------------------------------------------------------------------- #
+# Job processing
+# --------------------------------------------------------------------------- #
+
+
+def claim_job(conn: psycopg.Connection) -> Optional[tuple]:
+    with conn.cursor() as cur:
+        cur.execute(CLAIM_SQL)
+        row = cur.fetchone()
+    conn.commit()
+    return row
+
+
+def reclaim_stuck(conn: psycopg.Connection) -> int:
+    if STUCK_PROCESSING_SEC <= 0:
+        return 0
+    with conn.cursor() as cur:
+        cur.execute(RECLAIM_STUCK_SQL, (STUCK_PROCESSING_SEC,))
+        count = cur.rowcount
+    conn.commit()
+    return count
+
+
+def _update(conn: psycopg.Connection, sql: str, params: tuple) -> None:
+    with conn.cursor() as cur:
+        cur.execute(sql, params)
+    conn.commit()
+
+
+def process_job(conn: psycopg.Connection, s3: "boto3.client", job: tuple) -> None:
+    job_id, user_id, book_hash, src_key, attempts = job
+    log.info(
+        "claimed job %s (book_hash=%s, attempt=%s/%s)",
+        job_id,
+        book_hash,
+        attempts,
+        MAX_ATTEMPTS,
+    )
+
+    try:
+        # Source may not have landed yet (enqueue precedes the client's PUT).
+        # A clean "not found" requeues WITHOUT burning a retry; any other S3
+        # error (auth, transient network) falls through to the failure handler
+        # below so the row doesn't get stranded in `processing` until the
+        # stuck-reclaim timeout.
+        if not object_exists(s3, src_key):
+            log.info("source %s not in bucket yet; requeue without consuming a retry", src_key)
+            _update(conn, REQUEUE_NOT_READY_SQL, (job_id,))
+            return
+
+        with tempfile.TemporaryDirectory(prefix="ocr-") as workdir:
+            src_path = os.path.join(workdir, "in.pdf")
+            dst_path = os.path.join(workdir, "out.pdf")
+
+            s3.download_file(BUCKET, src_key, src_path)
+            run_ocr(src_path, dst_path)
+
+            result_key = build_result_key(user_id, str(job_id))
+            s3.upload_file(dst_path, BUCKET, result_key)
+
+        # has_toc and result_hash deliberately left NULL — not the worker's job.
+        _update(conn, MARK_DONE_SQL, (result_key, job_id))
+        log.info("job %s done → %s", job_id, result_key)
+    except Exception as err:  # noqa: BLE001 — any failure becomes retry/failed
+        status = next_status_on_failure(attempts, MAX_ATTEMPTS)
+        message = f"{type(err).__name__}: {err}"[:1000]
+        log.warning("job %s failed (→ %s): %s", job_id, status, message)
+        _update(conn, MARK_FAILED_OR_RETRY_SQL, (status, message, job_id))
+
+
+# --------------------------------------------------------------------------- #
+# Main loop
+# --------------------------------------------------------------------------- #
+
+
+def main() -> None:
+    shutdown = Shutdown()
+    dsn = build_dsn(dict(os.environ))
+    s3 = make_s3_client()
+    log.info(
+        "starting (bucket=%s, langs=%s, poll=%ss, max_attempts=%s, timeout=%ss)",
+        BUCKET,
+        LANGS,
+        POLL_INTERVAL_SEC,
+        MAX_ATTEMPTS,
+        JOB_TIMEOUT_SEC,
+    )
+
+    while not shutdown.requested:
+        try:
+            # autocommit=False: claim + commit is the transaction boundary that
+            # releases the FOR UPDATE row lock.
+            with psycopg.connect(dsn, autocommit=False) as conn:
+                while not shutdown.requested:
+                    recovered = reclaim_stuck(conn)
+                    if recovered:
+                        log.info("reclaimed %s stuck processing job(s)", recovered)
+
+                    job = claim_job(conn)
+                    if job is None:
+                        shutdown.sleep(POLL_INTERVAL_SEC)
+                        continue
+
+                    process_job(conn, s3, job)
+        except psycopg.OperationalError as err:
+            # db not up yet (no healthcheck → depends_on is service_started) or
+            # connection dropped. Back off and reconnect.
+            log.warning("db connection problem, retrying in %ss: %s", POLL_INTERVAL_SEC, err)
+            shutdown.sleep(POLL_INTERVAL_SEC)
+        except Exception as err:  # noqa: BLE001 — never let the loop die
+            log.exception("unexpected worker error, backing off: %s", err)
+            shutdown.sleep(POLL_INTERVAL_SEC)
+
+    log.info("stopped")
+
+
+if __name__ == "__main__":
+    main()

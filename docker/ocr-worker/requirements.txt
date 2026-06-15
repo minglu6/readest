@@ -1,0 +1,10 @@
+# Postgres driver (psycopg v3) — direct connection to db:5432 for FOR UPDATE
+# SKIP LOCKED claim (PostgREST cannot express row locks). The [binary] extra
+# ships prebuilt libpq so no apt build deps are needed.
+psycopg[binary]==3.2.3
+
+# S3 client for MinIO (path-style addressing), mirrors src/utils/s3.ts.
+boto3==1.35.71
+
+# Preinstalled for PR3 (printed-TOC outline parsing). NOT used by this worker.
+PyMuPDF==1.24.14
