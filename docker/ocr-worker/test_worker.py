@@ -87,7 +87,7 @@ def test_ocr_command_shape():
     cmd = worker.ocr_command("/tmp/in.pdf", "/tmp/out.pdf", "chi_sim+eng")
     assert cmd == [
         "ocrmypdf",
-        "--skip-text",
+        "--force-ocr",
         "-l",
         "chi_sim+eng",
         "--output-type",
@@ -97,11 +97,14 @@ def test_ocr_command_shape():
     ]
 
 
-def test_ocr_command_keeps_skip_text_for_page_preservation():
-    # --skip-text (not --force-ocr) keeps native pages intact → page count and
-    # page numbers unchanged, which the PRD requires.
+def test_ocr_command_forces_ocr_so_footer_page_numbers_dont_skip_pages():
+    # --force-ocr (not --skip-text): scanned pages often carry a printed footer
+    # page number as a real text object, which --skip-text would treat as "page
+    # already has text" and skip OCR for the whole page (verified: only 9/78
+    # pages OCR'd on real material). --force-ocr rasterizes every page; it is
+    # lossless for scans and still preserves page count/numbers.
     cmd = worker.ocr_command("a", "b", "eng")
-    assert "--skip-text" in cmd
-    assert "--force-ocr" not in cmd
+    assert "--force-ocr" in cmd
+    assert "--skip-text" not in cmd
     # input/output are the last two positional args (distinct paths = "save as").
     assert cmd[-2:] == ["a", "b"]

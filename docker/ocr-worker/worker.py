@@ -10,7 +10,7 @@ A long-running poller. Each loop:
      PUT, so the object may not have landed yet. If missing, revert to
      `pending` WITHOUT consuming a retry (decrement the attempt we just
      incremented) and try again on a later loop.
-  3. Download the source PDF, run `ocrmypdf --skip-text -l <langs>
+  3. Download the source PDF, run `ocrmypdf --force-ocr -l <langs>
      --output-type pdf` (pages and page numbers unchanged), upload the
      searchable copy to a neutral temp key.
   4. Flip the row to `done` (recording `result_key`), or on failure either
@@ -132,15 +132,22 @@ def next_status_on_failure(attempts: int, max_attempts: int) -> str:
 def ocr_command(src: str, dst: str, langs: str) -> list[str]:
     """ocrmypdf invocation.
 
-    --skip-text: leave pages that already have text untouched (defensive for
-                 mixed scans), OCR only the image-only pages.
+    --force-ocr (NOT --skip-text): rasterize every page and OCR it. Scanned
+                 magazines/books commonly carry a printed footer page number as
+                 a genuine text object (1-2 chars/page), which --skip-text reads
+                 as "this page already has text" and skips OCR for the WHOLE
+                 page — leaving the image body unsearchable. Verified on real
+                 material (《阳光》093期): --skip-text OCR'd only 9/78 pages,
+                 --force-ocr lifted it to 74/78 and made the body Chinese text
+                 searchable. Rasterizing is lossless for scans (the page already
+                 is an image), and ocrmypdf still preserves page count/numbers.
     --output-type pdf: standard PDF (not PDF/A) to minimize structural rewrite.
     ocrmypdf overlays a hidden text layer; it does not add/remove/reorder pages,
     so page count and page numbers are preserved.
     """
     return [
         "ocrmypdf",
-        "--skip-text",
+        "--force-ocr",
         "-l",
         langs,
         "--output-type",

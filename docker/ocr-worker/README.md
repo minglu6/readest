@@ -9,8 +9,13 @@ A long-running Python poller that turns image-only PDFs into searchable ones:
 2. Confirms the source object exists in MinIO (the enqueue point in
    `/api/storage/upload` runs _before_ the client finishes its presigned PUT,
    so the object may lag).
-3. Runs `ocrmypdf --skip-text -l chi_sim+eng --output-type pdf` to add a hidden
-   text layer. Page count and page numbers are unchanged.
+3. Runs `ocrmypdf --force-ocr -l chi_sim+eng --output-type pdf` to add a hidden
+   text layer. `--force-ocr` (not `--skip-text`) is deliberate: scanned pages
+   often carry a printed footer page number as a real text object, which
+   `--skip-text` reads as "page already has text" and skips OCR for the whole
+   page — leaving the body unsearchable (verified on real material: only 9/78
+   pages OCR'd with `--skip-text` vs 74/78 with `--force-ocr`). Rasterizing is
+   lossless for scans, and page count / page numbers are unchanged.
 4. Uploads the searchable copy to a **neutral temp key** and flips the row to
    `done` / `failed`.
 
@@ -100,7 +105,7 @@ docker build -t readest-ocr-worker docker/ocr-worker
    selectable (download from the MinIO console at `:9001`, open, try selecting
    text on a previously image-only page).
 
-> ⚠ Chinese OCR quality and exact `ocrmypdf` flag behavior (`--skip-text`,
+> ⚠ Chinese OCR quality and exact `ocrmypdf` flag behavior (`--force-ocr`,
 > language packs) should be confirmed by an actual run inside this image. The
 > command shape is verified by `test_worker.py`; OCR output quality is not.
 
