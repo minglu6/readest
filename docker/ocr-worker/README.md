@@ -25,12 +25,15 @@ The worker writes **only** `ocr_jobs` and the new temp object. It **never**:
 
 - computes a `book_hash` (the client recomputes it with `partialMD5` on download),
 - writes `books` / `files` / `book_configs` / `book_notes`,
-- parses an outline / inserts a cover (that is PR3).
+- inserts a cover image.
 
-So `result_hash` and `has_toc` stay `NULL`. The client (PR2c) downloads the
-temp object, recomputes the hash, uploads it to the real `Books/<hash>/<hash>.pdf`
-key, creates the book row, registers the `files` row, then deletes the temp
-object and the local placeholder.
+> **PR3 update**: the worker now parses the printed TOC and writes PDF outline
+> bookmarks (best-effort, see below). `has_toc` is set to `true`/`false` on
+> completion; `result_hash` stays `NULL` (the client computes it).
+
+The client (PR2c) downloads the temp object, recomputes the hash, uploads it to
+the real `Books/<hash>/<hash>.pdf` key, creates the book row, registers the
+`files` row, then deletes the temp object and the local placeholder.
 
 ### State machine (`ocr_jobs.status`)
 
@@ -108,6 +111,74 @@ docker build -t readest-ocr-worker docker/ocr-worker
 > ⚠ Chinese OCR quality and exact `ocrmypdf` flag behavior (`--force-ocr`,
 > language packs) should be confirmed by an actual run inside this image. The
 > command shape is verified by `test_worker.py`; OCR output quality is not.
+
+## Printed-TOC outline parsing (PR3)
+
+After OCR adds the hidden text layer, the worker (optionally) parses the
+printed table-of-contents page and writes PDF outline bookmarks (`doc.set_toc`),
+making the document navigable by section/article.
+
+The pipeline runs **after** `ocrmypdf` and **before** the result upload and is
+strictly best-effort (PRD Decision 7): any TOC failure leaves the OCR output
+unaffected and the job still marked `done`.
+
+### Pipeline
+
+1. **Detect TOC page** — scan the first 10 OCR'd pages for keywords
+   ("目录", "目 录", "CONTENTS"), page-range patterns ("08-17"), and orphan
+   page numbers. The highest-scoring page is the candidate.
+2. **Parse TOC entries** — two-tier strategy:
+   - **LLM (r1 / Qwen3.5-397B-A17B)**: render the detected page as a 150-DPI PNG,
+     send it to the enterprise r1 endpoint (OpenAI-compatible, `deepseek-r1` model),
+     parse the returned JSON `[[level, title, page], ...]`.
+   - **Regex fallback**: when `R1_API_KEY` is absent (or the LLM call
+     fails), heuristic regex extraction from the page's OCR text. Less accurate
+     but works with zero external dependencies.
+3. **Compute page offset** — printed page numbers (from the TOC image) often
+   differ from PDF physical page numbers (cover pages, front matter). The
+   worker searches the PDF for article titles to infer the offset and takes
+   the mode across several samples.
+4. **Write outline** — `doc.set_toc()` with pages clamped to `[1, page_count]`.
+   The PDF is saved in-place (this is a local temp file — the original scan
+   is untouched).
+5. **Verify** — spot-check a few article titles land on the expected target
+   pages. Mismatches are warned but never block.
+
+### Environment variables
+
+| Variable        | Default                          | Purpose                                                   |
+| --------------- | -------------------------------- | --------------------------------------------------------- |
+| `R1_API_KEY`    | _(none — must be set to enable)_ | r1 / Qwen3.5-397B-A17B API key for multimodal TOC parsing |
+| `OCR_TOC_MODEL` | `deepseek-r1`                    | Model ID for the r1 endpoint (OpenAI-compatible)          |
+
+When `R1_API_KEY` is absent the worker uses the regex fallback.
+Set the key to enable LLM-based parsing (higher accuracy on complex layouts).
+
+### How to enable
+
+Add to `docker/.env` (or export in the compose environment):
+
+```bash
+R1_API_KEY=<your-key>
+# OCR_TOC_MODEL=deepseek-r1   # optional; the default is sensible
+```
+
+The worker picks these up on the next poll loop — no restart needed (env
+is read per-job by the `process_toc` call).
+
+### Verifying TOC output
+
+After the job reaches `done`:
+
+```bash
+# Check has_toc flag and any TOC error message
+docker compose exec db psql -U postgres -d postgres -c \
+  "SELECT id, status, has_toc, error FROM public.ocr_jobs WHERE id = '<job-id>';"
+```
+
+Then download the result PDF from the MinIO console (`:9001`) and check the
+outline sidebar in any PDF reader (Preview.app, Adobe Acrobat, etc.) for
+navigable bookmarks.
 
 ## Unit tests
 

@@ -15,8 +15,8 @@
 FROM python:3.12-slim
 
 # OCR toolchain. ocrmypdf pulls in tesseract + ghostscript; the language packs
-# (chi_sim + eng) must be installed explicitly. PyMuPDF (pip, below) is left for
-# PR3 outline work and is NOT used by this worker.
+# (chi_sim + eng) must be installed explicitly. PyMuPDF (pip, below) is used by
+# toc.py for printed-TOC outline parsing (PR3).
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ocrmypdf \
       tesseract-ocr \
@@ -30,6 +30,7 @@ COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY worker.py ./
+COPY toc.py ./
 
 # -u: unbuffered stdout so `docker compose logs` shows progress in real time.
 ENTRYPOINT ["python", "-u", "worker.py"]

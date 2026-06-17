@@ -1,4 +1,4 @@
-"""OCR worker for scanned PDFs (task 06-15-pdf-ocr-searchable, PR2b).
+"""OCR worker for scanned PDFs (task 06-15-pdf-ocr-searchable, PR2b+PR3).
 
 A long-running poller. Each loop:
 
@@ -11,17 +11,19 @@ A long-running poller. Each loop:
      `pending` WITHOUT consuming a retry (decrement the attempt we just
      incremented) and try again on a later loop.
   3. Download the source PDF, run `ocrmypdf --force-ocr -l <langs>
-     --output-type pdf` (pages and page numbers unchanged), upload the
-     searchable copy to a neutral temp key.
-  4. Flip the row to `done` (recording `result_key`), or on failure either
-     revert to `pending` (under the attempt cap) or mark `failed`.
+     --output-type pdf` (pages and page numbers unchanged).
+  4. (PR3) Best-effort printed-TOC parsing → PDF outline bookmarks.
+     On success, `has_toc` is set true and the PDF gains navigable bookmarks.
+     On any failure, `has_toc` stays false and the OCR result is unaffected.
+  5. Upload the searchable (and optionally TOC-bearing) copy to a neutral
+     temp key, flip the row to `done`.
 
 Contract (PRD Decision 9 = 方案 X — strictly enforced):
   The worker writes ONLY `ocr_jobs` + the new temp object. It NEVER computes a
-  book_hash, NEVER writes books/files/configs/notes, and does NO outline/cover
-  work. `result_hash` and `has_toc` stay NULL. The client (PR2c) downloads the
-  temp object, recomputes the hash with its own partialMD5, uploads to the real
-  key, creates the book row, and registers the files row.
+  book_hash, NEVER writes books/files/configs/notes.  `result_hash` stays NULL.
+  The client (PR2c) downloads the temp object, recomputes the hash with its own
+  partialMD5, uploads to the real key, creates the book row, and registers the
+  files row.
 """
 
 from __future__ import annotations
@@ -40,6 +42,8 @@ import boto3
 import psycopg
 from botocore.config import Config
 from botocore.exceptions import ClientError
+
+from toc import process_toc
 
 # --------------------------------------------------------------------------- #
 # Configuration (all from env; compose injects these — see docker/compose.yaml)
@@ -226,7 +230,15 @@ WHERE status = 'processing'
 
 MARK_DONE_SQL = """
 UPDATE public.ocr_jobs
-SET status = 'done', result_key = %s, error = NULL, updated_at = now()
+SET status = 'done', result_key = %s, has_toc = %s, error = NULL, updated_at = now()
+WHERE id = %s
+"""
+
+# Non-fatal TOC error: the job is already done, but we surface the TOC failure
+# reason in the error column so the client can choose to show it.
+MARK_TOC_ERROR_SQL = """
+UPDATE public.ocr_jobs
+SET error = %s, updated_at = now()
 WHERE id = %s
 """
 
@@ -303,12 +315,33 @@ def process_job(conn: psycopg.Connection, s3: "boto3.client", job: tuple) -> Non
             s3.download_file(BUCKET, src_key, src_path)
             run_ocr(src_path, dst_path)
 
+            # PR3: best-effort printed-TOC parsing → PDF outline bookmarks.
+            # Failures here do NOT block the OCR result (PRD Decision 7).
+            has_toc = False
+            toc_error: Optional[str] = None
+            try:
+                toc_result = process_toc(
+                    dst_path,
+                    api_key=os.environ.get("R1_API_KEY") or None,
+                    model=os.environ.get("OCR_TOC_MODEL", "deepseek-r1"),
+                )
+                has_toc = toc_result["has_toc"]
+                if toc_result["error"]:
+                    toc_error = toc_result["error"]
+                    log.warning("job %s TOC: %s", job_id, toc_error)
+            except Exception as exc:
+                # Catch-all: ensure a bug in toc.py never crashes the worker.
+                toc_error = f"TOC: unexpected error in process_toc: {exc}"
+                log.warning("job %s %s", job_id, toc_error)
+
             result_key = build_result_key(user_id, str(job_id))
             s3.upload_file(dst_path, BUCKET, result_key)
 
-        # has_toc and result_hash deliberately left NULL — not the worker's job.
-        _update(conn, MARK_DONE_SQL, (result_key, job_id))
-        log.info("job %s done → %s", job_id, result_key)
+        # result_hash deliberately left NULL — the client computes it with partialMD5.
+        _update(conn, MARK_DONE_SQL, (result_key, has_toc, job_id))
+        if toc_error:
+            _update(conn, MARK_TOC_ERROR_SQL, (toc_error[:1000], job_id))
+        log.info("job %s done → %s (has_toc=%s)", job_id, result_key, has_toc)
     except Exception as err:  # noqa: BLE001 — any failure becomes retry/failed
         status = next_status_on_failure(attempts, MAX_ATTEMPTS)
         message = f"{type(err).__name__}: {err}"[:1000]

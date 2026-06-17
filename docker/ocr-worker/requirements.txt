@@ -6,5 +6,11 @@ psycopg[binary]==3.2.3
 # S3 client for MinIO (path-style addressing), mirrors src/utils/s3.ts.
 boto3==1.35.71
 
-# Preinstalled for PR3 (printed-TOC outline parsing). NOT used by this worker.
+# PDF manipulation for PR3 TOC/outline work (set_toc, search_for, get_pixmap).
 PyMuPDF==1.24.14
+
+# OpenAI client — multimodal LLM for printed-TOC parsing (PR3).
+# r1 / Qwen3.5-397B-A17B via enterprise gateway (https://aigw.sungrow.cn/ds/v1).
+# When R1_API_KEY is absent the worker falls back to regex heuristics,
+# so this dep is optional at runtime but always installed in the image.
+openai>=1.0.0

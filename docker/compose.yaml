@@ -207,6 +207,10 @@ services:
       OCR_JOB_TIMEOUT_SEC: ${OCR_JOB_TIMEOUT_SEC:-600}
       OCR_STUCK_PROCESSING_SEC: ${OCR_STUCK_PROCESSING_SEC:-1800}
       OCR_LANGS: ${OCR_LANGS:-chi_sim+eng}
+      # TOC (PR3) — optional; falls back to regex when absent.
+      # r1 / Qwen3.5-397B-A17B via enterprise gateway (https://aigw.sungrow.cn/ds/v1).
+      R1_API_KEY: ${R1_API_KEY:-}
+      OCR_TOC_MODEL: ${OCR_TOC_MODEL:-deepseek-r1}
     depends_on:
       # db has no healthcheck → service_started; the worker retries the
       # connection on its own until Postgres is ready.
