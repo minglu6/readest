@@ -1,0 +1,2 @@
+{"file": ".trellis/tasks/09-09-dev-docker/prd.md", "reason": "任务决策与 AC：方案 A、submodule 同步、保留数据卷"}
+{"file": "docker/README.md", "reason": "Docker 自托管启动/构建约定与端口说明"}

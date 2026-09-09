@@ -1,0 +1,2 @@
+{"file": ".trellis/tasks/09-09-dev-docker/prd.md", "reason": "验收标准：submodule 一致、镜像构建、3000 返回 200"}
+{"file": "docker/README.md", "reason": "对照暴露端口与 compose 操作预期"}
