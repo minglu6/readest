@@ -74,6 +74,10 @@ export interface AuthProvider {
    *    the IdP's logout endpoint.
    *  - `active=false` means the session expired or was invalidated remotely —
    *    providers must NOT call the IdP logout endpoint (per SSO doc §2.6).
+   *
+   * Returns `true` when a browser navigation to the IdP logout URL was started
+   * (caller must not navigate elsewhere). Returns `false` when only local
+   * cleanup ran and the caller should send the user to `/auth`.
    */
-  logout(opts: { active: boolean }): Promise<void>;
+  logout(opts: { active: boolean }): Promise<boolean>;
 }

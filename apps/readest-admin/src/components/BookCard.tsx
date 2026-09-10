@@ -48,6 +48,10 @@ export interface BookCardProps {
    * (read + curation). Defaults to `false` so the card fails closed.
    */
   canManageBooks?: boolean;
+  /** Admin OCR publish gate — shown as a small cover badge. */
+  ocrStatus?: string | null;
+  onOcrRetry?: () => void;
+  onOcrBypass?: () => void;
   onToggleSelect: () => void;
   /** Open the edit drawer for this book (incl. 书单 membership). */
   onEdit: () => void;
@@ -64,6 +68,9 @@ export default function BookCard({
   collections,
   selected,
   canManageBooks = false,
+  ocrStatus = null,
+  onOcrRetry,
+  onOcrBypass,
   onToggleSelect,
   onEdit,
   onAddToCollection,
@@ -92,6 +99,17 @@ export default function BookCard({
 
   // Secrecy is shown only for non-公开 books (level > 0). Public stays clean.
   const showSecrecy = secrecyLevel > 0;
+  const ocrLabel =
+    ocrStatus === 'queued' || ocrStatus === 'processing'
+      ? 'OCR 处理中'
+      : ocrStatus === 'failed'
+        ? 'OCR 失败'
+        : ocrStatus === 'completed'
+          ? '已可检索'
+          : ocrStatus === 'bypassed'
+            ? '已强制下发'
+            : null;
+  const ocrHeld = ocrStatus === 'queued' || ocrStatus === 'processing' || ocrStatus === 'failed';
 
   return (
     // `max-w-[8.5rem]` caps the tile (~136px) so a sparse final row can't
@@ -139,6 +157,21 @@ export default function BookCard({
           </div>
         ) : null}
 
+        {ocrLabel ? (
+          <div
+            className={[
+              'absolute left-1.5 right-1.5 top-1.5 z-10 rounded px-1 py-0.5 text-center text-[10px] font-medium text-white',
+              ocrStatus === 'failed'
+                ? 'bg-[#D93025]'
+                : ocrStatus === 'completed'
+                  ? 'bg-[#1E8E3E]'
+                  : 'bg-[#E8710A]',
+            ].join(' ')}
+          >
+            {ocrLabel}
+          </div>
+        ) : null}
+
         {/* Action menu — top-right `⋯`. Hover-revealed (kept visible while the
             menu is open so it doesn't vanish under the pointer). */}
         <div
@@ -161,7 +194,7 @@ export default function BookCard({
           {menuOpen ? (
             <div
               role='menu'
-              className='border-border-light bg-surface absolute right-0 top-7 z-30 w-32 overflow-hidden rounded-md border py-1 shadow-[0_4px_16px_rgba(56,63,76,0.12)]'
+              className='border-border-light bg-surface absolute right-0 top-7 z-30 w-40 overflow-hidden rounded-md border py-1 shadow-[0_4px_16px_rgba(56,63,76,0.12)]'
             >
               <a
                 role='menuitem'
@@ -193,6 +226,32 @@ export default function BookCard({
                 >
                   <EditIcon width={16} height={16} />
                   编辑
+                </button>
+              ) : null}
+              {canManageBooks && ocrHeld && onOcrRetry ? (
+                <button
+                  type='button'
+                  role='menuitem'
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOcrRetry();
+                  }}
+                  className='text-body-sm text-text-primary flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-[#F9F9FB]'
+                >
+                  重试 OCR
+                </button>
+              ) : null}
+              {canManageBooks && ocrHeld && onOcrBypass ? (
+                <button
+                  type='button'
+                  role='menuitem'
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOcrBypass();
+                  }}
+                  className='text-body-sm text-text-primary flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-[#F9F9FB]'
+                >
+                  强制下发原件
                 </button>
               ) : null}
               <button

@@ -2,17 +2,9 @@
 
 /**
  * Production logout button — clears the SSO cookie pair + localStorage
- * mirror and routes back to `/auth`.
- *
- * Uses the SungrowSSOProvider.logout() helper rather than calling the BFF
- * directly so the same code path runs for both the cookie-mirror branch and
- * the localStorage branch.
- *
- * The SSO logout endpoint (`/uaa/logout`) is currently NOT invoked for the
- * admin app because the iSungrow Referer-based logout flow blocks for ~30s
- * on SIT and isn't useful before the IdP-level session is shared with other
- * clients. We clear our own cookies and trust the user to log out of the
- * IdP elsewhere. P1+ revisits global single sign-out.
+ * mirror, then navigates to iSungrow `/uaa/logout` with Referer set to a
+ * fresh authorize URL so the user lands on the SSO login form (AuthPage
+ * auto-starts SSO; skipping IdP logout would silently re-authenticate).
  */
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -28,12 +20,12 @@ export default function LogoutButton() {
     setBusy(true);
     try {
       const provider = new SungrowSSOProvider();
-      // `active: false` to skip the upstream IdP logout redirect (see comment
-      // above). Only our local cookies / localStorage are cleared.
-      await provider.logout({ active: false });
+      const redirected = await provider.logout({ active: true });
+      if (!redirected) {
+        router.replace('/auth');
+      }
     } catch (err) {
       console.error('[admin] logout failed', err);
-    } finally {
       router.replace('/auth');
     }
   };

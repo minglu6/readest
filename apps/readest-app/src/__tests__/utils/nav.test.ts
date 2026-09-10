@@ -197,11 +197,12 @@ describe('navigateToProfile', () => {
 });
 
 describe('navigateToLibrary', () => {
-  test('replaces to /library without params by default', () => {
+  test('replaces to /library with empty-search workaround by default', () => {
     const router = mockRouter();
     navigateToLibrary(router);
 
-    expect(router.replace).toHaveBeenCalledWith('/library', undefined);
+    // Non-empty `group=` avoids the Next.js 16.2 same-pathname empty-search no-op.
+    expect(router.replace).toHaveBeenCalledWith('/library?group=', undefined);
   });
 
   test('replaces to /library with query params', () => {
@@ -215,7 +216,14 @@ describe('navigateToLibrary', () => {
     const router = mockRouter();
     navigateToLibrary(router, undefined, { scroll: false });
 
-    expect(router.replace).toHaveBeenCalledWith('/library', { scroll: false });
+    expect(router.replace).toHaveBeenCalledWith('/library?group=', { scroll: false });
+  });
+
+  test('empty query string uses the same empty-search workaround', () => {
+    const router = mockRouter();
+    navigateToLibrary(router, '');
+
+    expect(router.replace).toHaveBeenCalledWith('/library?group=', undefined);
   });
 
   test('uses lastLibraryParams from sessionStorage when navBack=true', () => {

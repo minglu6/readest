@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 
 import { useTranslation } from '@/hooks/useTranslation';
@@ -13,15 +13,15 @@ export default function AuthPage() {
 
   useTheme({ systemUIVisible: false });
 
-  const nextPath = searchParams?.get('next') ?? '/';
+  // Guards and deep-links use `redirect=`; older call sites used `next=`.
+  const nextPath = searchParams?.get('next') ?? searchParams?.get('redirect') ?? '/';
   const [isMounted, setIsMounted] = useState(false);
-
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
+  const [error, setError] = useState<string | null>(null);
+  const autoStartedRef = useRef(false);
 
   const handleSungrowLogin = useCallback(async () => {
     const provider = getAuthProvider();
+    setError(null);
     try {
       // SungrowSSOProvider.beginLogin redirects via window.location.assign
       // and never resolves on success; the await here only matters for the
@@ -29,8 +29,16 @@ export default function AuthPage() {
       await provider.beginLogin(nextPath);
     } catch (err) {
       console.error('beginLogin failed', err);
+      setError(err instanceof Error ? err.message : _('Sign-in failed'));
     }
-  }, [nextPath]);
+  }, [_, nextPath]);
+
+  useEffect(() => {
+    setIsMounted(true);
+    if (autoStartedRef.current) return;
+    autoStartedRef.current = true;
+    void handleSungrowLogin();
+  }, [handleSungrowLogin]);
 
   if (!isMounted) {
     return null;
@@ -47,12 +55,20 @@ export default function AuthPage() {
         </header>
 
         <div className='space-y-4'>
-          <button type='button' onClick={handleSungrowLogin} className='btn btn-primary w-full'>
-            {_('Sign in with iSungrow')}
-          </button>
-          <p className='text-base-content/60 text-center text-xs'>
-            {_('You will be redirected to the iSungrow SSO portal.')}
-          </p>
+          {error ? (
+            <>
+              <button type='button' onClick={handleSungrowLogin} className='btn btn-primary w-full'>
+                {_('Sign in with iSungrow')}
+              </button>
+              <p role='alert' className='text-error text-center text-xs'>
+                {error}
+              </p>
+            </>
+          ) : (
+            <p className='text-base-content/60 text-center text-sm'>
+              {_('Redirecting to the iSungrow SSO portal...')}
+            </p>
+          )}
         </div>
       </div>
     </div>

@@ -6,7 +6,7 @@
 # 用 restart: unless-stopped 保证进程挂掉自动拉起。
 #
 # 网络说明：macOS 的 Docker Desktop 不支持 network_mode: host，容器内的
-# localhost 指向容器自身。因此用宿主 LAN IP 10.14.4.114 访问本机已暴露的
+# localhost 指向容器自身。因此用宿主 LAN IP 10.14.4.130 访问本机已暴露的
 # 后端端口（kong:8000 / minio:9000 / admin-pg:5433 / admin-minio:9100）。
 # 该 IP 也正是 SSO redirect_uri 锁定的 host，浏览器侧 NEXT_PUBLIC_* 同样可达。
 #
@@ -46,12 +46,15 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     ports:
-      - '3001:3001'
+      # Host 13001 (not 3001): Docker Desktop on Windows reserves the LAN IP
+      # for the published host port even with 127.0.0.1 bind, which blocks
+      # lan-proxy from listening on HOST_IP:3001. Proxy maps 3001 → 13001.
+      - '127.0.0.1:13001:3001'
     environment:
-      DATABASE_URL: postgres://readest_admin:readest_admin@10.14.4.114:5433/readest_admin
-      SUPABASE_URL: http://10.14.4.114:8000
-      S3_ENDPOINT: http://10.14.4.114:9100
-      S3_PUBLIC_ENDPOINT: http://10.14.4.114:9100
+      DATABASE_URL: postgres://readest_admin:readest_admin@host.docker.internal:5433/readest_admin
+      SUPABASE_URL: http://host.docker.internal:8000
+      S3_ENDPOINT: http://host.docker.internal:9100
+      S3_PUBLIC_ENDPOINT: http://10.14.4.130:9100
       PORT: '3001'
     extra_hosts:
       - 'host.docker.internal:host-gateway'

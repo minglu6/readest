@@ -16,8 +16,6 @@ import {
 } from '@/libs/storage';
 import { ClosableFile } from '@/utils/file';
 import { ProgressHandler } from '@/utils/transfer';
-import { deriveNeedsOcr } from '@/utils/ocr';
-import { getUserID } from '@/utils/access';
 import { CLOUD_BOOKS_SUBDIR, CLOUD_REPLICAS_SUBDIR } from './constants';
 
 export async function deleteBook(
@@ -66,15 +64,11 @@ export async function uploadFileToCloud(
   handleProgress: ProgressHandler,
   hash: string,
   temp: boolean = false,
-  // task 06-15-pdf-ocr-searchable (PR2): when true, the upload endpoint also
-  // enqueues an OCR job for this file. Left undefined for non-OCR uploads so
-  // the request body stays byte-identical to the pre-OCR path.
-  needsOcr?: boolean,
 ): Promise<string | undefined> {
   console.log('Uploading file:', lfp, 'to', cfp);
   const file = await fs.openFile(lfp, base, cfp);
   const localFullpath = await resolveFilePath(lfp, base);
-  const downloadUrl = await uploadFile(file, localFullpath, handleProgress, hash, temp, needsOcr);
+  const downloadUrl = await uploadFile(file, localFullpath, handleProgress, hash, temp);
   const f = file as ClosableFile;
   if (f && f.close) {
     await f.close();
@@ -183,24 +177,7 @@ export async function uploadBook(
   if (bookFileExist) {
     const lfp = getLocalBookFilename(book);
     const cfp = `${CLOUD_BOOKS_SUBDIR}/${getRemoteBookFilename(book)}`;
-    // task 06-15-pdf-ocr-searchable (PR2): a scanned-PDF placeholder flags its
-    // book-file upload as needing OCR so the server enqueues an ocr_jobs row
-    // (keyed by book.hash). Covers (above) never carry the flag. Pass `undefined`
-    // (not `false`) for normal books so uploadFile OMITS the field and the
-    // request body stays byte-identical to the pre-OCR path (no behavior change
-    // for the overwhelming majority of uploads).
-    const needsOcr = deriveNeedsOcr(book) || undefined;
-    await uploadFileToCloud(
-      fs,
-      resolveFilePath,
-      lfp,
-      cfp,
-      'Books',
-      handleProgress,
-      book.hash,
-      false,
-      needsOcr,
-    );
+    await uploadFileToCloud(fs, resolveFilePath, lfp, cfp, 'Books', handleProgress, book.hash);
     uploaded = true;
     completedFiles.count++;
   }
@@ -226,44 +203,6 @@ export async function downloadCloudFile(
   console.log('Downloading file:', cfp, 'to', lfp);
   const dstPath = `${localBooksDir}/${lfp}`;
   await downloadFile({ appService, cfp, dst: dstPath, onProgress });
-}
-
-// task 06-15-pdf-ocr-searchable (PR2c): download the OCR worker's output PDF
-// (uploaded to a neutral temp key `<userNo>/Readest/_ocr_tmp/<job_id>.pdf`) into
-// the local Cache dir and return it as a File, so the client can feed it back
-// through importBook (recompute hash, re-open → searchable, create the new book,
-// upload to its real key, write books/files). `resultKey` is the FULL MinIO key
-// from `ocr_jobs.result_key`; `downloadFile` re-prefixes the user id, so we strip
-// the leading `<userNo>/` segment to get the relative `cfp`.
-export async function downloadOcrResultFile(
-  appService: AppService,
-  fs: FileSystem,
-  resultKey: string,
-): Promise<File> {
-  const userId = await getUserID();
-  if (!userId) {
-    throw new Error('Not authenticated');
-  }
-  const prefix = `${userId}/`;
-  const cfp = resultKey.startsWith(prefix) ? resultKey.slice(prefix.length) : resultKey;
-  const filename = resultKey.split('/').pop() || `ocr_result_${Date.now()}.pdf`;
-  // Land the bytes in the platform Cache dir (transient by design — deleted
-  // after the re-import succeeds, and never user-visible).
-  const dst = await appService.resolveFilePath(filename, 'Cache');
-  await downloadFile({ appService, cfp, dst });
-  return fs.openFile(filename, 'Cache');
-}
-
-// Remove the local artifacts of an OCR placeholder once it has been promoted to
-// a new searchable book. The placeholder never reached the books table
-// (Decision 8), so only local state is cleaned: its on-disk Books/<hash> dir
-// (original scanned file + cover + config) is removed; the cloud `src_key` and
-// the `ocr_jobs` row are housekept server-side, not here.
-export async function cleanupOcrPlaceholder(fs: FileSystem, book: Book): Promise<void> {
-  const dir = getDir(book);
-  if (await fs.exists(dir, 'Books')) {
-    await fs.removeDir(dir, 'Books', true);
-  }
 }
 
 export async function downloadBookCovers(

@@ -19,6 +19,8 @@ export type CreateBookInput = {
   fileKey: string;
   fileSize: number;
   coverKey?: string | null;
+  /** When set (e.g. 'queued'), holds sync until OCR completes / bypass. */
+  ocrStatus?: string | null;
   metadata: Omit<BookMetadataInsert, 'bookId'>;
 };
 
@@ -66,6 +68,7 @@ export async function createBookIfNew(db: Db, input: CreateBookInput): Promise<C
       fileKey: input.fileKey,
       fileSize: input.fileSize,
       coverKey: input.coverKey ?? null,
+      ocrStatus: input.ocrStatus ?? null,
     };
     const [bookRow] = await tx.insert(books).values(bookInsert).returning();
     if (!bookRow) {

@@ -22,7 +22,12 @@ interface AuthContextType {
    * localStorage; this just mirrors the state into React.
    */
   login: (token: string, user: Identity) => void;
-  logout: () => void;
+  /**
+   * Returns `true` when the auth provider started a browser redirect to the
+   * IdP logout URL (caller must not navigate). `false` means local cleanup
+   * only — caller should send the user to `/auth`.
+   */
+  logout: () => Promise<boolean>;
   refresh: () => void;
 }
 
@@ -124,11 +129,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   }, []);
 
-  const logout = useCallback(async () => {
+  const logout = useCallback(async (): Promise<boolean> => {
     const provider = getAuthProvider();
-    await provider.logout({ active: true });
+    const redirected = await provider.logout({ active: true });
     setToken(null);
     setUser(null);
+    return redirected;
   }, []);
 
   const refresh = useCallback(async () => {

@@ -76,18 +76,37 @@ describe('DiscoveryHeader followed collections', () => {
     expect(within(followedSection).queryByText('History')).toBeNull();
   });
 
-  it('does NOT render the followed rail for a stale follow whose books are gone', async () => {
-    // User follows "Gone" but no book carries that collection anymore.
+  it('does NOT render chips for a stale follow whose books are gone', async () => {
+    // User follows "Gone" but no book carries that collection anymore — the
+    // section still mounts (empty-state layout), but the stale name is absent.
     const books = [makeBook({ collections: [{ name: 'Sci-Fi', isFeatured: false }] })];
-    await renderHeader(books, { followedNames: new Set(['Gone']) });
-    expect(screen.queryByText('Followed Collections')).toBeNull();
+    await renderHeader(books, {
+      followedNames: new Set(['Gone']),
+      onToggleFollow: vi.fn(),
+    });
+    const followedSection = screen.getByText('Followed Collections').closest('section')!;
+    expect(within(followedSection).queryByText('Gone')).toBeNull();
+    expect(
+      within(followedSection).getByText(
+        'No followed collections yet. Star a collection to pin it here.',
+      ),
+    ).toBeTruthy();
     // Browse-by-collection still renders the real collection.
     expect(screen.getByText('Browse by Collection')).toBeTruthy();
   });
 
-  it('omits the followed rail entirely when nothing is followed', async () => {
+  it('keeps the followed rail mounted with an empty hint when nothing is followed', async () => {
     const books = [makeBook({ collections: [{ name: 'Sci-Fi', isFeatured: false }] })];
-    await renderHeader(books, { followedNames: new Set() });
+    await renderHeader(books, { followedNames: new Set(), onToggleFollow: vi.fn() });
+    expect(screen.getByText('Followed Collections')).toBeTruthy();
+    expect(
+      screen.getByText('No followed collections yet. Star a collection to pin it here.'),
+    ).toBeTruthy();
+  });
+
+  it('omits the followed rail when follow is not wired', async () => {
+    const books = [makeBook({ collections: [{ name: 'Sci-Fi', isFeatured: false }] })];
+    await renderHeader(books);
     expect(screen.queryByText('Followed Collections')).toBeNull();
   });
 
@@ -295,5 +314,31 @@ describe('DiscoveryHeader excludes user-imported books from the 书库 catalog r
     expect(
       screen.getByText('No books in progress yet. Open a book to start reading.'),
     ).toBeTruthy();
+  });
+
+  it('keeps Browse / Recommended / Recently Added mounted when the catalog is empty', async () => {
+    // Only user-imported books → catalog rails have nothing to show, but the
+    // module headings must still render with empty hints (not a blank gap).
+    const books = [makeBook({ title: 'My Import', isUserImported: true })];
+    await renderHeader(books, {
+      onOpenShelf: vi.fn(),
+      onSelectTag: vi.fn(),
+      followedNames: new Set(),
+      onToggleFollow: vi.fn(),
+    });
+
+    expect(screen.getByText('Browse by Collection')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'No collections yet. They appear once library books are filed into them.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText('Recommended')).toBeTruthy();
+    expect(screen.getByText('Recently Added')).toBeTruthy();
+    expect(
+      screen.getByText('No new titles yet. Check back when the library adds books.'),
+    ).toBeTruthy();
+    expect(screen.getByText('My Booklists')).toBeTruthy();
+    expect(screen.getByText('Followed Collections')).toBeTruthy();
   });
 });

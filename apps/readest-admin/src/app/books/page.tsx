@@ -134,6 +134,8 @@ export default async function BooksPage() {
     coverKey: b.coverKey,
     coverUrl: coverUrls[i] ?? null,
     uploadedAt: b.uploadedAt.toISOString(),
+    ocrStatus: b.ocrStatus ?? null,
+    hasToc: b.hasToc ?? null,
     metadata: {
       bookId: b.metadata.bookId,
       category: b.metadata.category,

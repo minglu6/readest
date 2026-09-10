@@ -1,16 +1,18 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 
 import Button from '@/components/Button';
 import { SungrowSSOProvider } from '@/libs/auth/SungrowSSOProvider';
 
 /**
- * SunReader Admin login page. Single button → kicks off the iSungrow SSO
- * authorize redirect. After the user authenticates upstream they land on
- * `/auth/callback` which exchanges the code via the BFF and routes them
- * back to the originating `next` query path (defaults to `/books`).
+ * SunReader Admin login page. Auto-starts the iSungrow SSO authorize
+ * redirect on mount (same behaviour as the user app). The button is only
+ * a fallback when beginLogin fails (missing env). After the user
+ * authenticates upstream they land on `/auth/callback` which exchanges
+ * the code via the BFF and routes them back to the originating `next`
+ * query path (defaults to `/books`).
  *
  * SGTP styling: this page deliberately uses the spec `<Button>` instead of
  * daisyui classes (the readest-app login is daisyui-based). Hex/spacing/
@@ -25,10 +27,7 @@ export default function AdminAuthPage() {
 
   const [isMounted, setIsMounted] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
+  const autoStartedRef = useRef(false);
 
   const handleSungrowLogin = useCallback(async () => {
     setError(null);
@@ -41,6 +40,13 @@ export default function AdminAuthPage() {
       setError(err instanceof Error ? err.message : '登录失败');
     }
   }, [nextPath, provider]);
+
+  useEffect(() => {
+    setIsMounted(true);
+    if (autoStartedRef.current) return;
+    autoStartedRef.current = true;
+    void handleSungrowLogin();
+  }, [handleSungrowLogin]);
 
   if (!isMounted) {
     return null;
@@ -57,17 +63,20 @@ export default function AdminAuthPage() {
         </header>
 
         <div className='mt-section space-y-section'>
-          <Button onClick={handleSungrowLogin} className='w-full'>
-            使用 iSungrow 登录
-          </Button>
-          <p className='text-caption text-text-tip text-center'>
-            将跳转至 iSungrow 统一身份认证页面。
-          </p>
           {error ? (
-            <p role='alert' className='text-caption text-error text-center'>
-              {error}
+            <>
+              <Button onClick={handleSungrowLogin} className='w-full'>
+                使用 iSungrow 登录
+              </Button>
+              <p role='alert' className='text-caption text-error text-center'>
+                {error}
+              </p>
+            </>
+          ) : (
+            <p className='text-caption text-text-tip text-center'>
+              正在跳转至 iSungrow 统一身份认证页面…
             </p>
-          ) : null}
+          )}
         </div>
       </div>
     </main>

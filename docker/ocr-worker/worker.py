@@ -57,6 +57,11 @@ JOB_TIMEOUT_SEC = int(os.environ.get("OCR_JOB_TIMEOUT_SEC", "600"))
 # Worker-crash recovery: rows stuck in `processing` longer than this (a worker
 # died mid-job) are reclaimable. 0 disables reclaiming.
 STUCK_PROCESSING_SEC = int(os.environ.get("OCR_STUCK_PROCESSING_SEC", "1800"))
+# `user` (default): legacy C-side supabase ocr_jobs + temp key under user id.
+# `admin`: admin Postgres ocr_jobs keyed by book_id; promote via HTTP.
+OCR_MODE = os.environ.get("OCR_MODE", "user").strip().lower()
+ADMIN_PROMOTE_URL = os.environ.get("ADMIN_PROMOTE_URL", "").strip()
+CRON_SECRET = os.environ.get("CRON_SECRET", "").strip()
 
 logging.basicConfig(
     level=os.environ.get("OCR_LOG_LEVEL", "INFO"),
@@ -113,13 +118,13 @@ def build_dsn(env: dict[str, str]) -> str:
 
 
 def build_result_key(user_id: str, job_id: str) -> str:
-    """Neutral temp key for the OCR output (PRD Decision 9).
+    """Neutral temp key for the OCR output.
 
-    Deliberately NOT the hash-based `Books/<hash>/<hash>.pdf` key — the worker
-    doesn't know the new hash. The client recomputes the hash and uploads to
-    the real key when it promotes the placeholder. `_ocr_tmp/` is a throwaway
-    prefix the client cleans up after promotion/downgrade.
+    User mode: `{user_id}/Readest/_ocr_tmp/{job_id}.pdf` (client promotes).
+    Admin mode: `books/ocr_tmp/{job_id}.pdf` (admin promote API replaces raw).
     """
+    if OCR_MODE == "admin":
+        return f"books/ocr_tmp/{job_id}.pdf"
     return f"{user_id}/Readest/_ocr_tmp/{job_id}.pdf"
 
 
@@ -205,7 +210,7 @@ def run_ocr(src: str, dst: str) -> None:
 # Atomic single-row claim. FOR UPDATE SKIP LOCKED makes concurrent workers pick
 # different rows with zero contention. attempts++ here doubles as the retry
 # counter.
-CLAIM_SQL = """
+CLAIM_SQL_USER = """
 UPDATE public.ocr_jobs
 SET status = 'processing', attempts = attempts + 1, updated_at = now()
 WHERE id = (
@@ -216,6 +221,31 @@ WHERE id = (
   LIMIT 1
 )
 RETURNING id, user_id, book_hash, src_key, attempts;
+"""
+
+CLAIM_SQL_ADMIN = """
+UPDATE public.ocr_jobs
+SET status = 'processing', attempts = attempts + 1, updated_at = now()
+WHERE id = (
+  SELECT id FROM public.ocr_jobs
+  WHERE status = 'pending'
+  ORDER BY created_at
+  FOR UPDATE SKIP LOCKED
+  LIMIT 1
+)
+RETURNING id, book_id, src_key, attempts;
+"""
+
+MARK_BOOK_PROCESSING_SQL = """
+UPDATE public.books
+SET ocr_status = 'processing'
+WHERE id = %s
+"""
+
+MARK_BOOK_FAILED_SQL = """
+UPDATE public.books
+SET ocr_status = 'failed'
+WHERE id = %s
 """
 
 # Recover rows abandoned by a crashed worker: processing for too long → pending.
@@ -231,6 +261,14 @@ WHERE status = 'processing'
 MARK_DONE_SQL = """
 UPDATE public.ocr_jobs
 SET status = 'done', result_key = %s, has_toc = %s, error = NULL, updated_at = now()
+WHERE id = %s
+"""
+
+# Admin: stash result_key before promote; status stays processing until promote
+# confirms (promote flips to done).
+MARK_RESULT_READY_SQL = """
+UPDATE public.ocr_jobs
+SET result_key = %s, has_toc = %s, error = NULL, updated_at = now()
 WHERE id = %s
 """
 
@@ -264,9 +302,13 @@ WHERE id = %s
 
 
 def claim_job(conn: psycopg.Connection) -> Optional[tuple]:
+    sql = CLAIM_SQL_ADMIN if OCR_MODE == "admin" else CLAIM_SQL_USER
     with conn.cursor() as cur:
-        cur.execute(CLAIM_SQL)
+        cur.execute(sql)
         row = cur.fetchone()
+        if row is not None and OCR_MODE == "admin":
+            # row = (id, book_id, src_key, attempts)
+            cur.execute(MARK_BOOK_PROCESSING_SQL, (row[1],))
     conn.commit()
     return row
 
@@ -287,15 +329,57 @@ def _update(conn: psycopg.Connection, sql: str, params: tuple) -> None:
     conn.commit()
 
 
-def process_job(conn: psycopg.Connection, s3: "boto3.client", job: tuple) -> None:
-    job_id, user_id, book_hash, src_key, attempts = job
-    log.info(
-        "claimed job %s (book_hash=%s, attempt=%s/%s)",
-        job_id,
-        book_hash,
-        attempts,
-        MAX_ATTEMPTS,
+def call_admin_promote(job_id: str) -> None:
+    """POST /api/admin/ocr/promote — replaces book raw + triggers sync."""
+    if not ADMIN_PROMOTE_URL:
+        raise RuntimeError("ADMIN_PROMOTE_URL is required in OCR_MODE=admin")
+    if not CRON_SECRET:
+        raise RuntimeError("CRON_SECRET is required in OCR_MODE=admin")
+    import json
+    import urllib.error
+    import urllib.request
+
+    req = urllib.request.Request(
+        ADMIN_PROMOTE_URL,
+        data=json.dumps({"jobId": job_id}).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {CRON_SECRET}",
+        },
+        method="POST",
     )
+    try:
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            body = resp.read().decode("utf-8", errors="replace")
+            if resp.status >= 400:
+                raise RuntimeError(f"promote HTTP {resp.status}: {body}")
+    except urllib.error.HTTPError as err:
+        detail = err.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"promote HTTP {err.code}: {detail}") from err
+
+
+def process_job(conn: psycopg.Connection, s3: "boto3.client", job: tuple) -> None:
+    if OCR_MODE == "admin":
+        job_id, book_id, src_key, attempts = job
+        owner_key = str(book_id)
+        log.info(
+            "claimed admin job %s (book_id=%s, attempt=%s/%s)",
+            job_id,
+            book_id,
+            attempts,
+            MAX_ATTEMPTS,
+        )
+    else:
+        job_id, user_id, book_hash, src_key, attempts = job
+        owner_key = user_id
+        book_id = None
+        log.info(
+            "claimed job %s (book_hash=%s, attempt=%s/%s)",
+            job_id,
+            book_hash,
+            attempts,
+            MAX_ATTEMPTS,
+        )
 
     try:
         # Source may not have landed yet (enqueue precedes the client's PUT).
@@ -334,19 +418,28 @@ def process_job(conn: psycopg.Connection, s3: "boto3.client", job: tuple) -> Non
                 toc_error = f"TOC: unexpected error in process_toc: {exc}"
                 log.warning("job %s %s", job_id, toc_error)
 
-            result_key = build_result_key(user_id, str(job_id))
+            result_key = build_result_key(owner_key, str(job_id))
             s3.upload_file(dst_path, BUCKET, result_key)
 
-        # result_hash deliberately left NULL — the client computes it with partialMD5.
-        _update(conn, MARK_DONE_SQL, (result_key, has_toc, job_id))
-        if toc_error:
-            _update(conn, MARK_TOC_ERROR_SQL, (toc_error[:1000], job_id))
-        log.info("job %s done → %s (has_toc=%s)", job_id, result_key, has_toc)
+        if OCR_MODE == "admin":
+            _update(conn, MARK_RESULT_READY_SQL, (result_key, has_toc, job_id))
+            if toc_error:
+                _update(conn, MARK_TOC_ERROR_SQL, (toc_error[:1000], job_id))
+            call_admin_promote(str(job_id))
+            log.info("job %s promoted (has_toc=%s)", job_id, has_toc)
+        else:
+            # result_hash deliberately left NULL — the client computes it with partialMD5.
+            _update(conn, MARK_DONE_SQL, (result_key, has_toc, job_id))
+            if toc_error:
+                _update(conn, MARK_TOC_ERROR_SQL, (toc_error[:1000], job_id))
+            log.info("job %s done → %s (has_toc=%s)", job_id, result_key, has_toc)
     except Exception as err:  # noqa: BLE001 — any failure becomes retry/failed
         status = next_status_on_failure(attempts, MAX_ATTEMPTS)
         message = f"{type(err).__name__}: {err}"[:1000]
         log.warning("job %s failed (→ %s): %s", job_id, status, message)
         _update(conn, MARK_FAILED_OR_RETRY_SQL, (status, message, job_id))
+        if OCR_MODE == "admin" and book_id is not None and status == "failed":
+            _update(conn, MARK_BOOK_FAILED_SQL, (book_id,))
 
 
 # --------------------------------------------------------------------------- #
@@ -359,7 +452,8 @@ def main() -> None:
     dsn = build_dsn(dict(os.environ))
     s3 = make_s3_client()
     log.info(
-        "starting (bucket=%s, langs=%s, poll=%ss, max_attempts=%s, timeout=%ss)",
+        "starting (mode=%s, bucket=%s, langs=%s, poll=%ss, max_attempts=%s, timeout=%ss)",
+        OCR_MODE,
         BUCKET,
         LANGS,
         POLL_INTERVAL_SEC,

@@ -129,7 +129,13 @@ export const navigateToLibrary = (
     queryParams = lastLibraryParams;
   }
 
-  router.replace(`/library${queryParams ? `?${queryParams}` : ''}`, navOptions);
+  // Next.js 16.2 static-export regression: same-pathname + empty search causes
+  // `router.replace()` to silently no-op (e.g. `/library?shelf=1` → `/library`,
+  // which is exactly "返回书库"). Keep a non-empty search string; empty `group=`
+  // is stripped cosmetically by the library page cleanup effect.
+  // See https://github.com/readest/readest/issues/3782.
+  const search = queryParams && queryParams.length > 0 ? queryParams : 'group=';
+  router.replace(`/library?${search}`, navOptions);
 };
 
 // Recovery action when a reader has nothing to display — e.g. all books were

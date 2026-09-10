@@ -131,19 +131,9 @@ export interface Book {
   readingStatus?: ReadingStatus;
   primaryLanguage?: string;
 
-  // PDF OCR pipeline (task 06-15-pdf-ocr-searchable, PR2). A purely CLIENT-LOCAL
-  // runtime marker — it is NOT one of the fields read by transformBookToDB, so
-  // it never reaches the `books` table and never enters /sync (Decision 8:
-  // "占位 = 纯客户端本地 pending 态"). It survives reloads only because the whole
-  // Book object is persisted to library.json.
-  //   - 'processing': a scanned PDF whose original file is on disk + uploaded,
-  //     waiting for the server OCR worker. Such books are filtered out of sync
-  //     (getNewBooks) and gated from opening (handleBookClick), and render a
-  //     "processing" placeholder card. When the worker finishes, the client
-  //     imports the OCR'd file as a NEW book (new hash) and deletes this one.
-  //   - 'failed': OCR exhausted its retries; the book is degraded to the
-  //     original scanned file (readable but not searchable). Clearing this
-  //     marker (back to undefined) re-admits the book to sync + reading.
+  // Legacy client-local OCR placeholder marker (C-side pipeline removed;
+  // admin owns OCR now). Kept optional so older library.json entries still type-check;
+  // new imports never set this.
   ocrStatus?: 'processing' | 'failed';
 
   metadata?: BookMetadata;

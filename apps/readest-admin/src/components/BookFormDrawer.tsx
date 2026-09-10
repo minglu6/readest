@@ -107,7 +107,7 @@ export interface BookFormDrawerProps {
    * is `true` when a background cover-backfill was kicked off (so the parent can
    * show a non-blocking "封面生成中…" hint until `onCoverSettled` fires).
    */
-  onUploaded?: (info: { coverPending: boolean }) => void;
+  onUploaded?: (info: { coverPending: boolean; ocrEnqueued?: boolean }) => void;
   /**
    * Create flow only — called when the background cover backfill settles
    * (cover stored, or skipped on timeout / parse failure). The parent uses it to
@@ -330,22 +330,35 @@ export default function BookFormDrawer({
    * inline and keeps the drawer open.
    */
   const handleCreateSubmit = async (uploadFile: File) => {
+    const fd = buildCreateBody(values, uploadFile);
+    // Probe scanned PDFs before upload so the server can hold sync + enqueue OCR.
+    if (
+      uploadFile.type === 'application/pdf' ||
+      uploadFile.name.toLowerCase().endsWith('.pdf')
+    ) {
+      const { isScannedPdfFile } = await import('@/libs/scannedPdf');
+      if (await isScannedPdfFile(uploadFile)) {
+        fd.set('needs_ocr', '1');
+      }
+    }
     const res = await fetch('/api/admin/books', {
       method: 'POST',
-      body: buildCreateBody(values, uploadFile),
+      body: fd,
     });
     if (!res.ok) {
       const body = (await res.json().catch(() => ({}))) as { message?: string };
       throw new Error(body.message ?? `提交失败：HTTP ${res.status}`);
     }
-    const body = (await res.json().catch(() => ({}))) as { id?: unknown };
+    const body = (await res.json().catch(() => ({}))) as {
+      id?: unknown;
+      ocrEnqueued?: unknown;
+    };
     const bookId = typeof body.id === 'string' ? body.id : null;
+    const ocrEnqueued = body.ocrEnqueued === true;
 
     // The row is committed — signal success + close before touching the cover.
     setBusy(false);
-    // `coverPending` tells the parent whether to show the "封面生成中…" hint. We
-    // only attach a cover when we got an id back (always, in practice).
-    onUploaded?.({ coverPending: bookId !== null });
+    onUploaded?.({ coverPending: bookId !== null, ocrEnqueued });
     onSuccess();
     onClose();
 

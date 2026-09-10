@@ -43,7 +43,8 @@ interface DiscoveryHeaderProps {
  * The "discovery" rails rendered above the bookshelf grid (weread-style):
  * Continue Reading, personal shelf shortcuts, then Recommended (featured +
  * latest uploads). Purely derived from the already-loaded library — no extra
- * fetch.
+ * fetch. Sections stay mounted when empty and show a short hint instead of
+ * collapsing (so the homepage keeps its designed module layout).
  *
  * Rendered only when the shelf is in its default state (no search / collection /
  * group filter); the page gates that so search and filters take over the view.
@@ -91,21 +92,15 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
     [collections, followedNames],
   );
   const canFollow = !!followedNames && !!onToggleFollow;
-
-  const hasRecommended = featuredGroups.length > 0 || latestUploaded.length > 0;
-  const showTagRail = canSelectTag && tags.length > 0;
-  // The Continue Reading section also carries the "我的书架" entry, so it renders
-  // whenever there are in-progress books OR the shelf link is wired — the shelf
-  // entry must stay reachable even before the user has started any book.
+  // Discovery sections stay mounted even when empty (product requirement): the
+  // homepage must still read as the designed module layout — Continue Reading,
+  // booklists, collections, Recommended — with an empty hint instead of
+  // collapsing the whole block into a blank gap under the hero.
+  // Continue Reading also hosts the "我的书架" entry, so it renders whenever
+  // there are in-progress books OR the shelf link is wired.
   const showContinueReading = continueReading.length > 0 || !!onOpenShelf;
-  const hasAnything =
-    showContinueReading ||
-    hasRecommended ||
-    collections.length > 0 ||
-    followedCollections.length > 0 ||
-    showTagRail;
-
-  if (!hasAnything) return null;
+  const showTagRail = canSelectTag;
+  const showFollowedRail = canFollow;
 
   // "我的书架" entry beside the Continue Reading heading (weread-style): a text
   // link that switches to the dedicated shelf view (?shelf=1). e-ink-safe — it's
@@ -144,9 +139,9 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
               ))}
             </CoverGrid>
           ) : (
-            <p className='text-base-content/55 text-sm leading-relaxed'>
+            <EmptyHint>
               {_('No books in progress yet. Open a book to start reading.')}
-            </p>
+            </EmptyHint>
           )}
         </Section>
       )}
@@ -157,37 +152,47 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
           that tag (?tag=). Only rendered when the page wires `onSelectTag`. */}
       {showTagRail && onSelectTag && (
         <Section title={_('My Booklists')}>
-          <ShelfChipRow>
-            {tags.map((tag) => (
-              <TagChip key={tag.name} tag={tag} onSelect={onSelectTag} t={_} />
-            ))}
-          </ShelfChipRow>
+          {tags.length > 0 ? (
+            <ShelfChipRow>
+              {tags.map((tag) => (
+                <TagChip key={tag.name} tag={tag} onSelect={onSelectTag} t={_} />
+              ))}
+            </ShelfChipRow>
+          ) : (
+            <EmptyHint>{_('No booklists yet. Tag books to organise them here.')}</EmptyHint>
+          )}
         </Section>
       )}
 
-      {/* "收藏的书单": the user's followed collections that still exist in their
-          library (deleted/unshared ones are filtered out upstream). Pinned above
-          the full browse list so favourites are one tap away. */}
-      {followedCollections.length > 0 && (
+      {/* "收藏的书单": followed collection names ∩ collections still in the
+          library. Stale follows (books gone) drop off the chip row; the section
+          itself stays so the module layout is stable when nothing is followed. */}
+      {showFollowedRail && (
         <Section title={_('Followed Collections')}>
-          <ShelfChipRow>
-            {followedCollections.map((collection) => (
-              <CollectionChip
-                key={collection.name}
-                collection={collection}
-                followed
-                canFollow={canFollow}
-                onSelect={onSelectCollection}
-                onToggleFollow={onToggleFollow}
-                t={_}
-              />
-            ))}
-          </ShelfChipRow>
+          {followedCollections.length > 0 ? (
+            <ShelfChipRow>
+              {followedCollections.map((collection) => (
+                <CollectionChip
+                  key={collection.name}
+                  collection={collection}
+                  followed
+                  canFollow={canFollow}
+                  onSelect={onSelectCollection}
+                  onToggleFollow={onToggleFollow}
+                  t={_}
+                />
+              ))}
+            </ShelfChipRow>
+          ) : (
+            <EmptyHint>
+              {_('No followed collections yet. Star a collection to pin it here.')}
+            </EmptyHint>
+          )}
         </Section>
       )}
 
-      {collections.length > 0 && (
-        <Section title={_('Browse by Collection')}>
+      <Section title={_('Browse by Collection')}>
+        {collections.length > 0 ? (
           <ShelfChipRow>
             {collections.map((collection) => (
               <CollectionChip
@@ -201,14 +206,17 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
               />
             ))}
           </ShelfChipRow>
-        </Section>
-      )}
+        ) : (
+          <EmptyHint>
+            {_('No collections yet. They appear once library books are filed into them.')}
+          </EmptyHint>
+        )}
+      </Section>
 
-      {hasRecommended && (
-        <Section
-          title={_('Recommended')}
-          description={_('Hand-picked by editors and freshly added titles')}
-        >
+      <Section
+        title={_('Recommended')}
+        description={_('Hand-picked by editors and freshly added titles')}
+      >
           {/* Featured collections are spotlighted as their own cover row only
               when big enough (>= FEATURED_RAIL_MIN_BOOKS); the rail derivation
               (deriveDiscoveryRails) already dropped smaller ones, which stay
@@ -228,8 +236,8 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
               </CoverGrid>
             </SubRail>
           ))}
-          {latestUploaded.length > 0 && (
-            <SubRail title={_('Recently Added')}>
+          <SubRail title={_('Recently Added')}>
+            {latestUploaded.length > 0 ? (
               <CoverGrid>
                 {latestUploaded.map((book) => (
                   <LargeBookCard
@@ -240,10 +248,13 @@ const DiscoveryHeader: React.FC<DiscoveryHeaderProps> = ({
                   />
                 ))}
               </CoverGrid>
-            </SubRail>
-          )}
+            ) : (
+              <EmptyHint>
+                {_('No new titles yet. Check back when the library adds books.')}
+              </EmptyHint>
+            )}
+          </SubRail>
         </Section>
-      )}
     </div>
   );
 };
@@ -287,6 +298,11 @@ const SubRail: React.FC<{ title: string; children: React.ReactNode }> = ({ title
     <h3 className='text-base-content/65 text-sm font-medium'>{title}</h3>
     {children}
   </div>
+);
+
+/** Shared empty-state copy under a discovery section / sub-rail heading. */
+const EmptyHint: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <p className='text-base-content/55 text-sm leading-relaxed'>{children}</p>
 );
 
 const ShelfChipRow: React.FC<{ children: React.ReactNode }> = ({ children }) => (

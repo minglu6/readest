@@ -4,17 +4,14 @@ import { validateUserAndToken } from '@/utils/access';
 import { buildUserContext, getSupabaseAdmin } from '@/utils/supabaseAdmin';
 
 /**
- * task 06-15-pdf-ocr-searchable (PR2c): read-only status probe for the
- * client-side OCR placeholder polling hook (`useOcrJobsPolling`).
+ * Legacy unused: formerly polled by the C-side OCR placeholder hook
+ * (`useOcrJobsPolling`). Client no longer enqueues or polls OCR; admin owns
+ * OCR. Route kept harmless for now — may be reused or removed later.
  *
  * `ocr_jobs` is service-role-only (SSO leaves no anon/authenticated JWT in
- * flight, so the anon client would be denied by RLS). The browser therefore
- * never touches the table directly — it POSTs the hashes of its local
- * "processing" placeholders here and we read with the service-role client.
- *
- * Ownership is enforced in code: service-role bypasses RLS, so we ALWAYS scope
- * the query to `user_id = ctx.userNo` and never trust a client-supplied
- * user id (mirrors the inline per-user filter in storage/upload.ts).
+ * flight, so the anon client would be denied by RLS). Ownership is enforced
+ * in code: service-role bypasses RLS, so we ALWAYS scope the query to
+ * `user_id = ctx.userNo` and never trust a client-supplied user id.
  */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   await runMiddleware(req, res, corsAllMethods);

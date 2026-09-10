@@ -32,6 +32,7 @@ import {
   bookCollections,
   books as booksTable,
   bookMetadata,
+  isOcrHeld,
   syncDlq,
   syncLog,
   type SyncDlqRow,
@@ -299,10 +300,10 @@ export async function runSyncTick(opts: { bookId?: string } = {}): Promise<TickM
   for (const dlqRow of dlqCandidates) {
     metrics.dlqRetries++;
     const book = dlqBookById.get(dlqRow.bookId);
+    // Skip OCR-held books — they must not fan out until promote/bypass.
+    // `loadBooksByIds` already drops held books, so a missing map entry after
+    // a present id means the book is held (or was deleted mid-tick).
     if (!book) {
-      // Book was hard-deleted between the dlq insert and this tick. The FK
-      // is `ON DELETE CASCADE` so the dlq row is already gone in steady
-      // state, but guard anyway.
       continue;
     }
     const outcome = await tryFanoutPair(book, dlqRow.userNo);
@@ -410,17 +411,20 @@ async function loadAdminBooks(
       author: booksTable.author,
       uploadedAt: booksTable.uploadedAt,
       coverKey: booksTable.coverKey,
+      ocrStatus: booksTable.ocrStatus,
       departments: bookMetadata.departments,
       description: bookMetadata.description,
     })
     .from(booksTable)
     .leftJoin(bookMetadata, eq(bookMetadata.bookId, booksTable.id));
   const rows = await (bookId ? baseQuery.where(eq(booksTable.id, bookId)) : baseQuery);
+  // OCR hold gate: scanned PDFs stay out of fan-out until completed/bypassed.
+  const publishable = rows.filter((r) => !isOcrHeld(r.ocrStatus));
   const collectionsByBook = await loadCollectionsForBooks(
     db,
-    rows.map((r) => r.id),
+    publishable.map((r) => r.id),
   );
-  return rows.map((r) => ({
+  return publishable.map((r) => ({
     id: r.id,
     hash: r.hash,
     format: r.format,
@@ -455,17 +459,19 @@ async function loadBooksByIds(
       author: booksTable.author,
       uploadedAt: booksTable.uploadedAt,
       coverKey: booksTable.coverKey,
+      ocrStatus: booksTable.ocrStatus,
       departments: bookMetadata.departments,
       description: bookMetadata.description,
     })
     .from(booksTable)
     .leftJoin(bookMetadata, eq(bookMetadata.bookId, booksTable.id))
     .where(inArray(booksTable.id, ids));
+  const publishable = rows.filter((r) => !isOcrHeld(r.ocrStatus));
   const collectionsByBook = await loadCollectionsForBooks(
     db,
-    rows.map((r) => r.id),
+    publishable.map((r) => r.id),
   );
-  return rows.map((r) => ({
+  return publishable.map((r) => ({
     id: r.id,
     hash: r.hash,
     format: r.format,

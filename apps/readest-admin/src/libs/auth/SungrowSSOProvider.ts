@@ -168,6 +168,25 @@ const clearOAuthState = (): void => {
 };
 
 /**
+ * Build the iSungrow authorize URL for a pre-generated `state`. Throws when
+ * required NEXT_PUBLIC_* env vars are missing (same contract as beginLogin).
+ */
+const buildAuthorizeUrl = (state: string): string => {
+  const baseUrl = process.env['NEXT_PUBLIC_SUNGROW_SSO_BASE_URL'];
+  const clientId = process.env['NEXT_PUBLIC_SUNGROW_SSO_CLIENT_ID'];
+  if (!baseUrl) throw new Error('Missing required env: NEXT_PUBLIC_SUNGROW_SSO_BASE_URL');
+  if (!clientId) throw new Error('Missing required env: NEXT_PUBLIC_SUNGROW_SSO_CLIENT_ID');
+  const redirectUri = resolveRedirectUri();
+  const params = new URLSearchParams({
+    response_type: 'code',
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    state,
+  });
+  return `${baseUrl.replace(/\/+$/, '')}/uaa/oauth/authorize?${params.toString()}`;
+};
+
+/**
  * iSungrow SSO provider (OAuth2 authorization-code flow).
  */
 export class SungrowSSOProvider {
@@ -183,19 +202,7 @@ export class SungrowSSOProvider {
     if (!isBrowser()) return;
     const state = generateState();
     writeOAuthState(state, returnTo);
-    const baseUrl = process.env['NEXT_PUBLIC_SUNGROW_SSO_BASE_URL'];
-    const clientId = process.env['NEXT_PUBLIC_SUNGROW_SSO_CLIENT_ID'];
-    if (!baseUrl) throw new Error('Missing required env: NEXT_PUBLIC_SUNGROW_SSO_BASE_URL');
-    if (!clientId) throw new Error('Missing required env: NEXT_PUBLIC_SUNGROW_SSO_CLIENT_ID');
-    const redirectUri = resolveRedirectUri();
-    const params = new URLSearchParams({
-      response_type: 'code',
-      client_id: clientId,
-      redirect_uri: redirectUri,
-      state,
-    });
-    const url = `${baseUrl.replace(/\/+$/, '')}/uaa/oauth/authorize?${params.toString()}`;
-    window.location.assign(url);
+    window.location.assign(buildAuthorizeUrl(state));
   }
 
   async persistSession(session: AuthSession): Promise<AuthSession> {
@@ -238,28 +245,37 @@ export class SungrowSSOProvider {
     }
   }
 
-  async logout(opts: { active: boolean }): Promise<void> {
+  /**
+   * Logout — clear local credentials + BFF cookies, then navigate to
+   * iSungrow `/uaa/logout` with `Referer` set to a fresh authorize URL so
+   * the user lands on the SSO login form (AuthPage auto-starts SSO; without
+   * an IdP logout the surviving cookie would silently re-authenticate).
+   *
+   * Returns `true` when a browser navigation was started.
+   */
+  async logout(opts: { active: boolean }): Promise<boolean> {
     clearStorage();
     clearSessionCookies();
-    // Notify server to clear the httpOnly cookie pair (DELETE the cookies that
-    // are out of reach for JS).
     try {
       await fetch('/api/auth/sungrow/logout', { method: 'POST' });
     } catch (err) {
       console.error('[sungrow] server logout failed', err);
     }
-    if (!opts.active) return;
-    if (!isBrowser()) return;
+    if (!opts.active) return false;
+    if (!isBrowser()) return false;
     try {
       const baseUrl = process.env['NEXT_PUBLIC_SUNGROW_SSO_BASE_URL'];
-      if (!baseUrl) throw new Error('Missing required env: NEXT_PUBLIC_SUNGROW_SSO_BASE_URL');
-      const redirectUri = resolveRedirectUri();
-      const origin = new URL(redirectUri).origin;
-      const params = new URLSearchParams({ Referer: origin });
+      if (!baseUrl) return false;
+      const state = generateState();
+      writeOAuthState(state, '/books');
+      const authorizeUrl = buildAuthorizeUrl(state);
+      const params = new URLSearchParams({ Referer: authorizeUrl });
       const url = `${baseUrl.replace(/\/+$/, '')}/uaa/logout?${params.toString()}`;
       window.location.assign(url);
+      return true;
     } catch (err) {
       console.error('[sungrow] logout redirect failed', err);
+      return false;
     }
   }
 }

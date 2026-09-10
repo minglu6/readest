@@ -658,10 +658,9 @@ describe('importBook with BookLookupIndex', () => {
   });
 });
 
-// task 06-15-pdf-ocr-searchable (PR2a): a brand-new scanned PDF is tagged as a
-// local "processing" OCR placeholder during import; already-known or
-// non-scanned imports never are.
-describe('importBook scanned-PDF OCR placeholder tagging', () => {
+// Scanned PDFs import as normal books — C-side OCR placeholder tagging removed
+// (admin owns OCR). metadata.isScanned may still be set informationally.
+describe('importBook scanned PDF (no C-side OCR placeholder)', () => {
   let service: TestAppService;
 
   beforeEach(() => {
@@ -675,7 +674,7 @@ describe('importBook scanned-PDF OCR placeholder tagging', () => {
     fs.readFile.mockResolvedValue('{}');
   });
 
-  it('tags a brand-new scanned PDF as a processing placeholder', async () => {
+  it('imports a brand-new scanned PDF without ocrStatus', async () => {
     setupMockBookDoc({ ...TEST_METADATA, isScanned: true });
     mockPartialMD5.mockResolvedValue('scanned-hash-1');
 
@@ -683,14 +682,12 @@ describe('importBook scanned-PDF OCR placeholder tagging', () => {
     const mockFile = new File(['scan'], 'scan.pdf', { type: 'application/pdf' });
     const result = await service.importBook(mockFile, books);
 
-    expect(result?.ocrStatus).toBe('processing');
-    // The original file still lands on disk (needed for the OCR upload + the
-    // failure-degrade path), so a normal local book is created.
+    expect(result?.ocrStatus).toBeUndefined();
+    expect(result?.metadata?.isScanned).toBe(true);
     expect(books.length).toBe(1);
-    expect(books[0]!.ocrStatus).toBe('processing');
   });
 
-  it('does not tag a searchable (non-scanned) PDF', async () => {
+  it('imports a searchable (non-scanned) PDF without ocrStatus', async () => {
     setupMockBookDoc({ ...TEST_METADATA, isScanned: false });
     mockPartialMD5.mockResolvedValue('digital-hash-1');
 
@@ -712,45 +709,8 @@ describe('importBook scanned-PDF OCR placeholder tagging', () => {
     const mockFile = new File(['digital'], 'digital.pdf', { type: 'application/pdf' });
     const result = await service.importBook(mockFile, books);
 
-    // metaHash match → existing book is reused/updated, not duplicated, and a
-    // searchable re-import leaves it without an OCR marker.
     expect(result).toBe(existingBook);
     expect(books.length).toBe(1);
     expect(result?.ocrStatus).toBeUndefined();
-  });
-
-  it('clears the processing marker when a searchable file supersedes a placeholder (promotion)', async () => {
-    // Simulates the PR2c promote path: the OCR'd PDF carries the SAME metadata
-    // (so it metaHash-matches the placeholder) but is now searchable. importBook
-    // promotes the placeholder IN PLACE — migrating its hash and clearing the
-    // 'processing' marker so it becomes a normal readable/syncable book.
-    const metaHash = getMetadataHash(TEST_METADATA);
-    const placeholder = makeBook({ hash: 'scanned-hash', metaHash, ocrStatus: 'processing' });
-    const books: Book[] = [placeholder];
-
-    setupMockBookDoc({ ...TEST_METADATA, isScanned: false });
-    mockPartialMD5.mockResolvedValue('ocr-hash');
-
-    const mockFile = new File(['ocrd'], 'ocrd.pdf', { type: 'application/pdf' });
-    const result = await service.importBook(mockFile, books);
-
-    expect(result).toBe(placeholder);
-    expect(result?.hash).toBe('ocr-hash');
-    expect(result?.ocrStatus).toBeUndefined();
-  });
-
-  it('keeps the processing marker when the superseding file is still scanned', async () => {
-    const metaHash = getMetadataHash(TEST_METADATA);
-    const placeholder = makeBook({ hash: 'scanned-hash', metaHash, ocrStatus: 'processing' });
-    const books: Book[] = [placeholder];
-
-    setupMockBookDoc({ ...TEST_METADATA, isScanned: true });
-    mockPartialMD5.mockResolvedValue('still-scanned-hash');
-
-    const mockFile = new File(['scan2'], 'scan2.pdf', { type: 'application/pdf' });
-    const result = await service.importBook(mockFile, books);
-
-    expect(result).toBe(placeholder);
-    expect(result?.ocrStatus).toBe('processing');
   });
 });

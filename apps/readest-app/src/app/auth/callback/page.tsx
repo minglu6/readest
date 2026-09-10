@@ -31,7 +31,11 @@ export default function AuthCallback() {
     if (hasRunRef.current) return;
     hasRunRef.current = true;
 
-    const providerId = process.env['NEXT_PUBLIC_AUTH_PROVIDER'];
+    // Default to sungrow when unset — matches getAuthProvider() (production
+    // always uses SungrowSSOProvider unless NODE_ENV!==production && mock).
+    // An unset NEXT_PUBLIC_AUTH_PROVIDER must NOT skip the code exchange, or
+    // SSO login appears to succeed while the menu stays on "Sign in".
+    const providerId = process.env['NEXT_PUBLIC_AUTH_PROVIDER'] ?? 'sungrow';
     if (providerId !== 'sungrow') {
       router.replace('/');
       return;

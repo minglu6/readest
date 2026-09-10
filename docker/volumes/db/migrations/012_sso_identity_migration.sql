@@ -70,14 +70,24 @@ DROP POLICY IF EXISTS files_select        ON public.files;
 DROP POLICY IF EXISTS files_update        ON public.files;
 DROP POLICY IF EXISTS files_delete        ON public.files;
 
-DROP POLICY IF EXISTS replicas_select     ON public.replicas;
-DROP POLICY IF EXISTS replicas_insert     ON public.replicas;
-DROP POLICY IF EXISTS replicas_update     ON public.replicas;
-DROP POLICY IF EXISTS replicas_delete     ON public.replicas;
-
-DROP POLICY IF EXISTS replica_keys_select ON public.replica_keys;
-DROP POLICY IF EXISTS replica_keys_insert ON public.replica_keys;
-DROP POLICY IF EXISTS replica_keys_delete ON public.replica_keys;
+-- Policies on tables that may be missing on older volumes (migrations 003+
+-- never applied). DROP POLICY errors if the relation does not exist, so gate
+-- on to_regclass before touching replicas / replica_keys.
+DO $$
+BEGIN
+  IF to_regclass('public.replicas') IS NOT NULL THEN
+    EXECUTE 'DROP POLICY IF EXISTS replicas_select ON public.replicas';
+    EXECUTE 'DROP POLICY IF EXISTS replicas_insert ON public.replicas';
+    EXECUTE 'DROP POLICY IF EXISTS replicas_update ON public.replicas';
+    EXECUTE 'DROP POLICY IF EXISTS replicas_delete ON public.replicas';
+  END IF;
+  IF to_regclass('public.replica_keys') IS NOT NULL THEN
+    EXECUTE 'DROP POLICY IF EXISTS replica_keys_select ON public.replica_keys';
+    EXECUTE 'DROP POLICY IF EXISTS replica_keys_insert ON public.replica_keys';
+    EXECUTE 'DROP POLICY IF EXISTS replica_keys_update ON public.replica_keys';
+    EXECUTE 'DROP POLICY IF EXISTS replica_keys_delete ON public.replica_keys';
+  END IF;
+END $$;
 
 -- ---------------------------------------------------------------------
 -- 3. Drop the foreign keys that pointed at auth.users(id).
@@ -91,8 +101,15 @@ ALTER TABLE public.books        DROP CONSTRAINT IF EXISTS books_user_id_fkey;
 ALTER TABLE public.book_configs DROP CONSTRAINT IF EXISTS book_configs_user_id_fkey;
 ALTER TABLE public.book_notes   DROP CONSTRAINT IF EXISTS book_notes_user_id_fkey;
 ALTER TABLE public.files        DROP CONSTRAINT IF EXISTS files_user_id_fkey;
-ALTER TABLE public.replicas     DROP CONSTRAINT IF EXISTS replicas_user_id_fkey;
-ALTER TABLE public.replica_keys DROP CONSTRAINT IF EXISTS replica_keys_user_id_fkey;
+DO $$
+BEGIN
+  IF to_regclass('public.replicas') IS NOT NULL THEN
+    EXECUTE 'ALTER TABLE public.replicas DROP CONSTRAINT IF EXISTS replicas_user_id_fkey';
+  END IF;
+  IF to_regclass('public.replica_keys') IS NOT NULL THEN
+    EXECUTE 'ALTER TABLE public.replica_keys DROP CONSTRAINT IF EXISTS replica_keys_user_id_fkey';
+  END IF;
+END $$;
 
 -- ---------------------------------------------------------------------
 -- 4. Change every business-table user_id column from uuid → text.
@@ -104,8 +121,15 @@ ALTER TABLE public.books        ALTER COLUMN user_id TYPE text USING user_id::te
 ALTER TABLE public.book_configs ALTER COLUMN user_id TYPE text USING user_id::text;
 ALTER TABLE public.book_notes   ALTER COLUMN user_id TYPE text USING user_id::text;
 ALTER TABLE public.files        ALTER COLUMN user_id TYPE text USING user_id::text;
-ALTER TABLE public.replicas     ALTER COLUMN user_id TYPE text USING user_id::text;
-ALTER TABLE public.replica_keys ALTER COLUMN user_id TYPE text USING user_id::text;
+DO $$
+BEGIN
+  IF to_regclass('public.replicas') IS NOT NULL THEN
+    EXECUTE 'ALTER TABLE public.replicas ALTER COLUMN user_id TYPE text USING user_id::text';
+  END IF;
+  IF to_regclass('public.replica_keys') IS NOT NULL THEN
+    EXECUTE 'ALTER TABLE public.replica_keys ALTER COLUMN user_id TYPE text USING user_id::text';
+  END IF;
+END $$;
 
 -- ---------------------------------------------------------------------
 -- 5. Rewrite the CRDT merge RPC with `p_user_id text`. The body is

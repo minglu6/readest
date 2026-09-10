@@ -276,76 +276,69 @@ describe('SungrowSSOProvider.logout', () => {
   };
 
   /**
-   * Contract (PR2 + PR3 of 05-19-logout-clear-library-cache):
+   * Contract (updated for AuthPage auto-SSO):
    *
    *   - Local storage (token / refresh_token / user) MUST be cleared
    *     synchronously regardless of `active`.
-   *   - With `active=true`, the SSO `/uaa/logout` endpoint is hit
-   *     best-effort via `fetch` (no-cors, keepalive). The call is
-   *     fire-and-forget — `logout()` resolves without waiting for it.
-   *   - `window.location.assign` MUST NOT be invoked. Redirect to the
-   *     auth page is the caller's responsibility (`router.replace`
-   *     inside `useUserActions.handleLogout`).
-   *   - With `active=false`, neither the redirect nor the SSO request
-   *     is made (token-refresh-driven invalidation path).
+   *   - With `active=true`, navigate to SSO `/uaa/logout` via
+   *     `window.location.assign` so the IdP session cookie is dropped.
+   *     Returns `true` when that navigation started.
+   *   - With `active=false`, clear storage only — no IdP redirect
+   *     (token-refresh-driven invalidation path, SSO doc §2.6).
    */
-  test('active=true clears storage and fires best-effort SSO /uaa/logout fetch (no redirect)', async () => {
+  test('active=true clears storage and redirects to SSO logout → authorize', async () => {
     seedSession();
-    // Mock fetch to a slow-resolving promise so we can prove the call is
-    // fire-and-forget — logout() must resolve BEFORE this resolves.
-    let resolveFetch: ((res: Response) => void) | null = null;
-    const fetchPromise = new Promise<Response>((resolve) => {
-      resolveFetch = resolve as (res: Response) => void;
-    });
-    fetchSpy.mockReturnValueOnce(fetchPromise as Promise<Response>);
 
     const provider = new SungrowSSOProvider();
-    await provider.logout({ active: true });
+    const redirected = await provider.logout({ active: true });
 
-    // Local storage cleared synchronously.
+    expect(redirected).toBe(true);
     expect(window.localStorage.getItem('token')).toBeNull();
     expect(window.localStorage.getItem('refresh_token')).toBeNull();
     expect(window.localStorage.getItem('user')).toBeNull();
 
-    // No browser redirect — that's handleLogout's job now.
-    expect(assignSpy).not.toHaveBeenCalled();
-
-    // Fetch was fired against the SSO logout endpoint with the
-    // best-effort options.
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
-    const [calledUrlRaw, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
-    const url = new URL(calledUrlRaw);
+    expect(assignSpy).toHaveBeenCalledTimes(1);
+    const assigned = String(assignSpy.mock.calls[0]![0]);
+    const url = new URL(assigned);
     expect(url.origin + url.pathname).toBe('https://sso-sit.sungrow.cn/uaa/logout');
-    expect(url.searchParams.get('Referer')).toBe('http://localhost:8081');
-    expect(init?.method).toBe('GET');
-    expect(init?.mode).toBe('no-cors');
-    expect(init?.credentials).toBe('include');
-    expect(init?.keepalive).toBe(true);
+    const referer = url.searchParams.get('Referer');
+    expect(referer).toBeTruthy();
+    const authorizeUrl = new URL(referer!);
+    expect(authorizeUrl.origin + authorizeUrl.pathname).toBe(
+      'https://sso-sit.sungrow.cn/uaa/oauth/authorize',
+    );
+    expect(authorizeUrl.searchParams.get('client_id')).toBeTruthy();
+    expect(authorizeUrl.searchParams.get('state')).toBeTruthy();
+    expect(fetchSpy).not.toHaveBeenCalled();
 
-    // logout() resolved without waiting for the fetch promise.
-    expect(resolveFetch).not.toBeNull();
-    (resolveFetch as unknown as (res: Response) => void)(new Response(null, { status: 200 }));
+    // OAuth state seeded for the post-logout authorize hop.
+    const raw = window.sessionStorage.getItem('sungrow_oauth_state');
+    expect(raw).toBeTruthy();
+    const parsed = JSON.parse(raw!) as { state: string; returnTo: string };
+    expect(parsed.state).toBe(authorizeUrl.searchParams.get('state'));
+    expect(parsed.returnTo).toBe('/');
   });
 
-  test('active=true: fetch failure is swallowed and never surfaces to caller', async () => {
+  test('active=true: missing base URL clears storage and returns false (no redirect)', async () => {
     seedSession();
-    fetchSpy.mockRejectedValueOnce(new Error('network unreachable'));
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const prev = process.env['NEXT_PUBLIC_SUNGROW_SSO_BASE_URL'];
+    delete process.env['NEXT_PUBLIC_SUNGROW_SSO_BASE_URL'];
 
     const provider = new SungrowSSOProvider();
-    // Must not throw even though fetch rejects.
-    await expect(provider.logout({ active: true })).resolves.toBeUndefined();
-    // Local cleanup still happened.
+    const redirected = await provider.logout({ active: true });
+
+    expect(redirected).toBe(false);
     expect(window.localStorage.getItem('token')).toBeNull();
-    // Give the microtask queue a tick to run the .catch handler.
-    await Promise.resolve();
-    warnSpy.mockRestore();
+    expect(assignSpy).not.toHaveBeenCalled();
+
+    process.env['NEXT_PUBLIC_SUNGROW_SSO_BASE_URL'] = prev;
   });
 
   test('active=false clears storage but does NOT redirect or fetch (per SSO doc §2.6)', async () => {
     seedSession();
     const provider = new SungrowSSOProvider();
-    await provider.logout({ active: false });
+    const redirected = await provider.logout({ active: false });
+    expect(redirected).toBe(false);
     expect(window.localStorage.getItem('token')).toBeNull();
     expect(assignSpy).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();

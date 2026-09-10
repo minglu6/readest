@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server';
 import { Buffer } from 'node:buffer';
 import { getDb } from '@/db/client';
+import { isOcrHeld } from '@/db/schema';
 import { canCurate, canManageBooks, filterBooksForUser, resolveUserFromRequest } from '@/libs/auth';
 import { writeAudit } from '@/libs/audit';
 import { createBookIfNew, listAllBooks } from '@/libs/books';
 import { addBooksToCollection } from '@/libs/collections';
 import { sha256Hex } from '@/libs/hash';
+import { enqueueOcrJob } from '@/libs/ocr';
 import { badRequestResponse, forbiddenResponse, unauthorizedResponse } from '@/libs/responses';
 import { coverObjectKey, objectExists, putObject, rawObjectKey } from '@/libs/storage';
 import { triggerCollectionChangeAsync, triggerSyncTickAsync } from '@/libs/syncTrigger';
@@ -177,6 +179,11 @@ export async function POST(request: Request): Promise<NextResponse> {
     typeof descRaw === 'string' && descRaw.trim().length > 0 ? descRaw.trim() : null;
   const collectionIds = parseCollectionIds(form.get('collection_ids') as string | null);
 
+  const needsOcrRaw = form.get('needs_ocr');
+  const needsOcr =
+    format === 'PDF' &&
+    (needsOcrRaw === '1' || needsOcrRaw === 'true' || needsOcrRaw === 'yes');
+
   const { db } = getDb();
   const result = await createBookIfNew(db, {
     hash,
@@ -186,6 +193,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     fileKey,
     fileSize: buf.length,
     coverKey,
+    ocrStatus: needsOcr ? 'queued' : null,
     metadata: {
       category,
       departments,
@@ -250,11 +258,22 @@ export async function POST(request: Request): Promise<NextResponse> {
     }
   }
 
-  // P3 fan-out push trigger — fire-and-forget; the response below MUST NOT
-  // wait on Supabase latency. We trigger on BOTH first-time creates and
-  // dedupe hits (a previous tick may have failed to reach every user, and
-  // `runSyncTick` is idempotent + cheap when there's nothing to do).
-  triggerSyncTickAsync(result.book.id);
+  let ocrEnqueued = false;
+  if (needsOcr && result.created) {
+    try {
+      await enqueueOcrJob(db, { bookId: result.book.id, srcKey: result.book.fileKey });
+      ocrEnqueued = true;
+    } catch (err) {
+      console.error('Failed to enqueue OCR job', err);
+      throw err;
+    }
+  }
+
+  // Hold sync while OCR is queued/processing/failed. Digital PDFs + non-OCR
+  // uploads fan out immediately as before.
+  if (!isOcrHeld(ocrEnqueued ? 'queued' : result.book.ocrStatus)) {
+    triggerSyncTickAsync(result.book.id);
+  }
 
   return NextResponse.json(
     {
@@ -266,6 +285,8 @@ export async function POST(request: Request): Promise<NextResponse> {
       fileSize: result.book.fileSize,
       coverKey: result.book.coverKey,
       created: result.created,
+      ocrStatus: result.book.ocrStatus ?? (ocrEnqueued ? 'queued' : null),
+      ocrEnqueued,
       metadata: {
         category: result.book.metadata.category,
         departments: result.book.metadata.departments,

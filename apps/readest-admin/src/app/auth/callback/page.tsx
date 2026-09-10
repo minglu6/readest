@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { handleSungrowCallback } from '@/libs/auth/SungrowSSOProvider';
 
 /**
@@ -17,9 +17,15 @@ import { handleSungrowCallback } from '@/libs/auth/SungrowSSOProvider';
  * - On success we always route to `/books` (the only first-class page right
  *   now); the `returnTo` value plumbed through OAuth state still wins when
  *   the user kicked off login from a deep link.
+ *
+ * Navigation MUST be a full document load (`window.location.replace`), not
+ * `router.replace`. Soft client navigation after writing cookies leaves
+ * `<AdminLayout>` on the prior `/auth/*` chrome branch (x-pathname / RSC
+ * cache) until a hard reload — the shell (sidebar + top bar) only appears
+ * after refresh. A full navigation re-runs middleware with the real path
+ * and sends the new cookies on the first `/books` request.
  */
 export default function AdminAuthCallback() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const [statusMessage, setStatusMessage] = useState('正在完成登录…');
   const hasRunRef = useRef(false);
@@ -34,21 +40,21 @@ export default function AdminAuthCallback() {
     const upstreamError = params.get('error');
     if (upstreamError) {
       setStatusMessage('登录失败，正在跳转…');
-      router.replace(`/auth?error=${encodeURIComponent(upstreamError)}`);
+      window.location.replace(`/auth?error=${encodeURIComponent(upstreamError)}`);
       return;
     }
 
     void (async () => {
       try {
         const { returnTo } = await handleSungrowCallback(params);
-        router.replace(returnTo || '/books');
+        window.location.replace(returnTo || '/books');
       } catch (err) {
         console.error('[sungrow-callback] failed', err);
         setStatusMessage('登录失败，正在跳转…');
-        router.replace('/auth?error=callback_failed');
+        window.location.replace('/auth?error=callback_failed');
       }
     })();
-  }, [router, searchParams]);
+  }, [searchParams]);
 
   return (
     <main className='bg-background flex min-h-screen items-center justify-center px-4 py-12 text-center'>

@@ -94,7 +94,10 @@ export default function BooksListClient({
   // unambiguous "上传成功" signal (no more silent "卡在生成封面" ambiguity). When
   // `coverPending`, a non-blocking "封面生成中…" hint shows until the background
   // cover backfill settles.
-  const [uploadStatus, setUploadStatus] = useState<{ coverPending: boolean } | null>(null);
+  const [uploadStatus, setUploadStatus] = useState<{
+    coverPending: boolean;
+    ocrEnqueued?: boolean;
+  } | null>(null);
   // Automatic background cover-backfill progress (replaces the manual button).
   const [coverGen, setCoverGen] = useState<{ done: number; total: number } | null>(null);
 
@@ -304,6 +307,9 @@ export default function BooksListClient({
         >
           <span>
             {UPLOAD_LABELS.uploadSucceeded}
+            {uploadStatus.ocrEnqueued ? (
+              <span className='text-text-tip ml-2'>扫描版已入队 OCR，完成后将自动下发</span>
+            ) : null}
             {uploadStatus.coverPending ? (
               <span className='text-text-tip ml-2'>{UPLOAD_LABELS.coverPending}</span>
             ) : null}
@@ -450,9 +456,36 @@ export default function BooksListClient({
               // Gates the card's 编辑 menu item — a book-write action the API
               // restricts to SUPER_ADMIN. 详情/下载/加入书单 (read + curation) stay.
               canManageBooks={canManageBooks}
+              ocrStatus={b.ocrStatus}
               onToggleSelect={() => toggleRow(b.id)}
               onEdit={() => setEditingBook(b)}
               onAddToCollection={() => setBulkAdd({ bookIds: [b.id] })}
+              onOcrRetry={() => {
+                void (async () => {
+                  const res = await fetch(`/api/admin/books/${b.id}/ocr/retry`, { method: 'POST' });
+                  if (!res.ok) {
+                    const body = (await res.json().catch(() => ({}))) as { message?: string };
+                    throw new Error(body.message ?? `重试失败：HTTP ${res.status}`);
+                  }
+                  router.refresh();
+                })().catch((err) => {
+                  console.error(err);
+                  window.alert(err instanceof Error ? err.message : '重试 OCR 失败');
+                });
+              }}
+              onOcrBypass={() => {
+                void (async () => {
+                  const res = await fetch(`/api/admin/books/${b.id}/ocr/bypass`, { method: 'POST' });
+                  if (!res.ok) {
+                    const body = (await res.json().catch(() => ({}))) as { message?: string };
+                    throw new Error(body.message ?? `强制下发失败：HTTP ${res.status}`);
+                  }
+                  router.refresh();
+                })().catch((err) => {
+                  console.error(err);
+                  window.alert(err instanceof Error ? err.message : '强制下发失败');
+                });
+              }}
             />
           ))}
         </section>
@@ -499,7 +532,9 @@ export default function BooksListClient({
         onSuccess={() => {
           router.refresh();
         }}
-        onUploaded={({ coverPending }) => setUploadStatus({ coverPending })}
+        onUploaded={({ coverPending, ocrEnqueued }) =>
+          setUploadStatus({ coverPending, ocrEnqueued })
+        }
         onCoverSettled={() => {
           // Cover backfill settled — refresh so a freshly-attached cover shows
           // up, and drop the "封面生成中…" hint (keep the success banner).

@@ -22,10 +22,13 @@ let cached: SupabaseClient | null = null;
 
 export const getSupabaseAdmin = (): SupabaseClient => {
   if (cached) return cached;
-  const url = process.env['NEXT_PUBLIC_SUPABASE_URL'];
+  // Prefer the runtime server URL (`SUPABASE_URL`, e.g. http://kong:8000 in
+  // Docker) over the build-time-inlined `NEXT_PUBLIC_SUPABASE_URL` (often a
+  // LAN host that containers cannot reach on Docker Desktop / WSL2).
+  const url = process.env['SUPABASE_URL'] || process.env['NEXT_PUBLIC_SUPABASE_URL'];
   const key = process.env['SUPABASE_SERVICE_ROLE_KEY'];
   if (!url) {
-    throw new Error('Missing required env: NEXT_PUBLIC_SUPABASE_URL');
+    throw new Error('Missing required env: SUPABASE_URL or NEXT_PUBLIC_SUPABASE_URL');
   }
   if (!key) {
     throw new Error('Missing required env: SUPABASE_SERVICE_ROLE_KEY');

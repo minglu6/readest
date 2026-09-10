@@ -15,11 +15,13 @@ import {
 } from '@/utils/supabaseAdmin';
 
 const SUPABASE_URL_KEY = 'NEXT_PUBLIC_SUPABASE_URL';
+const SUPABASE_RUNTIME_URL_KEY = 'SUPABASE_URL';
 const SUPABASE_SERVICE_KEY = 'SUPABASE_SERVICE_ROLE_KEY';
 
 beforeEach(() => {
   __resetSupabaseAdminForTests();
   vi.mocked(createClient).mockClear();
+  delete process.env[SUPABASE_RUNTIME_URL_KEY];
   process.env[SUPABASE_URL_KEY] = 'https://example.supabase.co';
   process.env[SUPABASE_SERVICE_KEY] = 'service-role-secret';
 });
@@ -27,13 +29,22 @@ beforeEach(() => {
 afterEach(() => {
   __resetSupabaseAdminForTests();
   delete process.env[SUPABASE_URL_KEY];
+  delete process.env[SUPABASE_RUNTIME_URL_KEY];
   delete process.env[SUPABASE_SERVICE_KEY];
 });
 
 describe('getSupabaseAdmin', () => {
-  test('throws when NEXT_PUBLIC_SUPABASE_URL is missing', () => {
+  test('throws when both SUPABASE_URL and NEXT_PUBLIC_SUPABASE_URL are missing', () => {
     delete process.env[SUPABASE_URL_KEY];
-    expect(() => getSupabaseAdmin()).toThrow(/NEXT_PUBLIC_SUPABASE_URL/);
+    delete process.env[SUPABASE_RUNTIME_URL_KEY];
+    expect(() => getSupabaseAdmin()).toThrow(/SUPABASE_URL/);
+  });
+
+  test('prefers runtime SUPABASE_URL over NEXT_PUBLIC_SUPABASE_URL', () => {
+    process.env[SUPABASE_RUNTIME_URL_KEY] = 'http://kong:8000';
+    getSupabaseAdmin();
+    const [url] = vi.mocked(createClient).mock.calls[0]!;
+    expect(url).toBe('http://kong:8000');
   });
 
   test('throws when SUPABASE_SERVICE_ROLE_KEY is missing', () => {

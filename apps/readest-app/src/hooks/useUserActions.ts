@@ -20,7 +20,7 @@ export const useUserActions = () => {
   const { logout } = useAuth();
 
   /**
-   * Logout — local cleanup → router redirect → best-effort SSO logout.
+   * Logout — local cleanup → IdP logout (chains to SSO login form).
    *
    * Execution order is load-bearing; see the PR2 + PR3 wiring of the
    * `05-19-logout-clear-library-cache-and-return-to-login` task:
@@ -40,15 +40,13 @@ export const useUserActions = () => {
    *      app-service abstraction. Awaited but wrapped in try/catch so
    *      a stuck file lock does not block the auth-state redirect.
    *
-   *   4. Clear React auth state via `AuthContext.logout()`. Note that
-   *      this fires the iSungrow `/uaa/logout` request best-effort
-   *      under the hood via `SungrowSSOProvider.logout({ active: true })`
-   *      — that request is intentionally NOT awaited so its failure
-   *      cannot block the UI redirect on the next line.
+   *   4. Clear React auth via `AuthContext.logout()`, which navigates to
+   *      iSungrow `/uaa/logout` with Referer set to a fresh authorize URL
+   *      so the user lands on the SSO login form (not SunReader `/auth`).
    *
-   *   5. `router.replace('/auth')` so the user sees the login screen
-   *      immediately. Using `replace` (not `push`) keeps logout out of
-   *      the back-stack.
+   *   5. Only if the IdP redirect did not start: `router.replace('/auth')`
+   *      — AuthPage auto-starts SSO from there. Using `replace` keeps
+   *      logout out of the back-stack.
    *
    * NOTE: We deliberately do NOT flip `settings.keepLogin` to false on
    * logout. In this codebase `keepLogin` is "redirect unauthenticated
@@ -149,19 +147,19 @@ export const useUserActions = () => {
       }
     }
 
-    // 4. Clear React auth state + best-effort SSO server logout. The
-    //    SSO request inside AuthContext.logout is fire-and-forget
-    //    after PR3, so this only awaits the React state update.
+    // 4. Clear auth state; provider may navigate to IdP logout → authorize.
+    let redirectedToIdp = false;
     try {
-      await logout();
+      redirectedToIdp = await logout();
     } catch (err) {
       console.warn('[logout] auth state clear failed', err);
     }
 
-    // 5. Redirect to /auth synchronously. `replace` keeps logout out
-    //    of the back-stack so the back button doesn't bounce back into
-    //    a half-cleared /library.
-    router.replace('/auth');
+    // 5. Fallback when IdP redirect did not start (missing env / mock).
+    //    AuthPage auto-starts SSO from /auth.
+    if (!redirectedToIdp) {
+      router.replace('/auth');
+    }
   };
 
   return {

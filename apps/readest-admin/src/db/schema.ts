@@ -23,6 +23,14 @@ export const books = pgTable('books', {
   fileSize: integer('file_size').notNull(),
   coverKey: text('cover_key'), // MinIO object key, e.g. books/cover/<hash>.jpg
   uploadedAt: timestamp('uploaded_at', { withTimezone: false }).defaultNow().notNull(),
+  /**
+   * OCR publish gate. `null` = no OCR needed. Held statuses (`queued` /
+   * `processing` / `failed`) keep the book out of `runSyncTick` until
+   * `completed` or operator `bypassed`.
+   */
+  ocrStatus: text('ocr_status'),
+  /** Whether the OCR pipeline wrote a PDF outline (best-effort). */
+  hasToc: boolean('has_toc'),
 });
 
 /**
@@ -70,6 +78,49 @@ export const conversionJobs = pgTable('conversion_jobs', {
   finishedAt: timestamp('finished_at', { withTimezone: false }),
   createdAt: timestamp('created_at', { withTimezone: false }).defaultNow().notNull(),
 });
+
+/**
+ * `ocr_jobs`: admin-side scanned-PDF OCR queue. Worker claims `pending` rows,
+ * writes a searchable PDF to `result_key`, then the promote API replaces the
+ * book's raw object in place.
+ */
+export const ocrJobs = pgTable('ocr_jobs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  bookId: uuid('book_id')
+    .notNull()
+    .references(() => books.id, { onDelete: 'cascade' }),
+  srcKey: text('src_key').notNull(),
+  status: text('status').notNull().default('pending'), // pending | processing | done | failed
+  attempts: integer('attempts').notNull().default(0),
+  resultKey: text('result_key'),
+  resultHash: text('result_hash'),
+  hasToc: boolean('has_toc'),
+  error: text('error'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export type OcrJobRow = typeof ocrJobs.$inferSelect;
+export type OcrJobInsert = typeof ocrJobs.$inferInsert;
+
+/** Values stored in `books.ocr_status`. */
+export type BookOcrStatus =
+  | 'queued'
+  | 'processing'
+  | 'failed'
+  | 'completed'
+  | 'bypassed';
+
+/** Statuses that must NOT fan out to users. */
+export const OCR_HOLD_STATUSES: ReadonlySet<string> = new Set([
+  'queued',
+  'processing',
+  'failed',
+]);
+
+export function isOcrHeld(ocrStatus: string | null | undefined): boolean {
+  return ocrStatus != null && OCR_HOLD_STATUSES.has(ocrStatus);
+}
 
 /**
  * `admin_users`: LOCAL admin roster — single source of truth for who is allowed

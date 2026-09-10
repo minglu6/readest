@@ -170,7 +170,8 @@ export class MockAuthProvider implements AuthProvider {
    * sign out of — clearing localStorage is the whole logout. `active` is kept
    * only for API symmetry with the Sungrow contract.
    */
-  async logout(_opts: { active: boolean }): Promise<void> {
+  async logout(_opts: { active: boolean }): Promise<boolean> {
     clearStorage();
+    return false;
   }
 }

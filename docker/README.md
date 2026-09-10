@@ -16,7 +16,7 @@
 
 | Port   | Service          |
 | ------ | ---------------- |
-| `3000` | readest          |
+| `3000` / `8081` | readest (default `3000`; set `CLIENT_PUBLISH_PORT` / `CLIENT_PUBLISH_BIND` for SSO LAN callbacks) |
 | `7000` | kong API gateway |
 | `9000` | MinIO S3 API     |
 | `9001` | MinIO console UI |
@@ -39,6 +39,7 @@ update `docker/.env`:
   - `ANON_KEY` payload: `{"role": "anon"}`
   - `SERVICE_ROLE_KEY` payload: `{"role": "service_role"}`
 - set `MINIO_ROOT_PASSWORD` to a strong password
+- for iSungrow SSO login, set `NEXT_PUBLIC_SUNGROW_SSO_*` and server-only `SUNGROW_SSO_*` (see `.env.example`); rebuild the `client` image after changing any `NEXT_PUBLIC_*` value
 
 ### 2. Start the Stack
 
@@ -88,7 +89,17 @@ docker compose down -v
 
 ---
 
-## Building the Dockerfile standalone
+## Windows note: LAN `:8081` when host port is busy
+
+If something already binds `127.0.0.1:8081` (e.g. IDE helper), Docker cannot publish
+`0.0.0.0:8081`. Keep the client on host `:3000` and forward the LAN address only:
+
+```powershell
+node docker/lan8081-proxy.js
+```
+
+This listens on `10.14.4.130:8081` → `127.0.0.1:3000` so SSO
+`redirect_uri=http://10.14.4.130:8081/auth/callback` works.
 
 the `Dockerfile` requires Build args for the next.js public env vars (they are inlined at build time)
 

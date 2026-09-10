@@ -9,42 +9,43 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 const S3_ENDPOINT = process.env['S3_ENDPOINT'] || '';
+// Browser-facing endpoint for SigV4 presigned URLs. Must match the host the
+// browser will call — host is part of the signature, so we must NOT rewrite
+// after signing. Falls back to S3_ENDPOINT when unset (single-network deploys).
+const S3_PUBLIC_ENDPOINT = process.env['S3_PUBLIC_ENDPOINT'] || S3_ENDPOINT;
 const S3_REGION = process.env['S3_REGION'] || 'auto';
 const S3_ACCESS_KEY_ID = process.env['S3_ACCESS_KEY_ID'] || '';
 const S3_SECRET_ACCESS_KEY = process.env['S3_SECRET_ACCESS_KEY'] || '';
 
-export const s3Client = new S3Client({
-  forcePathStyle: true,
-  region: S3_REGION,
-  endpoint: S3_ENDPOINT,
-  credentials: {
-    accessKeyId: S3_ACCESS_KEY_ID,
-    secretAccessKey: S3_SECRET_ACCESS_KEY,
-  },
-});
+const credentials = {
+  accessKeyId: S3_ACCESS_KEY_ID,
+  secretAccessKey: S3_SECRET_ACCESS_KEY,
+};
+
+const makeClient = (endpoint: string) =>
+  new S3Client({
+    forcePathStyle: true,
+    region: S3_REGION,
+    endpoint,
+    credentials,
+  });
+
+/** Internal client — Docker service name / VPC endpoint for Head/Delete/Copy. */
+export const s3Client = makeClient(S3_ENDPOINT);
+/** Signing client — LAN/public host the browser uses for PUT/GET. */
+const s3SigningClient = makeClient(S3_PUBLIC_ENDPOINT);
 
 export const s3Storage = {
-  getClient: () => {
-    return new S3Client({
-      forcePathStyle: true,
-      region: S3_REGION,
-      endpoint: S3_ENDPOINT,
-      credentials: {
-        accessKeyId: S3_ACCESS_KEY_ID,
-        secretAccessKey: S3_SECRET_ACCESS_KEY,
-      },
-    });
-  },
+  getClient: () => makeClient(S3_ENDPOINT),
 
   getDownloadSignedUrl: async (bucketName: string, fileKey: string, expiresIn: number) => {
     const getCommand = new GetObjectCommand({
       Bucket: bucketName,
       Key: fileKey,
     });
-    const downloadUrl = await getSignedUrl(s3Client, getCommand, {
+    return await getSignedUrl(s3SigningClient, getCommand, {
       expiresIn: expiresIn,
     });
-    return downloadUrl;
   },
 
   getUploadSignedUrl: async (
@@ -61,12 +62,10 @@ export const s3Storage = {
       ContentLength: contentLength,
     });
 
-    const uploadUrl = await getSignedUrl(s3Client, putCommand, {
+    return await getSignedUrl(s3SigningClient, putCommand, {
       expiresIn: expiresIn,
       signableHeaders,
     });
-
-    return uploadUrl;
   },
 
   deleteObject: async (bucketName: string, fileKey: string) => {

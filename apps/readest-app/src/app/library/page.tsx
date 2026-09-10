@@ -40,7 +40,6 @@ import { useUICSS } from '@/hooks/useUICSS';
 import { useDemoBooks } from './hooks/useDemoBooks';
 import { useBooksSync } from './hooks/useBooksSync';
 import { useScheduledSync } from './hooks/useScheduledSync';
-import { useOcrJobsPolling } from './hooks/useOcrJobsPolling';
 import { useCollectionFollows } from './hooks/useCollectionFollows';
 import { useOPDSSubscriptions } from '@/hooks/useOPDSSubscriptions';
 import { useBookDataStore } from '@/store/bookDataStore';
@@ -149,6 +148,9 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   );
   const [loading, setLoading] = useState(false);
   const [libraryLoaded, setLibraryLoaded] = useState(false);
+  // Delay the header sync bar so a fast post-login sync doesn't flash a
+  // green 1px line. Same idea as the 500ms loading spinner delay below.
+  const [showSyncProgress, setShowSyncProgress] = useState(false);
   const [isSelectMode, setIsSelectMode] = useState(false);
   const [isSelectAll, setIsSelectAll] = useState(false);
   const [isSelectNone, setIsSelectNone] = useState(false);
@@ -218,14 +220,18 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   const { isDragging } = useDragDropImport();
   const { followedNames, toggleFollow: handleToggleFollow } = useCollectionFollows();
 
+  useEffect(() => {
+    if (!isSyncing) {
+      setShowSyncProgress(false);
+      return;
+    }
+    const timer = setTimeout(() => setShowSyncProgress(true), 400);
+    return () => clearTimeout(timer);
+  }, [isSyncing]);
+
   // Periodic + on-visibility sync. Pass `null` when no user is signed in
   // so the listener / interval are not registered at all.
   useScheduledSync(user ? () => pullLibrary() : null);
-
-  // task 06-15-pdf-ocr-searchable (PR2c): poll ocr_jobs for any scanned-PDF
-  // placeholder and promote (done) / degrade (failed) it. Self-gating — only
-  // runs while a 'processing' placeholder exists in the library.
-  useOcrJobsPolling();
 
   usePullToRefresh(
     scrollRef,
@@ -653,13 +659,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           book.groupId = getGroupId(groupName);
         }
 
-        // task 06-15-pdf-ocr-searchable (PR2): a scanned-PDF placeholder MUST be
-        // uploaded so the server OCR worker can fetch the source file — even
-        // when autoUpload is off. (queueUpload is still gated by the service-
-        // layer isImportEnabled() check, so readonly deployments stay safe.)
-        // Non-scanned books keep the original autoUpload-gated behavior.
-        const isOcrPlaceholderBook = book.ocrStatus === 'processing';
-        if (user && !book.uploadedAt && (settings.autoUpload || isOcrPlaceholderBook)) {
+        if (user && settings.autoUpload && !book.uploadedAt) {
           console.log('Queueing upload for book:', book.title);
           transferManager.queueUpload(book);
         }
@@ -743,6 +743,14 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         });
         return true;
       }
+      // queueUpload returns null when the manager isn't ready (or import is
+      // gated off) — surface that instead of a silent no-op on the cloud icon.
+      eventDispatcher.dispatch('toast', {
+        type: 'error',
+        message: _('Failed to upload book: {{title}}', {
+          title: book.title,
+        }),
+      });
       return false;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1088,8 +1096,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     searchParams?.get('groupBy'),
     settings.libraryGroupBy,
   );
-  const showDiscovery =
-    shouldShowDiscovery({
+  const showDiscovery = shouldShowDiscovery({
       queryTerm: queryParam,
       group: groupParam,
       collection: collectionParam,
@@ -1097,7 +1104,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       status: statusParam ?? '',
       shelf: shelfView,
       groupBy: activeGroupBy,
-    }) && libraryBooks.some((book) => !book.deletedAt);
+    });
 
   // Whether the user has any books on their shelf (phase ① `addedToShelfAt`).
   // Drives the shelf view's empty-state vs. grid.
@@ -1167,10 +1174,10 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         />
         <progress
           aria-label={_('Library Sync Progress')}
-          aria-hidden={isSyncing ? 'false' : 'true'}
+          aria-hidden={showSyncProgress ? 'false' : 'true'}
           className={clsx(
             'progress progress-success absolute inset-x-0 bottom-0 h-1 translate-y-[2px] transition-opacity duration-200 sm:translate-y-[4px]',
-            isSyncing ? 'opacity-100' : 'opacity-0',
+            showSyncProgress ? 'opacity-100' : 'opacity-0',
           )}
           value={syncProgress * 100}
           max='100'
@@ -1328,7 +1335,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
               </div>
             </div>
           </div>
-        ) : hasActiveBooks ? (
+        ) : hasActiveBooks || showDiscovery ? (
           <div aria-label={_('Your Bookshelf')} className='flex min-h-0 flex-grow flex-col'>
             <div
               ref={containerRef}

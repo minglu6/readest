@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 vi.mock('@/hooks/useTranslation', () => ({
@@ -41,43 +41,58 @@ afterEach(() => {
   beginLoginMock.mockReset();
   if (typeof window !== 'undefined') {
     window.localStorage.clear();
+    window.sessionStorage.clear();
     window.history.replaceState({}, '', '/auth');
   }
 });
 
 describe('AuthPage (Sungrow SSO)', () => {
-  beforeEach(() => {
-    // MockAuthProvider was deleted in PR3 cleanup; SungrowSSOProvider is the
-    // only provider and the page now only renders the iSungrow button.
-  });
-
-  test('renders only the iSungrow login button (no mock form)', () => {
+  test('auto-starts SSO beginLogin on mount and shows redirecting copy', async () => {
+    beginLoginMock.mockResolvedValue(undefined);
     render(<AuthPage />);
-    expect(screen.getByRole('button', { name: /iSungrow/i })).toBeTruthy();
-    expect(screen.queryByLabelText(/userCode/i)).toBeNull();
-    expect(screen.queryByLabelText(/userNo/i)).toBeNull();
-  });
-
-  test('clicking the button invokes provider.beginLogin with the next path', async () => {
-    render(<AuthPage />);
-
-    fireEvent.click(screen.getByRole('button', { name: /iSungrow/i }));
 
     await waitFor(() => {
       expect(beginLoginMock).toHaveBeenCalledTimes(1);
     });
-    const [returnTo] = beginLoginMock.mock.calls[0]!;
-    expect(returnTo).toBe('/');
+    expect(beginLoginMock).toHaveBeenCalledWith('/');
+    expect(screen.getByText(/Redirecting to the iSungrow SSO portal/i)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /iSungrow/i })).toBeNull();
   });
 
   test('passes the "next" query param to beginLogin when present', async () => {
+    beginLoginMock.mockResolvedValue(undefined);
     window.history.replaceState({}, '', '/auth?next=%2Flibrary');
     render(<AuthPage />);
 
+    await waitFor(() => {
+      expect(beginLoginMock).toHaveBeenCalledWith('/library');
+    });
+  });
+
+  test('passes the "redirect" query param to beginLogin when present', async () => {
+    beginLoginMock.mockResolvedValue(undefined);
+    window.history.replaceState({}, '', '/auth?redirect=%2Fleaderboard');
+    render(<AuthPage />);
+
+    await waitFor(() => {
+      expect(beginLoginMock).toHaveBeenCalledWith('/leaderboard');
+    });
+  });
+
+  test('on beginLogin failure, shows the error and a retry button', async () => {
+    beginLoginMock.mockRejectedValue(new Error('missing SSO env'));
+    render(<AuthPage />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeTruthy();
+    });
+    expect(screen.getByText('missing SSO env')).toBeTruthy();
+
+    beginLoginMock.mockResolvedValue(undefined);
     fireEvent.click(screen.getByRole('button', { name: /iSungrow/i }));
 
     await waitFor(() => {
-      expect(beginLoginMock).toHaveBeenCalledWith('/library');
+      expect(beginLoginMock).toHaveBeenCalledTimes(2);
     });
   });
 });

@@ -41,7 +41,7 @@ let envValue: { envConfig: unknown; appService: unknown } = {
   appService: appServiceShape,
 };
 
-const authLogoutSpy = vi.fn(async () => {});
+const authLogoutSpy = vi.fn(async () => false);
 
 const routerReplaceSpy = vi.fn();
 
@@ -157,6 +157,7 @@ beforeEach(() => {
   saveSettingsSpy.mockClear();
   clearLocalLibraryMetadataSpy.mockClear();
   authLogoutSpy.mockClear();
+  authLogoutSpy.mockResolvedValue(false);
   routerReplaceSpy.mockClear();
   (saveSysSettingsMock as unknown as ReturnType<typeof vi.fn>).mockClear();
   envValue = { envConfig: { name: 'env' }, appService: appServiceShape };
@@ -365,5 +366,17 @@ describe('useUserActions.handleLogout', () => {
 
     expect(routerReplaceSpy).toHaveBeenCalledWith('/auth');
     warnSpy.mockRestore();
+  });
+
+  test('skips router.replace when auth.logout already started IdP redirect', async () => {
+    authLogoutSpy.mockResolvedValueOnce(true);
+
+    const { result } = renderHook(() => useUserActions());
+    await act(async () => {
+      await result.current.handleLogout();
+    });
+
+    expect(authLogoutSpy).toHaveBeenCalledTimes(1);
+    expect(routerReplaceSpy).not.toHaveBeenCalled();
   });
 });
